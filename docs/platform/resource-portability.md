@@ -90,7 +90,12 @@ imports do not add bytes to the signed artifact.
 
 Apps with protected state currently require an App-owned restore validator that
 Core does not yet expose. Their import fails closed before destination creation;
-a portable archive never grants an operation permit. This restriction includes
+a portable archive never grants an operation permit. Install the exact admitted
+package through the App library and use its own supported restore procedure, if
+one exists. An App-specific restore contract must define the business-state
+validation and use its normal reviewed operations, including their per-record
+authorization and mutation checks. Core cannot infer these invariants from an
+archive. This restriction includes
 configuration-only protected Apps because schema overrides also affect their
 invariants. Ordinary unprotected packaged Apps use canonical installation,
 entitlements and dependency checks. Early single-App v2 archives using singular
@@ -117,7 +122,9 @@ remappable required relation/file are **skipped** and reported as
 2. **Destination:** install/run Core in the new location (`integral up`), sign in,
    have the operator admit the exact packages and configure their package paths
    (the offline review command above prepares candidates when needed),
-   then open the workspace → Manage Apps → Import → preview → import.
+   then open the workspace → Manage Apps → Import → preview → import. Preview
+   checks the current destination package readiness; address reported blockers
+   and select **Check again** before attempting restore.
 3. **Result:** new private App copies in that workspace; runtime uses the previously admitted package. Sharing, credentials, and history are not copied. You need App-create
    permission and package trust still applies. Copying only an agent `integral-apps/`
    folder does not move workspace records.
@@ -131,6 +138,9 @@ The shared authenticated endpoints are:
   resource/reference closure, attachment checksums and (for v2) package
   fingerprint; returns names, counts, optional `packages: [{ slug, version, installs_package }, ...]`
   and singular `package` when exactly one payload is present (legacy UI).
+  For packaged App archives it includes `package_restore: {ready, message?}`
+  based on the current workspace, exact host-admitted packages and package
+  preflight. Import repeats the checks against the destination before writing.
 - `POST /api/portable/import`: the same raw ZIP body; optional `?app_id=...` is a
   Track-only destination (not valid for packaged App archives). The server
   validates its workspace and current authority.

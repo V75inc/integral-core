@@ -18,7 +18,11 @@ from jvspatial.core import Node, Walker
 from jvspatial.core.decorators import on_visit
 from pydantic import Field, ValidationError
 
-from app.api.errors import BadRequestError, InsufficientPermissionsError
+from app.api.errors import (
+    BadRequestError,
+    InsufficientPermissionsError,
+    JVSpatialAPIException,
+)
 from app.api.validators_common import compute_fold
 from app.models.edges import CONTAINS, HAS_ATTACHMENT, HAS_VIEW
 from app.models.nodes import (
@@ -1895,6 +1899,73 @@ async def _overlay_installed_packaged_tracks(
     return track_pairs
 
 
+async def _resolve_packaged_selection(
+    *,
+    user_id: str,
+    workspace_id: str,
+    archive: PortableArchive,
+    files: dict[str, bytes],
+) -> tuple[list[PortableApp], dict[str, Any]]:
+    """Resolve the destination's admitted packages and canonical dependency order."""
+    from app.services.portable_package import resolve_admitted_package
+
+    if not archive.packages or not archive.apps:
+        raise BadRequestError(message="Packaged archive is invalid")
+    libraries: dict[str, Any] = {}
+    for payload in archive.packages:
+        libraries[payload.slug] = await resolve_admitted_package(
+            payload, files, user_id=user_id, workspace_id=workspace_id
+        )
+    ordered_apps = _order_archive_apps(
+        [
+            (
+                spec.model_copy(
+                    update={"manifest": libraries[spec.package_slug].manifest}
+                )
+                if spec.package_slug
+                else spec
+            )
+            for spec in archive.apps
+        ]
+    )
+    return ordered_apps, libraries
+
+
+async def preview_resources(*, user_id: str, workspace_id: str, data: bytes) -> dict:
+    """Summarize archive contents and check current destination package readiness."""
+    from app.services.permissions import (
+        can_create_app_under_workspace,
+        can_create_track_under_workspace,
+    )
+    from app.services.portable_preflight import preflight_packaged_apps
+
+    archive, files = await read_archive(data)
+    summary = archive_summary(archive)
+    if not archive.packages:
+        return summary
+    try:
+        if not await can_create_app_under_workspace(user_id, workspace_id) or (
+            _tracks(archive)
+            and not await can_create_track_under_workspace(user_id, workspace_id)
+        ):
+            raise InsufficientPermissionsError(
+                message="You cannot create the selected resources in this workspace"
+            )
+        ordered_apps, libraries = await _resolve_packaged_selection(
+            user_id=user_id, workspace_id=workspace_id, archive=archive, files=files
+        )
+        await preflight_packaged_apps(
+            ordered_apps, libraries, workspace_id=workspace_id
+        )
+    except JVSpatialAPIException as exc:
+        if exc.status_code >= 500:
+            raise
+        summary["package_restore"] = {"ready": False, "message": exc.message}
+    else:
+        summary["package_restore"] = {"ready": True}
+    return summary
+
+
 async def _import_packaged_archive(
     *,
     user_id: str,
@@ -1918,28 +1989,11 @@ async def _import_packaged_archive(
         reserved_import_entry,
     )
     from app.services.entry_write_scope import entry_write_scope
-    from app.services.portable_package import resolve_admitted_package
     from app.services.track_service import create_track_in_space
     from app.services.workspace_storage_usage import check_quota
 
-    if not archive.packages or not archive.apps:
-        raise BadRequestError(message="Packaged archive is invalid")
-    libraries: dict[str, Any] = {}
-    for payload in archive.packages:
-        libraries[payload.slug] = await resolve_admitted_package(
-            payload, files, user_id=user_id, workspace_id=workspace_id
-        )
-    ordered_apps = _order_archive_apps(
-        [
-            (
-                spec.model_copy(
-                    update={"manifest": libraries[spec.package_slug].manifest}
-                )
-                if spec.package_slug
-                else spec
-            )
-            for spec in archive.apps
-        ]
+    ordered_apps, libraries = await _resolve_packaged_selection(
+        user_id=user_id, workspace_id=workspace_id, archive=archive, files=files
     )
     roots: list[Any] = []
     stored_keys: list[str] = []

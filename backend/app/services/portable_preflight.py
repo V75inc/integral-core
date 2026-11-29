@@ -47,7 +47,11 @@ async def preflight_packaged_apps(
             # No restore-validation contract exists yet. Archive contents cannot
             # act as an App operation permit, including when records omit fields.
             raise BadRequestError(
-                message="This App requires App-owned restore validation, which is not available"
+                message=(
+                    "This App requires App-owned restore validation. Install its "
+                    "admitted package through the App library, then use the App's "
+                    "supported restore procedure if available."
+                )
             )
         schema = body.get("settings_schema") or {}
         validate_settings_against_schema(

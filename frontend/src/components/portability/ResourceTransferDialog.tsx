@@ -90,7 +90,7 @@ export function ResourceTransferDialog({ open, kind, workspaceId, appId, onClose
           ? `Partial export downloaded. Omitted ${countLabel(omittedCount, 'record')} with missing required links or files.`
           : 'Export downloaded.', 'success');
         onClose();
-      } else if (file && !preview) {
+      } else if (file && (!preview || preview.package_restore?.ready === false)) {
         const result = await portableApi.preview(file);
         if (generation.current !== current) return;
         if (result.kind !== kind) throw new Error(`This archive contains ${result.kind === 'app' ? 'Apps' : 'Tracks'}. Import it from Manage ${result.kind === 'app' ? 'Apps' : 'Tracks'}.`);
@@ -132,8 +132,9 @@ export function ResourceTransferDialog({ open, kind, workspaceId, appId, onClose
     : preview?.package
       ? [preview.package]
       : [];
+  const packageBlocked = preview?.package_restore?.ready === false;
   return <FormDialog open={open} onClose={() => { if (!busy) onClose(); }} title={`Import / export ${title}`}
-    onConfirm={() => void confirm()} submitLabel={tab === 'export' ? 'Download export' : preview ? (previewPackages.length ? 'Install and import' : 'Import copies') : 'Preview import'}
+    onConfirm={() => void confirm()} submitLabel={tab === 'export' ? 'Download export' : preview ? (packageBlocked ? 'Check again' : previewPackages.length ? 'Install and import' : 'Import copies') : 'Preview import'}
     submitLoading={busy} submitDisabled={tab === 'export' ? !selected.size || loading : !file}>
     <div className="flex gap-2" role="tablist" aria-label="Transfer direction">
       <Button role="tab" aria-selected={tab === 'export'} variant={tab === 'export' ? 'primary' : 'ghost'} disabled={busy} icon={<Download size={16} strokeWidth={LINE_ICON_STROKE} />} onClick={() => setTab('export')}>Export</Button>
@@ -174,7 +175,7 @@ export function ResourceTransferDialog({ open, kind, workspaceId, appId, onClose
     </div> : <div className="space-y-4">
       <Text variant="body-sm" tone="muted">
         Choose an Integral export (.integral.zip). On another machine or folder, run Core (`integral up`), then import here.
-        Packaged Apps install their runtime from the ZIP. Imported {title} are new private copies {appId ? 'inside this App' : 'in this workspace'}.
+        Packaged Apps require the exact package already admitted by a host operator. Imported {title} are new private copies {appId ? 'inside this App' : 'in this workspace'}.
         Full-data archives need related Apps/Tracks together. Export reports broken required links; import reports any skipped records.
       </Text>
       <input aria-label="Integral archive" type="file" accept=".zip" disabled={busy} onChange={event => { setFile(event.target.files?.[0] || null); setPreview(null); }} />
@@ -182,16 +183,16 @@ export function ResourceTransferDialog({ open, kind, workspaceId, appId, onClose
         <Text weight="medium">Archive contents</Text>
         <ul className="max-h-40 list-inside list-disc overflow-y-auto">{preview.names.map((name, index) => <li key={index}>{name}</li>)}</ul>
         <Text variant="body-sm">{countLabel(preview.apps, 'App')} · {countLabel(preview.tracks, 'Track')} · {countLabel(preview.entries, 'record')} · {countLabel(preview.attachments, 'attachment')}</Text>
-        {preview.mode === 'full' && preview.entries > 0 && <label className="flex cursor-pointer items-center gap-3">
+        {!packageBlocked && preview.mode === 'full' && preview.entries > 0 && <label className="flex cursor-pointer items-center gap-3">
           <input type="checkbox" className="h-4 w-4 shrink-0 accent-[var(--brand-accent)]" checked={includeData} disabled={busy}
             onChange={event => setIncludeData(event.target.checked)} />
           <Text variant="body-sm" weight="medium">Include records and attachments</Text>
         </label>}
-        <Text as="p" variant="body-sm" tone="muted" role="status">{includeData
+        {packageBlocked ? <Text as="p" variant="body-sm" role="alert">{preview.package_restore?.message || 'The destination package is unavailable for restore.'}</Text> : <Text as="p" variant="body-sm" tone="muted" role="status">{includeData
           ? `Importing configuration, ${countLabel(preview.entries, 'record')} and ${countLabel(preview.attachments, 'attachment')}.`
-          : 'Importing configuration only.'}</Text>
-        {previewPackages.length === 1 && <Text variant="body-sm">Uses admitted package <Text as="span" weight="medium">{previewPackages[0].slug}{previewPackages[0].version ? ` ${previewPackages[0].version}` : ''}</Text> to create new Apps. The destination must already have the matching packages.</Text>}
-        {previewPackages.length > 1 && <Text variant="body-sm">Uses admitted packages <Text as="span" weight="medium">{previewPackages.map(pkg => `${pkg.slug}${pkg.version ? ` ${pkg.version}` : ''}`).join(', ')}</Text> to create new Apps. The destination must already have the matching packages.</Text>}
+          : 'Importing configuration only.'}</Text>}
+        {previewPackages.length === 1 && <Text variant="body-sm">{packageBlocked ? 'Requires admitted package' : 'Uses admitted package'} <Text as="span" weight="medium">{previewPackages[0].slug}{previewPackages[0].version ? ` ${previewPackages[0].version}` : ''}</Text> to create new Apps. The destination must already have the matching packages.</Text>}
+        {previewPackages.length > 1 && <Text variant="body-sm">{packageBlocked ? 'Requires admitted packages' : 'Uses admitted packages'} <Text as="span" weight="medium">{previewPackages.map(pkg => `${pkg.slug}${pkg.version ? ` ${pkg.version}` : ''}`).join(', ')}</Text> to create new Apps. The destination must already have the matching packages.</Text>}
         <Text variant="body-sm" tone="muted">Existing content stays in place. Sharing permissions, credentials and activity history are not imported.</Text>
       </Surface>}
     </div>}
