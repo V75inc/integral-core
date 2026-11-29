@@ -145,6 +145,20 @@ async def test_shared_template_previews_only_materialized_types_per_track():
         sibling_type.id
     }
     assert blueprint.id not in json.dumps(preview)
+    from app.agentive.mcp.server import _call_tool_impl
+
+    found = await _call_tool_impl(
+        "integral_find_workspace_resources",
+        {"query": app.name},
+        principal_id=user.id,
+        scope=workspace.id,
+    )
+    resource = next(row for row in found["results"] if row["id"] == app.id)
+    discovered = {
+        row["id"]: row["entry_types"] for row in resource["schema_preview"]["tracks"]
+    }
+    assert {row["id"] for row in discovered[sibling.id]} == {sibling_type.id}
+    assert kind.id in {row["id"] for row in discovered[track.id]}
     reader = await User.create(display_name="Restricted project reader")
     await catalog_user(reader)
     await reader.connect(workspace, edge=IS_MEMBER_OF, role="member")
@@ -186,6 +200,20 @@ async def test_dedicated_model_still_refuses_inconsistent_type_binding():
         await app_schema_preview(
             app_id=app.id, user_id=user.id, workspace_id=workspace.id
         )
+
+
+async def test_directory_marks_track_with_more_types_than_the_preview_budget():
+    user, workspace, app, track, _, _ = await schema_graph()
+    for index in range(7):
+        entry_type = await EntryType.create(name=f"Form {index}", track_id=track.id)
+        await track.connect(entry_type, edge=CONTAINS)
+
+    preview = await app_schema_preview(
+        app_id=app.id, user_id=user.id, workspace_id=workspace.id
+    )
+    directory = next(item for item in preview["directory"] if item["id"] == track.id)
+    assert preview["incomplete"]
+    assert directory["schema_keys_incomplete"]
 
 
 async def test_relevant_literal_keys_survive_a_wide_schema_and_directory_budget():

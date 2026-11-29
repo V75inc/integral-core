@@ -6,6 +6,8 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Show each Track’s own materialized fields when sibling Tracks share a schema template. Mark previews incomplete when a declared type has yet to be materialized.
+- Guide chat to the App’s declared read queries after a generic record read is refused, and retain pagination details when compacting resource suggestions.
 - Consolidate declarative, operator-controlled connector installation, scope,
   health, lifecycle and settings contracts; preserve existing credentials,
   grants, bindings and sync cursors. Web Chat supports published profiles,

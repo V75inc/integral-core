@@ -158,7 +158,9 @@ class ResourceSchemaPreviewWalker(Walker):
         types, cursor = await parent.nodes_page(
             edge=[CONTAINS], node=node_filter, limit=7
         )
-        self.incomplete = self.incomplete or bool(cursor) or len(types) > 6
+        if cursor or len(types) > 6:
+            self.incomplete = True
+            self._incomplete_tracks.add(track_id)
         if shared_template:
             # Template blueprints are not materialized, addressable type IDs.
             # If one has no corresponding local type, the hints are partial.
@@ -192,6 +194,7 @@ class ResourceSchemaPreviewWalker(Walker):
         )
         if not rows:
             self.incomplete = True
+            self._incomplete_tracks.add(track_id)
             return
         data = rows[0]["context"]
         if (

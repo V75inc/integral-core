@@ -1008,8 +1008,10 @@ class IntegralToolResultCompaction(ClearToolResults):
                     "Use a matching complete read_queries contract via "
                     "integral_governed_query: combine query_invoke_args, "
                     "capability_key, and params matching input_schema. "
-                    "Do not load a query key as a skill. If more sources "
-                    "are needed, follow next_offset with the same query and mode."
+                    "Do not load a query key as a skill. Use a returned next_offset "
+                    "with the same query and mode. If this preview is incomplete "
+                    "and has no next_offset, repeat the original lookup to see "
+                    "the full page before continuing."
                 ),
             },
         )
