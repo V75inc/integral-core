@@ -1,5 +1,9 @@
 """Real resource round trips, not just ZIP framing or mocked node writes."""
 
+import io
+import json
+from zipfile import ZipFile
+
 import pytest
 
 from app.api.errors import BadRequestError, InsufficientPermissionsError
@@ -305,6 +309,30 @@ async def test_export_refuses_silent_record_loss(authenticated_client, test_user
             workspace_id=ws,
             selection=ExportSelection(kind="app", ids=[app.id], mode="full"),
         )
+
+    response = await authenticated_client.post(
+        "/api/portable/export",
+        headers={"X-Integral-Scope": f"ws:{ws}"},
+        json={"kind": "app", "ids": [app.id], "mode": "full", "allow_incomplete": True},
+    )
+    assert response.status_code == 200
+    assert response.headers["X-Integral-Skipped-Entry-Count"] == "1"
+    assert json.loads(response.headers["X-Integral-Skipped-Entries"]) == [second.title]
+    assert "partial.integral.zip" in response.headers["Content-Disposition"]
+    from app.services.portable_archive import decode_archive
+
+    with ZipFile(io.BytesIO(response.content)) as archive:
+        assert archive.comment == b"Partial App export: omitted records = 1"
+    manifest, _ = decode_archive(response.content)
+    entries = manifest["apps"][0]["tracks"][0]["entries"]
+    assert [entry["title"] for entry in entries] == [first.title]
+    preview = await authenticated_client.post(
+        "/api/portable/preview",
+        headers={"X-Integral-Scope": f"ws:{ws}"},
+        content=response.content,
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["entries"] == 1
 
 
 @pytest.mark.asyncio

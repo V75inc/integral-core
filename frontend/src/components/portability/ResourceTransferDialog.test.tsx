@@ -5,7 +5,7 @@ import { portableApi } from '../../api/portable';
 
 const toast = vi.fn();
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: toast }) }));
-vi.mock('../../api/portable', () => ({ portableApi: { list: vi.fn(), export: vi.fn(), preview: vi.fn(), import: vi.fn() } }));
+vi.mock('../../api/portable', () => ({ portableApi: { list: vi.fn(), export: vi.fn(), exportAvailableAppData: vi.fn(), preview: vi.fn(), import: vi.fn() } }));
 
 const props = { open: true, kind: 'app' as const, workspaceId: 'ws', onClose: vi.fn(), onImported: vi.fn() };
 const summary = { kind: 'app' as const, mode: 'full' as const, names: ['Projects'], apps: 1, tracks: 2, entries: 5, attachments: 1 };
@@ -34,6 +34,20 @@ describe('portable resource dialog', () => {
     await waitFor(() => expect(click).toHaveBeenCalled());
     await waitFor(() => expect(props.onClose).toHaveBeenCalled());
     expect(toast).toHaveBeenCalledWith('Export downloaded.', 'success');
+  });
+
+  it('downloads partial data only when selected and reports the omitted count', async () => {
+    vi.mocked(portableApi.exportAvailableAppData).mockResolvedValue({ blob: new Blob(['zip']), omittedCount: 1 });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      expect(this.download).toBe('integral-apps-partial.integral.zip');
+    });
+    render(<ResourceTransferDialog {...props} />);
+    fireEvent.click(await screen.findByText('People'));
+    fireEvent.click(screen.getByText('Configuration and available data'));
+    fireEvent.click(screen.getByText('Download export'));
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect(portableApi.exportAvailableAppData).toHaveBeenCalledWith(['b']);
+    expect(toast).toHaveBeenCalledWith('Partial export downloaded. Omitted 1 record with missing required links or files.', 'success');
   });
 
   it('exports multiple Apps in one call', async () => {

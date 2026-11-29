@@ -29,7 +29,7 @@ function message(error: unknown): string {
 export function ResourceTransferDialog({ open, kind, workspaceId, appId, onClose, onImported }: Props) {
   const { showToast } = useToast();
   const [tab, setTab] = useState<'export' | 'import'>('export');
-  const [mode, setMode] = useState<ExportMode>('configuration');
+  const [mode, setMode] = useState<ExportMode | 'available'>('configuration');
   const [items, setItems] = useState<Item[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [cursor, setCursor] = useState<string>();
@@ -74,14 +74,21 @@ export function ResourceTransferDialog({ open, kind, workspaceId, appId, onClose
     setBusy(true);
     try {
       if (tab === 'export') {
-        const blob = await portableApi.export(kind, [...selected], mode);
+        const { blob, omittedCount } = mode === 'available'
+          ? await portableApi.exportAvailableAppData([...selected])
+          : { blob: await portableApi.export(kind, [...selected], mode), omittedCount: 0 };
         if (generation.current !== current) return;
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement('a');
-        anchor.href = url; anchor.download = `integral-${kind}s-${mode}.integral.zip`;
+        const downloadMode = mode === 'configuration' ? mode : 'full';
+        anchor.href = url;
+        anchor.download = `integral-${kind}s-${omittedCount ? 'partial' : downloadMode}.integral.zip`;
         document.body.appendChild(anchor); anchor.click(); anchor.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-        showToast('Export downloaded.', 'success'); onClose();
+        showToast(omittedCount
+          ? `Partial export downloaded. Omitted ${countLabel(omittedCount, 'record')} with missing required links or files.`
+          : 'Export downloaded.', 'success');
+        onClose();
       } else if (file && !preview) {
         const result = await portableApi.preview(file);
         if (generation.current !== current) return;
@@ -141,6 +148,12 @@ export function ResourceTransferDialog({ open, kind, workspaceId, appId, onClose
           <input className="mt-0.5 h-4 w-4 accent-[var(--brand-accent)]" type="radio" name="export-mode" checked={mode === 'full'} onChange={() => setMode('full')} />
           <span className="min-w-0"><Text variant="body-sm" weight="medium" as="span" className="block">Configuration and data</Text><Text variant="body-sm" tone="muted" as="span" className="block">Also includes records, their relationships and attached files.</Text></span>
         </Surface>
+        {kind === 'app' && (
+        <Surface as="label" padding="md" tone={mode === 'available' ? 'panel-2' : 'panel'} hoverTone="panel-2" className="grid cursor-pointer grid-cols-[1rem_minmax(0,1fr)] items-start gap-3">
+          <input className="mt-0.5 h-4 w-4 accent-[var(--brand-accent)]" type="radio" name="export-mode" checked={mode === 'available'} onChange={() => setMode('available')} />
+          <span className="min-w-0"><Text variant="body-sm" weight="medium" as="span" className="block">Configuration and available data</Text><Text variant="body-sm" tone="muted" as="span" className="block">Omit records with missing required links or files and report how many were skipped.</Text></span>
+        </Surface>
+        )}
       </fieldset>
       <Text variant="body-sm" weight="medium">Choose {title} to export</Text>
       <Input aria-label={`Filter loaded ${title}`} placeholder={`Find in loaded ${title}…`} value={filter} disabled={busy} onChange={event => setFilter(event.target.value)} />

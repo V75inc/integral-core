@@ -1,5 +1,7 @@
 """Shared App/Track archive transport; all graph work stays in services."""
 
+import json
+
 from fastapi import Request
 from fastapi.responses import Response
 from jvspatial.api import endpoint
@@ -11,7 +13,7 @@ from app.schemas.portable_transfer import ExportSelection
 from app.services.portable_archive import MAX_ARCHIVE_BYTES
 from app.services.portable_transfer import (
     archive_summary,
-    export_resources,
+    export_download,
     import_resources,
     read_archive,
 )
@@ -49,17 +51,22 @@ async def export_portable_resources(request: Request) -> Response:
         raise BadRequestError(
             message="Select Apps or Tracks and a valid export option"
         ) from exc
-    content = await export_resources(
+    content, omitted = await export_download(
         user_id=user_id, workspace_id=workspace_id, selection=body
     )
-    return Response(
-        content=content,
-        media_type="application/zip",
-        headers={
-            "Content-Disposition": f'attachment; filename="integral-{body.kind}s-{body.mode}.integral.zip"',
-            "Cache-Control": "no-store",
-        },
-    )
+    mode = "partial" if omitted else body.mode
+    headers = {
+        "Content-Disposition": f'attachment; filename="integral-{body.kind}s-{mode}.integral.zip"',
+        "Cache-Control": "no-store",
+    }
+    if body.allow_incomplete:
+        # Transport only a bounded sample of already authorized record labels.
+        labels = [label[:160] for label in omitted[:48]]
+        while len(json.dumps(labels)) > 3500:
+            labels.pop()
+        headers["X-Integral-Skipped-Entries"] = json.dumps(labels)
+        headers["X-Integral-Skipped-Entry-Count"] = str(len(omitted))
+    return Response(content=content, media_type="application/zip", headers=headers)
 
 
 @endpoint("/portable/preview", methods=["POST"], auth=True, tags=["Portability"])

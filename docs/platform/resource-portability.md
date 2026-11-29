@@ -19,6 +19,13 @@ under `package/<slug>/` so import can install working copies. Select related
 Apps together to preserve cross-App links. **Tracks:** up to 100 may be selected
 together; Track archives remain data-only.
 
+For an App with incomplete records, select **Configuration and available data**
+to download the remaining records. The dialog reports how many records were
+omitted because a required link or file was missing. A partial download has
+`partial` in its filename and the omission count in its ZIP comment. The
+standard **Configuration and data** choice still requires a complete export.
+Both choices require the same access to every selected resource.
+
 ## Contents
 
 | Mode | Contents |

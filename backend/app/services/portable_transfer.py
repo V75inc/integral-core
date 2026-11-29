@@ -501,7 +501,17 @@ async def _export_app_package(app: App) -> tuple[PackagePayload, dict[str, bytes
 async def export_resources(
     *, user_id: str, workspace_id: str, selection: ExportSelection
 ) -> bytes:
-    """Export the selected authorized resources as a complete portable archive."""
+    """Return archive bytes for callers that supplied the export selection."""
+    content, _ = await export_download(
+        user_id=user_id, workspace_id=workspace_id, selection=selection
+    )
+    return content
+
+
+async def export_download(
+    *, user_id: str, workspace_id: str, selection: ExportSelection
+) -> tuple[bytes, list[str]]:
+    """Export the authorized selection and report records omitted by explicit request."""
     if len(set(selection.ids)) != len(selection.ids):
         raise BadRequestError(message="Select each resource only once")
     walker = ExportWalker(
@@ -782,10 +792,20 @@ async def export_resources(
         configurations.append(t.manifest)
         configurations.extend(et.form_schema for et in t.entry_types)
     await asyncio.to_thread(_pin_app_relations, configurations, apps=list(walker.apps))
+    omitted: list[str] = []
     if archive.mode == "full" and archive.kind == "app":
-        archive = await _sanitize_dangling_export_refs(archive, files)
+        archive, omitted = await _sanitize_dangling_export_refs(
+            archive, files, user_id=user_id
+        )
+        if omitted and not selection.allow_incomplete:
+            raise BadRequestError(
+                message=f"Export cannot include {len(omitted)} record(s) with missing required relations or files; repair those records before retrying"
+            )
     validate_archive(archive, files)
-    return await asyncio.to_thread(encode_archive, archive.wire_dict(), files)
+    content = await asyncio.to_thread(
+        encode_archive, archive.wire_dict(), files, omitted_count=len(omitted)
+    )
+    return content, omitted
 
 
 def _tracks(archive: PortableArchive) -> list[PortableTrack]:
@@ -803,38 +823,29 @@ def _record_label(entry: PortableEntry) -> str:
     return title or entry.ref
 
 
-async def _describe_live_relation_target(target_id: str, *, kind: str) -> str | None:
-    """Return a human location for a live target, or None if it no longer exists."""
+async def _describe_live_relation_target(
+    target_id: str, *, kind: str, user_id: str
+) -> str | None:
+    """Only name related resources for which the exporting caller has current read access."""
     if kind == "track":
         track = await Track.get(target_id)
         if track is None:
             return None
-        parents = await track.nodes(
-            edge=[CONTAINS], node=["WorkspaceApp"], direction="in", limit=2
-        )
-        track_title = str(getattr(track, "title", "") or "").strip() or track.id
-        if parents:
-            app_name = (
-                str(getattr(parents[0], "name", "") or "").strip() or parents[0].id
-            )
-            return f"App {app_name!r} / Track {track_title!r}"
-        return f"Track {track_title!r}"
-
-    target = await Entry.get(target_id)
-    if target is None:
-        return None
-    track = await Track.get(target.track_id) if target.track_id else None
-    track_title = (
-        str(getattr(track, "title", "") or "").strip()
-        if track is not None
-        else str(target.track_id or "unknown Track")
-    ) or "unknown Track"
-    if track is None:
-        return f"Track {track_title!r}"
+    else:
+        target = await Entry.get(target_id)
+        if target is None:
+            return None
+        await _authorize(user_id, "entry", target.id)
+        track = await Track.get(target.track_id) if target.track_id else None
+        if track is None:
+            return "a related Track"
+    await _authorize(user_id, "track", track.id)
+    track_title = str(getattr(track, "title", "") or "").strip() or track.id
     parents = await track.nodes(
         edge=[CONTAINS], node=["WorkspaceApp"], direction="in", limit=2
     )
     if parents:
+        await _authorize(user_id, "app", parents[0].id)
         app_name = str(getattr(parents[0], "name", "") or "").strip() or parents[0].id
         return f"App {app_name!r} / Track {track_title!r}"
     return f"Track {track_title!r}"
@@ -933,11 +944,12 @@ def _collect_incomplete_import_refs(
 
 
 async def _sanitize_dangling_export_refs(
-    archive: PortableArchive, files: dict[str, bytes]
-) -> PortableArchive:
+    archive: PortableArchive, files: dict[str, bytes], *, user_id: str
+) -> tuple[PortableArchive, list[str]]:
     """Drop deleted relation/file ids; omit rows that lose required links; refuse live outs."""
     track_refs = {track.ref for track in _tracks(archive)}
     omitted: set[str] = set()
+    labels: list[str] = []
 
     async def clean_entry(
         entry: PortableEntry,
@@ -977,7 +989,7 @@ async def _sanitize_dangling_export_refs(
                     if item in omitted:
                         continue
                     where = await _describe_live_relation_target(
-                        item, kind=str(target_kind or "entry")
+                        item, kind=str(target_kind or "entry"), user_id=user_id
                     )
                     if where is None:
                         continue
@@ -1033,6 +1045,7 @@ async def _sanitize_dangling_export_refs(
                     cleaned = await clean_entry(entry, track, entry_refs)
                     if cleaned is None:
                         newly_omitted.add(entry.ref)
+                        labels.append(_record_label(entry))
                         for attachment in entry.attachments:
                             if attachment.member:
                                 files.pop(attachment.member, None)
@@ -1044,11 +1057,7 @@ async def _sanitize_dangling_export_refs(
         if not newly_omitted:
             break
         omitted.update(newly_omitted)
-    if omitted:
-        raise BadRequestError(
-            message=f"Export cannot include {len(omitted)} record(s) with missing required relations or files; repair those records before retrying"
-        )
-    return working
+    return working, sorted(labels)
 
 
 def validate_archive(archive: PortableArchive, files: dict[str, bytes]) -> None:

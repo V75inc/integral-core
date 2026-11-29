@@ -18,6 +18,13 @@ class ExportSelection(PortableModel):
     kind: Literal["app", "track"]
     ids: list[str] = Field(min_length=1, max_length=100)
     mode: Literal["configuration", "full"] = "configuration"
+    allow_incomplete: bool = False
+
+    @model_validator(mode="after")
+    def check_allow_incomplete(self):
+        if self.allow_incomplete and (self.kind != "app" or self.mode != "full"):
+            raise ValueError("Partial export requires an App data selection")
+        return self
 
 
 class PortableType(PortableModel):
