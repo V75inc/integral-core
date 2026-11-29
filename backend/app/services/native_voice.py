@@ -1800,6 +1800,7 @@ class VoiceRelay:
         self.ordinary_audio_preroll_id: str | None = None
         self.ordinary_audio_released_id: str | None = None
         self.ordinary_audio_preroll_task: asyncio.Task | None = None
+        self.ordinary_playback_errors: asyncio.Queue[Exception] = asyncio.Queue()
         self.suppressed_ordinary_audio: str | None = None
         self.suppressed_ordinary_items: set[str] = set()
         self.processing_tool_response = False
@@ -2115,8 +2116,12 @@ class VoiceRelay:
                 await asyncio.sleep(ORDINARY_AUDIO_PREROLL_SECONDS)
                 try:
                     await self._release_ordinary_preroll(response_id)
-                except Exception:
+                except Exception as exc:
+                    # Deliver delayed errors to the supervisor exactly as a
+                    # failure in the provider reader would be delivered.
+                    self.closing = True
                     self._drop_ordinary_preroll()
+                    self.ordinary_playback_errors.put_nowait(exc)
 
             self.ordinary_audio_preroll_task = asyncio.create_task(release())
         if (
@@ -6679,7 +6684,14 @@ class VoiceRelay:
 
     async def _watch_authority(self):
         while True:
-            await asyncio.sleep(3)
+            try:
+                error = await asyncio.wait_for(
+                    self.ordinary_playback_errors.get(), timeout=3
+                )
+            except TimeoutError:
+                pass
+            else:
+                raise error
             await self.check(self.scope)
             if self.closing:
                 continue

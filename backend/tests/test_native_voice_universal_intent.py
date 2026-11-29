@@ -1034,3 +1034,38 @@ async def test_late_delegation_finishes_audible_item_without_flush_or_restarting
             if not t.done():
                 t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_ordinary_playback_transport_loss_ends_the_call(monkeypatch):
+    monkeypatch.setattr(voice, "ORDINARY_AUDIO_PREROLL_SECONDS", 0.02)
+    browser, provider = Browser(), Provider()
+    browser.send_bytes = AsyncMock(side_effect=OSError("browser transport closed"))
+    relay = voice.VoiceRelay(
+        browser,
+        provider,
+        voice.VoiceScope("caller", "workspace", "", "thread"),
+        check=AsyncMock(),
+    )
+    call = asyncio.create_task(relay.run())
+    try:
+        await event(provider.outbox)
+        await provider.inbox.put({"type": "session.updated"})
+        assert (await event(browser.outbox))["type"] == "ready"
+        await provider.inbox.put(
+            {"type": "response.created", "response": {"id": "reply"}}
+        )
+        await provider.inbox.put(
+            {
+                "type": "response.output_audio.delta",
+                "response_id": "reply",
+                "delta": "AAE=",
+            }
+        )
+        with pytest.raises(OSError, match="browser transport closed"):
+            await asyncio.wait_for(call, 2)
+        browser.send_bytes.assert_awaited_once_with(bytes([0, 1]))
+        assert relay.closing and not relay.ordinary_audio_preroll
+    finally:
+        call.cancel()
+        await asyncio.gather(call, return_exceptions=True)

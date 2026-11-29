@@ -1009,3 +1009,126 @@ async def test_public_profile_assigns_only_while_the_line_is_disabled(
         )
     unchanged = await workspace_line_grant(workspace.id, binding.id)
     assert unchanged.public_profile_key == "greeter"
+
+
+@pytest.mark.asyncio
+async def test_registered_line_accepts_verified_member_call(
+    enc_key, authenticated_client, monkeypatch
+):
+    """Exercise the signed webhook with a stored line, grant, identity and thread."""
+    import httpx
+
+    from app.agentive.services import whatsapp_ingress
+    from app.agentive.services.channel_identity import (
+        create_channel_identity_with_otp,
+        verify_channel_otp,
+    )
+    from app.agentive.services.whatsapp_chat_bridge import _session_id
+    from app.models.nodes import ChatThread
+    from app.models.whatsapp_inbound import WhatsAppInboundReceipt
+    from tests.test_whatsapp_call_control import (
+        _calls_payload,
+        _hook_signature,
+        _offer_call,
+        _raw,
+    )
+
+    phone = "109876543210"
+    caller = "+15551212000"
+    call_id = "wacid.registered-member"
+    secret = "fixture-line-secret"
+    _stub_jvconnect_registration(monkeypatch, secret=secret, phone=phone)
+    monkeypatch.setattr(settings, "PUBLIC_API_BASE_URL", "https://integral.example")
+    monkeypatch.setattr(settings, "JVVOICE_BASE_URL", "https://voice.example")
+    monkeypatch.setattr(settings, "JVVOICE_API_KEY", "fixture-voice-key")
+
+    async def enable_calling(base_url, api_key, enabled, **kwargs):
+        assert enabled
+        return JvconnectResult(
+            ok=True, status_code=200, data={"status": "ENABLED"}, error=""
+        )
+
+    monkeypatch.setattr(
+        "app.agentive.clients.jvconnect_whatsapp.set_calling_settings", enable_calling
+    )
+    path = "/api/agentive/channels/whatsapp/binding"
+    saved = await authenticated_client.put(
+        path,
+        json={
+            "jvconnect_base_url": "https://connect.example",
+            "api_key": "jvk_integral_fixture",
+        },
+    )
+    assert saved.status_code == 200
+    fetched = await authenticated_client.get(path)
+    assert fetched.status_code == 200
+    view = fetched.json()["binding"]
+    enabled = await authenticated_client.put(
+        path + "/calling",
+        json={
+            "expected_grant_id": view["calling_grant_id"],
+            "expected_revision": view["calling_revision"],
+            "calling_enabled": True,
+        },
+    )
+    assert enabled.status_code == 200, enabled.text
+    owner = view["user_id"]
+    pending = await create_channel_identity_with_otp(owner, "whatsapp", caller)
+    verified = await verify_channel_otp("whatsapp", caller, pending["otp_code"])
+    assert verified["verified"]
+
+    accepted = []
+    disconnected = []
+
+    def provider(request):
+        if request.url.path.endswith("/calling/credentials"):
+            return httpx.Response(
+                200,
+                json={"access_token": "fixture-call-token", "phone_number_id": phone},
+            )
+        if request.url.path == "/api/calls/disconnect":
+            disconnected.append(json.loads(request.content)["whatsapp_call_id"])
+            return httpx.Response(200, json={"status": "disconnected"})
+        assert request.url.path == "/api/calls/accept"
+        accepted.append(json.loads(request.content))
+        return httpx.Response(200, json={"status": "connected"})
+
+    receive = whatsapp_ingress.receive_whatsapp_webhook
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(provider)
+    ) as provider_client:
+
+        async def with_provider_transport(raw, signature):
+            return await receive(raw, signature, http_client=provider_client)
+
+        monkeypatch.setattr(
+            whatsapp_ingress, "receive_whatsapp_webhook", with_provider_transport
+        )
+        raw = _raw(_calls_payload(_offer_call(id=call_id), phone_number_id=phone))
+        result = await authenticated_client.post(
+            "/api/agentive/channels/whatsapp/webhook",
+            content=raw,
+            headers={"X-JVConnect-Signature": _hook_signature(raw, secret)},
+        )
+        assert result.status_code == 200
+        ended = _raw(
+            _calls_payload(
+                {"id": call_id, "from": caller, "event": "terminate"},
+                phone_number_id=phone,
+            )
+        )
+        result = await authenticated_client.post(
+            "/api/agentive/channels/whatsapp/webhook",
+            content=ended,
+            headers={"X-JVConnect-Signature": _hook_signature(ended, secret)},
+        )
+        assert result.status_code == 200
+    assert disconnected == [call_id]
+    receipts = await WhatsAppInboundReceipt.find(
+        binding_id=view["id"], meta_message_id=call_id
+    )
+    assert [(r.status, r.last_error) for r in receipts] == [("accepted", "")]
+    assert len(accepted) == 1
+    thread = await ChatThread.get(accepted[0]["session_id"])
+    assert thread.user_id == owner
+    assert thread.provider_session_id == _session_id(thread.workspace_id, caller)

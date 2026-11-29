@@ -771,6 +771,7 @@ async def handle_whatsapp_call(
     """Admit one calls payload, then accept, refuse, or hang up an accepted id."""
     if not parsed.is_calls:
         return {"ok": True}
+    line_revision = getattr(binding, "updated_at", None)
     store = receipt_store if receipt_store is not None else _GraphCallReceipts()
     existing: list = []
     if parsed.call_id:
@@ -906,28 +907,21 @@ async def handle_whatsapp_call(
         await _record_call(store, binding, parsed, "failed", "relay_url_unavailable")
         logger.warning("whatsapp call relay url unavailable")
         return {"ok": True}
-    if reload_call_inputs is not None:
-        identities, grants = await reload_call_inputs(binding)
-        from app.agentive.nodes import WhatsAppChannelBinding
+    from app.agentive.nodes import WhatsAppChannelBinding
+    from app.agentive.services.whatsapp_channel_binding import load_call_inputs
 
-        try:
-            fresh = await WhatsAppChannelBinding.get(getattr(binding, "id", "") or "")
-        except RuntimeError:
-            fresh = binding
-        if fresh is None:
-            discard_relay_bearer(parsed.call_id)
-            await _record_call(store, binding, parsed, "refused", "admission_changed")
-            if token:
-                await disconnect_jvvoice_call(
-                    whatsapp_call_id=parsed.call_id,
-                    whatsapp_api_key=token,
-                    client=http_client,
-                    binding=binding,
-                )
-            logger.info("whatsapp call refused reason=admission_changed")
-            return {"ok": True}
-        binding = fresh
-    if not _line_answer_still_holds(binding, parsed, identities, grants, admission):
+    loader = reload_call_inputs if reload_call_inputs is not None else load_call_inputs
+    try:
+        fresh = await WhatsAppChannelBinding.get(binding.id)
+        if fresh is not None:
+            identities, grants = await loader(fresh)
+    except Exception:
+        fresh = None
+    if (
+        fresh is None
+        or getattr(fresh, "updated_at", None) != line_revision
+        or not _line_answer_still_holds(fresh, parsed, identities, grants, admission)
+    ):
         discard_relay_bearer(parsed.call_id)
         await _record_call(store, binding, parsed, "refused", "admission_changed")
         if token:
@@ -939,6 +933,7 @@ async def handle_whatsapp_call(
             )
         logger.info("whatsapp call refused reason=admission_changed")
         return {"ok": True}
+    binding = fresh
     accepted = await accept_jvvoice_call(
         whatsapp_call_id=parsed.call_id,
         phone_number_id=parsed.phone_number_id,

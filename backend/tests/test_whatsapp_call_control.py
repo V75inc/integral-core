@@ -1234,7 +1234,7 @@ async def test_racing_finds_accept_once_via_the_process_claim(
         return httpx.Response(200, json={"status": "connected"})
 
     binding = _call_binding()
-    _install_webhook_fakes(
+    _, load_call_inputs, _ = _install_webhook_fakes(
         monkeypatch, binding, [_owner_identity()], [_enabled_grant()]
     )
     store = _BlindUntilCreate()
@@ -1248,6 +1248,7 @@ async def test_racing_finds_accept_once_via_the_process_claim(
             jvconnect_api_key=_JVCONNECT_KEY,
             http_client=client,
             receipt_store=store,
+            reload_call_inputs=load_call_inputs,
         )
         second = await handle_whatsapp_call(
             binding,
@@ -1257,6 +1258,7 @@ async def test_racing_finds_accept_once_via_the_process_claim(
             jvconnect_api_key=_JVCONNECT_KEY,
             http_client=client,
             receipt_store=store,
+            reload_call_inputs=load_call_inputs,
         )
 
     assert first == {"ok": True}

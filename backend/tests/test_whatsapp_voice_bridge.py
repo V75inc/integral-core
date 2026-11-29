@@ -957,9 +957,28 @@ def _owner_inputs(*, calling_enabled: bool = True):
     return [identity], [grant]
 
 
+@pytest.fixture
+def current_member_line(monkeypatch):
+    from app.agentive.nodes import WhatsAppChannelBinding
+
+    binding = _answer_binding()
+
+    async def get_current(binding_id):
+        return binding if binding_id == binding.id else None
+
+    async def load_inputs(current):
+        assert current.id == binding.id
+        return _owner_inputs()
+
+    monkeypatch.setattr(WhatsAppChannelBinding, "get", get_current)
+    return load_inputs
+
+
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_connected_accept_mints_a_bearer_bound_to_the_call(monkeypatch, caplog):
+async def test_connected_accept_mints_a_bearer_bound_to_the_call(
+    monkeypatch, caplog, current_member_line
+):
     """A connected answer posts integral_native metadata and keeps one call bearer."""
     import httpx
 
@@ -1019,6 +1038,7 @@ async def test_connected_accept_mints_a_bearer_bound_to_the_call(monkeypatch, ca
                 grants,
                 jvconnect_api_key="jvk_not_logged",
                 http_client=client,
+                reload_call_inputs=current_member_line,
                 receipt_store=_HangupReceipts(),
             )
             assert result == {"ok": True}
@@ -1126,6 +1146,7 @@ async def test_refused_admission_mints_no_bearer_and_does_not_accept(monkeypatch
 @pytest.mark.asyncio
 async def test_non_connected_accept_discards_the_bearer_and_does_not_start(
     monkeypatch,
+    current_member_line,
 ):
     """A status other than connected leaves no bearer and does not start a relay."""
     import httpx
@@ -1178,6 +1199,7 @@ async def test_non_connected_accept_discards_the_bearer_and_does_not_start(
                 grants,
                 jvconnect_api_key="jvk_not_logged",
                 http_client=client,
+                reload_call_inputs=current_member_line,
                 receipt_store=_HangupReceipts(),
             )
             assert result == {"ok": True}

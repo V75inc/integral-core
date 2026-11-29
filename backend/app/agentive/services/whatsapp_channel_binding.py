@@ -232,6 +232,49 @@ async def workspace_line_grant(workspace_id: str, binding_id: str):
     return grants[0] if len(grants) == 1 else None
 
 
+async def load_call_inputs(binding):
+    """Owner's verified WhatsApp identities and enabled line grants.
+
+    Graph reads stay here. ``admit_whatsapp_caller`` receives the results.
+    A grant with no ``calling_enabled`` attribute counts as false.
+    """
+    from types import SimpleNamespace
+
+    from app.agentive.nodes import ChannelIdentity
+
+    rows = await ChannelIdentity.find(channel="whatsapp", user_id=binding.user_id)
+    identities = [row for row in rows if getattr(row, "verified", False)]
+    workspaces = await binding.nodes(
+        edge=[USES_WHATSAPP_LINE],
+        direction="in",
+        node=["Workspace"],
+        limit=50,
+    )
+    grants = []
+    for workspace in workspaces:
+        grant = await workspace_line_grant(workspace.id, binding.id)
+        if grant is None or not getattr(grant, "enabled", False):
+            continue
+        profile_key = (getattr(grant, "public_profile_key", "") or "").strip()
+        profile_ready = False
+        if profile_key and bool(getattr(grant, "calling_enabled", False)):
+            from app.agentive.services.whatsapp_public_profile import (
+                public_profile_is_live,
+            )
+
+            profile_ready = await public_profile_is_live(workspace.id, profile_key)
+        grants.append(
+            SimpleNamespace(
+                workspace_id=workspace.id,
+                enabled=True,
+                calling_enabled=bool(getattr(grant, "calling_enabled", False)),
+                public_profile_key=profile_key,
+                public_profile_ready=profile_ready,
+            )
+        )
+    return identities, grants
+
+
 async def workspace_line_grant_id(workspace_id: str, binding_id: str) -> str:
     """Return the exact enabled grant identity or an empty string."""
     grant = await workspace_line_grant(workspace_id, binding_id)
