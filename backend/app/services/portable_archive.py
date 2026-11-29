@@ -37,7 +37,9 @@ def _allowed_member(name: str) -> bool:
     return name == "integral.json" or name.startswith(("files/", "package/"))
 
 
-def encode_archive(manifest: dict[str, Any], files: dict[str, bytes]) -> bytes:
+def encode_archive(
+    manifest: dict[str, Any], files: dict[str, bytes], *, omitted_count: int = 0
+) -> bytes:
     """Encode an archive with a versioned descriptor and optional binary files."""
     if any(
         not _safe_name(name) or not name.startswith(("files/", "package/"))
@@ -61,6 +63,10 @@ def encode_archive(manifest: dict[str, Any], files: dict[str, bytes]) -> bytes:
         raise BadRequestError(message="Portable archive exceeds size or file limits")
     buffer = io.BytesIO()
     with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
+        if omitted_count:
+            archive.comment = (
+                f"Partial App export: omitted records = {omitted_count}".encode("ascii")
+            )
         archive.writestr("integral.json", raw)
         for name, data in sorted(files.items()):
             archive.writestr(name, data)

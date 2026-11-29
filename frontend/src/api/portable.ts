@@ -29,6 +29,16 @@ export const portableApi = {
     const { data } = await apiClient.post('/portable/export', { kind, ids, mode }, { responseType: 'blob', timeout: 120000 });
     return data as Blob;
   },
+  exportAvailableAppData: async (ids: string[]) => {
+    const response = await apiClient.post('/portable/export', {
+      kind: 'app', ids, mode: 'full', allow_incomplete: true,
+    }, { responseType: 'blob', timeout: 120000 });
+    const omittedCount = Number(response.headers['x-integral-skipped-entry-count']);
+    if (!Number.isSafeInteger(omittedCount) || omittedCount < 0) {
+      throw new Error('The server did not confirm how many records were omitted.');
+    }
+    return { blob: response.data as Blob, omittedCount };
+  },
   preview: async (file: File): Promise<TransferSummary> => {
     const { data } = await apiClient.post('/portable/preview', file, { headers: { 'Content-Type': 'application/zip' }, timeout: 120000 });
     return unwrapApiDataEnvelope(data) as TransferSummary;
