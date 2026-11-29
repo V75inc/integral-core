@@ -10,6 +10,7 @@ export type TransferSummary = {
   resource_ids?: string[];
   package?: PackageSummary;
   packages?: PackageSummary[];
+  package_restore?: { ready: boolean; message?: string };
   skipped_entries?: string[];
   skipped_entry_count?: number;
 };

@@ -6,6 +6,8 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Show destination package restore requirements in App import preview, including App-owned validation requirements, before creating any destination resources.
+
 - Prepare portable App package artifacts locally for operator review with `integral portable-package-review`, preserving destination package admission and restore validation.
 
 - Add an explicit App export option for available data and report records omitted because required links or files are missing.

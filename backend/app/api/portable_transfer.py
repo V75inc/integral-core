@@ -12,10 +12,9 @@ from app.api.utils import resolve_principal_id
 from app.schemas.portable_transfer import ExportSelection
 from app.services.portable_archive import MAX_ARCHIVE_BYTES
 from app.services.portable_transfer import (
-    archive_summary,
     export_download,
     import_resources,
-    read_archive,
+    preview_resources,
 )
 from app.services.request_scope import resolve_workspace_id_from_request
 
@@ -72,9 +71,10 @@ async def export_portable_resources(request: Request) -> Response:
 @endpoint("/portable/preview", methods=["POST"], auth=True, tags=["Portability"])
 async def preview_portable_resources(request: Request) -> dict:
     """Validate an archive without creating resources."""
-    await _scope(request)
-    archive, _ = await read_archive(await _archive_body(request))
-    return archive_summary(archive)
+    user_id, workspace_id = await _scope(request)
+    return await preview_resources(
+        user_id=user_id, workspace_id=workspace_id, data=await _archive_body(request)
+    )
 
 
 @endpoint("/portable/import", methods=["POST"], auth=True, tags=["Portability"])

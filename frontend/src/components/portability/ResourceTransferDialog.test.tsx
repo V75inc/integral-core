@@ -133,6 +133,24 @@ describe('portable resource dialog', () => {
     expect(screen.getByText('Install and import')).toBeInTheDocument();
   });
 
+  it('shows the destination package requirement and checks again before importing', async () => {
+    const packaged = { ...summary, packages: [{ slug: 'example-app', version: '1.0.0' }] };
+    vi.mocked(portableApi.preview)
+      .mockResolvedValueOnce({ ...packaged, package_restore: { ready: false, message: 'App-owned restore validation is required.' } })
+      .mockResolvedValueOnce({ ...packaged, package_restore: { ready: true } });
+    render(<ResourceTransferDialog {...props} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Import' }));
+    const file = new File(['zip'], 'apps.integral.zip');
+    fireEvent.change(screen.getByLabelText('Integral archive'), { target: { files: [file] } });
+    fireEvent.click(screen.getByText('Preview import'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('App-owned restore validation is required.');
+    expect(screen.queryByText('Install and import')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Include records and attachments')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Check again'));
+    await screen.findByText('Install and import');
+    expect(portableApi.import).not.toHaveBeenCalled();
+  });
+
   it('keeps App-scoped Track imports contextual', async () => {
     vi.mocked(portableApi.preview).mockResolvedValue({ ...summary, kind: 'track' });
     render(<ResourceTransferDialog {...props} kind="track" appId="parent" />);

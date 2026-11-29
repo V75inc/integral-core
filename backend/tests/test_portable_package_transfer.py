@@ -40,6 +40,7 @@ from app.services.portable_transfer import (
     export_resources,
     import_resources,
     manifest_has_runtime,
+    preview_resources,
     read_archive,
 )
 from app.utils.time import utc_now_iso
@@ -332,6 +333,13 @@ async def test_packaged_app_export_import_round_trip(tmp_path, test_user, monkey
     profile = await get_user_node(test_user.id)
     if profile is not None:
         await profile.connect(dest, edge=IS_MEMBER_OF, role="owner")
+    before_preview = await App.find({"context.workspace_id": dest.id})
+    preview = await preview_resources(
+        user_id=test_user.id, workspace_id=dest.id, data=data
+    )
+    assert preview["package_restore"] == {"ready": True}
+    assert not before_preview
+    assert not await App.find({"context.workspace_id": dest.id})
     result = await import_resources(
         user_id=test_user.id, workspace_id=dest.id, data=data
     )
@@ -858,6 +866,48 @@ async def test_packaged_import_requires_app_owned_restore_validation(
                 data=data,
                 include_data=include_data,
             )
+    assert not await App.find({"context.workspace_id": dest.id})
+
+
+@pytest.mark.asyncio
+async def test_preview_explains_app_owned_restore_requirement(
+    tmp_path, test_user, monkeypatch
+):
+    packages = tmp_path / "packages"
+    packages.mkdir()
+    monkeypatch.setenv("INTEGRAL_PACKAGE_PATHS", str(packages))
+    bundle = _write_demo_bundle(
+        packages, slug="portable-ledger-preview", protected=True
+    )
+    library = await _admit_bundle(bundle)
+    source = await ensure_personal_workspace_for_user_id(test_user.id)
+    installed = await install_app(
+        workspace_id=source.id,
+        library_cp_id=library.id,
+        actor_id=test_user.id,
+        include_seed_data=False,
+        visibility="private",
+    )
+    data = await export_resources(
+        user_id=test_user.id,
+        workspace_id=source.id,
+        selection=ExportSelection(kind="app", ids=[installed["app_id"]]),
+    )
+    dest = await Workspace.create(
+        kind="organization",
+        workspace_type="company",
+        name="Preview destination",
+        name_fold="preview destination",
+    )
+    await catalog_workspace(dest)
+    profile = await get_user_node(test_user.id)
+    await profile.connect(dest, edge=IS_MEMBER_OF, role="owner")
+    result = await preview_resources(
+        user_id=test_user.id, workspace_id=dest.id, data=data
+    )
+    assert result["apps"] == 1
+    assert result["package_restore"]["ready"] is False
+    assert "App-owned restore validation" in result["package_restore"]["message"]
     assert not await App.find({"context.workspace_id": dest.id})
 
 
