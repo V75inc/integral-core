@@ -57,7 +57,12 @@ async def test_library_archive_completion_recovers_without_repeating_uninstall(
         app = await App.find_one({"id": sc.payload["app_id"]})
         assert app.lifecycle_state == "uninstalled"
         timestamp = app.updated_at
-        tracks = await Track.find({"workspace_id": workspace.id})
+
+        async def track_snapshot():
+            tracks = await Track.find({"workspace_id": workspace.id})
+            return sorted((track.id, track.updated_at) for track in tracks)
+
+        tracks_before_recovery = await track_snapshot()
         staging._tokens.clear()
         monkeypatch.setattr(staging_apply, "consume_token", original)
         recovered = await staging_apply.bless_and_execute(
@@ -67,9 +72,7 @@ async def test_library_archive_completion_recovers_without_repeating_uninstall(
         assert recovered["execute_result"]["uninstalled"] is True
         assert recovered["execute_result"]["archived"] is True
         assert (await App.find_one({"id": app.id})).updated_at == timestamp
-        assert [t.id for t in await Track.find({"workspace_id": workspace.id})] == [
-            t.id for t in tracks
-        ]
+        assert await track_snapshot() == tracks_before_recovery
 
 
 async def test_library_archive_receipt_fault_rolls_back_lifecycle_and_cleanup(
