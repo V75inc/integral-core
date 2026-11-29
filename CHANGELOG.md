@@ -6,6 +6,8 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Show each Track’s own materialized fields when sibling Tracks share a schema template. Mark previews incomplete when a declared type has yet to be materialized.
+- Guide chat to the App’s declared read queries after a generic record read is refused, and retain pagination details when compacting resource suggestions.
 - Give each Track its own entry count in the Home snapshot when hidden per-record Tracks are present.
 - Show "5 of 12 entries" in the Track header when the open view or filter shows part of the Track, so it agrees with the entry count on the App and Track lists.
 - Let editors change dates from app-designed record views: the calendar opens and the change is written with Save, against the record revision on screen. The calendar also opens above a field when there is no room below it.
