@@ -298,6 +298,28 @@ async def test_packaged_app_export_import_round_trip(tmp_path, test_user, monkey
     assert raw["package"]["slug"] == "portable-demo"
     assert any(name.startswith("package/portable-demo/") for name in files)
 
+    # The operator can recover a reviewable copy from the original archive.
+    # Its ordinary signature and fingerprint still verify with the host loader.
+    import asyncio
+
+    from app.services.portable_package_review import prepare_package_review
+
+    archive_file = tmp_path / "source.integral.zip"
+    archive_file.write_bytes(data)
+    review_root = tmp_path / "package-review"
+    await asyncio.to_thread(prepare_package_review, archive_file, review_root)
+    reviewed_bundle = review_root / bundle.name
+    assert compute_bundle_fingerprint(reviewed_bundle) == compute_bundle_fingerprint(
+        bundle
+    )
+    reviewed = load_library_operational_models(
+        package_paths=[review_root], verify_signatures=True, core_only=False
+    )
+    reviewed_spec = next(spec for spec in reviewed if spec.slug == bundle.name)
+    assert reviewed_spec.signature_verified
+    assert reviewed_spec.signature_reason == "valid"
+    assert reviewed_spec.bundle_fingerprint == library.metadata["bundle_fingerprint"]
+
     dest = await Workspace.create(
         kind="organization",
         workspace_type="company",
@@ -351,7 +373,6 @@ async def test_packaged_app_export_import_round_trip(tmp_path, test_user, monkey
 
     # Supported registry rehydration in a fresh interpreter, using only durable
     # graph state and configured operator package paths.
-    import asyncio
     import json
     import os
     import subprocess

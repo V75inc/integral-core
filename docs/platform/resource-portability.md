@@ -65,7 +65,22 @@ password fields are omitted recursively, as are undeclared settings.
 
 Import does **not** publish packages or extract archive code onto the host. An
 operator must first admit the exact package through the destination's supported
-package setup and configure `INTEGRAL_PACKAGE_PATHS`. Restore requires one
+package setup and configure `INTEGRAL_PACKAGE_PATHS`. When the original
+distribution artifact is unavailable, prepare a candidate from the portable
+archive on a trusted operator machine:
+
+```sh
+integral portable-package-review exported.integral.zip --output ./package-review
+```
+
+The output directory must be new and separate from configured package paths.
+The command validates the archive, writes only the packaged artifacts (including
+their signatures), and prints the archive SHA-256 and package fingerprints.
+Compare them with independently trusted release evidence, review the packages,
+and have the operator distribute the approved original or reviewed artifact
+through the normal host package setup. Keep the review directory outside the
+serving package paths until approval. This command does not register packages,
+run their code, or confer trust. Restore requires one
 currently visible library source with matching fingerprint, unchanged files and
 a discoverable path for cold boot. A caller-supplied hash or a development-mode
 signature result is not package admission. Existing catalog rows and package
@@ -100,7 +115,8 @@ remappable required relation/file are **skipped** and reported as
 1. **Source:** Manage Apps → Export (select related Apps; configuration or full) →
    download `.integral.zip`. Packaged Apps carry `package/<slug>/`.
 2. **Destination:** install/run Core in the new location (`integral up`), sign in,
-   have the operator admit the exact packages and configure their package paths,
+   have the operator admit the exact packages and configure their package paths
+   (the offline review command above prepares candidates when needed),
    then open the workspace → Manage Apps → Import → preview → import.
 3. **Result:** new private App copies in that workspace; runtime uses the previously admitted package. Sharing, credentials, and history are not copied. You need App-create
    permission and package trust still applies. Copying only an agent `integral-apps/`

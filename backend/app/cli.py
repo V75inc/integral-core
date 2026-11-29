@@ -426,6 +426,12 @@ def main(argv: list[str] | None = None) -> int:
         "--name", default="", help="Display name for --slug (default: from the slug)"
     )
     init.add_argument("--force", action="store_true", help="Overwrite generated files")
+    portable = sub.add_parser(
+        "portable-package-review",
+        help="Prepare packaged App artifacts from a ZIP for offline operator review",
+    )
+    portable.add_argument("archive", type=Path)
+    portable.add_argument("--output", type=Path, required=True)
     connectors = sub.add_parser(
         "connectors", help="Validate, scaffold, or migrate connector packages"
     )
@@ -533,6 +539,17 @@ def main(argv: list[str] | None = None) -> int:
         )
     )
     args = parser.parse_args(argv)
+    if args.cmd == "portable-package-review":
+        from app.api.errors import BadRequestError
+        from app.services.portable_package_review import prepare_package_review
+
+        try:
+            result = prepare_package_review(args.archive, args.output)
+        except (BadRequestError, OSError) as exc:
+            print(f"integral portable-package-review: {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps(result, indent=2))
+        return 0
     if args.cmd == "connectors":
         from app.connectors.package_discovery import (
             scaffold_package,

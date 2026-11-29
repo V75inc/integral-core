@@ -6,6 +6,8 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Prepare portable App package artifacts locally for operator review with `integral portable-package-review`, preserving destination package admission and restore validation.
+
 - Add an explicit App export option for available data and report records omitted because required links or files are missing.
 
 - Seed first-run admin credentials for a new managed installation with an explicit `integral up --admin-env` file.
