@@ -37,6 +37,7 @@ from app.local_permissions import private_directory
 CONTRACT_VERSION = 1
 PGSERVER_VERSION = "0.1.4"
 DEPLOYMENT_PROFILES = {"server", "desktop_single_user"}
+ADMIN_KEYS = ("ADMIN_EMAIL", "ADMIN_PASSWORD", "ADMIN_NAME")
 
 
 class RuntimeErrorDetail(RuntimeError):
@@ -71,7 +72,9 @@ def read_json(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text()) if path.exists() else {}
 
 
-def initialize(home: Path, *, profile: str | None = None) -> dict[str, Any]:
+def initialize(
+    home: Path, *, profile: str | None = None, admin_env: Path | None = None
+) -> dict[str, Any]:
     """Create once; reruns preserve keys, identity, and user data."""
     if profile is not None and profile not in DEPLOYMENT_PROFILES:
         raise RuntimeErrorDetail("Unsupported deployment profile.")
@@ -86,6 +89,9 @@ def initialize(home: Path, *, profile: str | None = None) -> dict[str, Any]:
                 "Installation configuration could not be read. Restore installation.json "
                 "from this installation's backup; existing keys were not changed."
             ) from exc
+        if admin_env is not None:
+            _require_recovery_review(home)
+            _seed_admin_settings(home, admin_env, fresh=not path.exists())
         if not path.exists():
             config = {
                 "contract_version": CONTRACT_VERSION,
@@ -308,6 +314,88 @@ def free_port(preferred: int) -> int:
         return sock.getsockname()[1]
 
 
+def _seed_admin_settings(home: Path, source: Path, *, fresh: bool) -> None:
+    """Copy explicit first-run credentials while holding the installation lock."""
+    from dotenv.parser import parse_stream
+    from pydantic import EmailStr, TypeAdapter, ValidationError
+
+    settings = home / "settings.env"
+    existing = _operator_settings(home)
+    email = existing.get("ADMIN_EMAIL")
+    password = existing.get("ADMIN_PASSWORD")
+    if email and password:
+        return
+    if email or password:
+        raise RuntimeErrorDetail(
+            "Configure both ADMIN_EMAIL and ADMIN_PASSWORD in settings.env."
+        )
+    if not fresh:
+        raise RuntimeErrorDetail(
+            "--admin-env requires a new installation or an already configured admin."
+        )
+
+    values: dict[str, str] = {}
+    try:
+        with source.expanduser().open(encoding="utf-8") as handle:
+            for binding in parse_stream(handle):
+                if binding.error:
+                    raise RuntimeErrorDetail(
+                        f"Invalid admin env assignment at line {binding.original.line}."
+                    )
+                if binding.key is not None and binding.key in ADMIN_KEYS:
+                    if binding.key in values or binding.value is None:
+                        raise RuntimeErrorDetail(
+                            f"Expected one assignment for {binding.key}."
+                        )
+                    values[binding.key] = binding.value
+    except (OSError, UnicodeError) as exc:
+        raise RuntimeErrorDetail(
+            "The selected admin env file could not be read."
+        ) from exc
+    try:
+        values["ADMIN_EMAIL"] = TypeAdapter(EmailStr).validate_python(
+            values.get("ADMIN_EMAIL")
+        )
+    except ValidationError:
+        raise RuntimeErrorDetail(
+            "The selected file must contain a valid ADMIN_EMAIL."
+        ) from None
+    if len(values.get("ADMIN_PASSWORD", "")) < 12:
+        raise RuntimeErrorDetail("ADMIN_PASSWORD must be at least 12 characters.")
+    values["ADMIN_NAME"] = (
+        existing.get("ADMIN_NAME") or values.get("ADMIN_NAME") or "Admin"
+    )
+
+    # settings.env expands variable references on every launch. Require values
+    # that will survive that read literally, including spaces and punctuation.
+    if any("${" in v or any(c in v for c in "\r\n\x00") for v in values.values()):
+        raise RuntimeErrorDetail(
+            "Use single-line literal admin values without dotenv variable references."
+        )
+    assignments = {}
+    for key, value in values.items():
+        quoted = value.replace("\\", "\\\\").replace("'", "\\'")
+        assignments[key] = f"{key}='{quoted}'\n"
+    parts: list[str] = []
+    if settings.exists():
+        with settings.open(encoding="utf-8") as handle:
+            for binding in parse_stream(handle):
+                if binding.key and binding.key in assignments:
+                    parts.append(assignments.pop(binding.key))
+                else:
+                    parts.append(binding.original.string)
+    if parts and not parts[-1].endswith("\n"):
+        parts.append("\n")
+    parts.extend(assignments.values())
+    fd, name = tempfile.mkstemp(dir=home)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.writelines(parts)
+        os.replace(name, settings)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
 def start(
     home: Path,
     *,
@@ -317,11 +405,15 @@ def start(
     apps: Path | None = None,
     timeout: float | None = None,
     on_progress: Callable[[str], None] | None = None,
+    admin_env: Path | None = None,
+    no_admin: bool = False,
 ) -> dict[str, Any]:
     """Start once and wait for actual readiness, or attach to the same instance."""
     if timeout is None:
         timeout = 330 if profile == "desktop_single_user" else 180
-    initialize(home, profile=profile)
+    if admin_env is not None and no_admin:
+        raise RuntimeErrorDetail("Select either --admin-env or --no-admin.")
+    initialize(home, profile=profile, admin_env=admin_env)
     _require_recovery_review(home)
     _operator_settings(home)
     lock = FileLock(str(home / "command.lock"))

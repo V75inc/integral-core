@@ -697,3 +697,52 @@ def test_supervisor_owns_event_worker_lifecycle(
             state["state"] == "ready" and state["event_worker"] == "startup_ready"
             for state in states
         )
+
+
+def test_seed_admin_settings_from_env_is_idempotent_and_private(tmp_path):
+    source = tmp_path / "admin.env"
+    source.write_text(
+        "ADMIN_EMAIL=admin@example.com\n"
+        "ADMIN_PASSWORD=long password # retained\n"
+        "ADMIN_NAME='A. Admin'\nOTHER=ignored\n",
+        encoding="utf-8",
+    )
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "settings.env").write_text("KEEP=1\nADMIN_EMAIL=\nADMIN_PASSWORD=\n")
+    runtime.initialize(home, admin_env=source)
+    values = runtime._operator_settings(home)
+    assert values == {
+        "KEEP": "1",
+        "ADMIN_EMAIL": "admin@example.com",
+        "ADMIN_PASSWORD": "long password",
+        "ADMIN_NAME": "A. Admin",
+    }
+    assert (home / "settings.env").stat().st_mode & 0o777 == 0o600
+    source.unlink()
+    runtime.initialize(home, admin_env=source)
+    assert runtime._operator_settings(home) == values
+
+
+def test_failed_admin_seed_allows_a_fresh_retry(tmp_path):
+    home = tmp_path / "retry"
+    source = tmp_path / "admin.env"
+    source.write_text("ADMIN_EMAIL=bad\nADMIN_PASSWORD=short\n")
+    with pytest.raises(runtime.RuntimeErrorDetail):
+        runtime.initialize(home, admin_env=source)
+    assert not (home / "installation.json").exists()
+    assert not (home / "settings.env").exists()
+    source.write_text(
+        "ADMIN_EMAIL=owner@example.com\nADMIN_PASSWORD='retry # with spaces'\n"
+    )
+    runtime.initialize(home, admin_env=source)
+    assert runtime._operator_settings(home)["ADMIN_PASSWORD"] == "retry # with spaces"
+
+
+def test_explicit_seed_leaves_existing_installation_and_credentials_alone(tmp_path):
+    home = tmp_path / "plain"
+    runtime.initialize(home)
+    assert not (home / "settings.env").exists()
+    with pytest.raises(runtime.RuntimeErrorDetail, match="new installation"):
+        runtime.initialize(home, admin_env=tmp_path / "source")
+    assert not (home / "settings.env").exists()

@@ -8,6 +8,14 @@ With `integral up`, the launcher prepares storage and credentials automatically.
 
 Place optional operator settings in that installation's private `settings.env`, then stop and restart Integral to apply changes. The launcher keeps database access, signing and encryption keys, loopback addresses, real authentication, and production-mode flags authoritative. Its generated runtime configuration uses `INTEGRAL_ENV_FILE` to select one explicit environment file, so an unrelated checkout's `.env` cannot affect the managed server. `INTEGRAL_ENV_FILE` is also available to independently managed deployments; when set, Core reads only that file rather than its usual dotenv locations.
 
+For a new managed installation, `integral up --admin-env /path/to/admin.env` imports
+`ADMIN_EMAIL`, `ADMIN_PASSWORD` (at least 12 characters), and an optional
+`ADMIN_NAME` into the private installation settings. Use literal single-line
+values and quote passwords containing spaces or a comment character. Core
+retains existing admin credentials on restart. Plain `integral up` and
+`integral up --no-admin` skip this import. Authentication and any existing
+operator settings still apply.
+
 Configure provider credentials through Settings → AI Models. Keep `installation.json`, `settings.env`, and backups private: they contain the credentials needed to preserve access to this installation. Use `integral backup` to capture them together with records, files, and App definitions.
 
 The launcher validates its saved installation identity before starting. A missing, damaged, or invalid existing key stops setup with recovery guidance; rerunning `integral up` never replaces that key. Restore the original `installation.json` from this installation's backup before retrying. An empty or damaged existing file is not a fresh installation.
