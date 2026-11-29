@@ -6,6 +6,8 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Seed first-run admin credentials for a new managed installation with an explicit `integral up --admin-env` file.
+
 - Show each Track’s own materialized fields when sibling Tracks share a schema template. Mark previews incomplete when a declared type has yet to be materialized.
 - Guide chat to the App’s declared read queries after a generic record read is refused, and retain pagination details when compacting resource suggestions.
 - Give each Track its own entry count in the Home snapshot when hidden per-record Tracks are present.
