@@ -24,6 +24,16 @@ bump does not establish that a release is available on a package index.
   selection and no fallback; retain the existing Realtime path. Live is
   selectable for qualification, not a claim of release-qualified browser
   playback, interruption, durable review or call teardown.
+- Route eligible member WhatsApp calls through the same Core voice transport
+  boundary as native voice using the configured Realtime model. The connector
+  owns verified handset/line admission, the media peer and call-control
+  lifecycle; Core owns provider/model selection and audio-event translation.
+  Public calls, when enabled for a published public profile, are strictly
+  tool-free and separately grant-bound. Core and jvvoice passed a joint API
+  check with simulated LiveKit. Real handsets, provider event lifecycle,
+  public-caller product acceptance and durable multi-worker coordination still
+  need qualification. GPT Live handset calls are refused rather than falling
+  back; telephone approvals remain fail-closed through the existing text path.
 - Share one exact approval policy and explicit coverage inventory across
   browser chat and voice. While an eligible voice call is active, present
   supported bounded proposals conversationally, independently verify exact
