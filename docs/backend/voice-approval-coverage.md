@@ -73,6 +73,77 @@ design/build approval path and work-policy/mandate approvals have their own
 canonical revision, scope and executor binding and require descriptor adapters,
 not a generic staged-token shortcut.
 
+## Confirmation engagement abstraction
+
+**One review lifecycle, modality-specific presentation.** The canonical
+approval service owns proposal identity, scope, revision, policy, decision and
+saved-outcome receipt. An engagement is a read-only ordered inventory of the
+current conversation's pending offers. It is not a new decision source or an
+authorization token. The modality adapter chooses how to engage the human,
+not which effects the human is allowed to approve.
+
+```mermaid
+flowchart TD
+    W[Canonical work and staged proposal] --> Q[Confirmation engagement queue]
+    Q --> C[Canonical review descriptor]
+    C --> M{Active modality}
+    M -->|Chat| V[Review modal]
+    M -->|Voice| S[Spoken review and independent confirmation]
+    V --> D[Existing canonical decision service]
+    S --> D
+    D --> R[Authoritative receipt and saved-state readback]
+    R --> Q
+```
+
+The modality-neutral engagement contract in
+`app/contracts/confirmation.py` represents ordered offer identities and routes
+presentation from modality and exact projection availability. Existing voice
+coverage remains the authority for whether a projection contains the full
+material effect; the engagement planner cannot promote an incomplete
+projection. The initial implementation preserves the existing decision and
+projection gates, including the current single-offer voice restriction. It is
+not evidence that multi-proposal voice confirmation is complete.
+
+The target coordinator owns one **active offer** at a time, including an
+immutable canonical descriptor digest, the current work/run, expiry, and
+presentation state. Both adapters receive the same current offer. Chat presents
+the exact details in a modal and captures an explicit choice; voice reads the
+same material details aloud and captures a separate verified spoken reply. The
+host advances only after the canonical receipt resolves the exact offer, or if
+the user explicitly leaves it pending. An interruption, changed proposal,
+replacement, expiry or failed readback stops that offer; it does not authorize
+another. A resumed call re-reads the existing canonical state instead of
+reconstructing an approval from conversation prose. The adapters never decide
+write permissions or bypass the existing family-specific executor.
+
+A canonical batch is one authored proposal and one decision. Independent
+proposals remain independently confirmable, in canonical queue order; an
+engagement does not silently merge them or interpret one yes as authority for
+several tokens. When the user asks for a coordinated change, the resident should
+prepare it using the existing canonical batch contract where eligible. The
+same coordinator can present multiple independent offers sequentially without
+switching modalities when each has an exact supported projection. For
+clarification questions, use the questioning adapter without minting write
+authority. Rich or strong effects remain governed by their existing review
+requirements and a visual fallback when an exact spoken equivalent is absent.
+
+**Observed gap (30 November):** the live request for two minimal Task records
+produced two separate `create_entry` proposals, not the canonical `batch` used
+by the prior positive regression. The current voice reader requires exactly
+one pending proposal and therefore selected the visual fallback despite both
+writes being ordinary. The durable fix is to qualify the shared engagement
+coordinator against both proposal shapes, not expand a special-case list or
+change the existing decision check. Release acceptance must use actual
+microphone confirmation and saved-record readback in the configured browser.
+
+Acceptance cases for the coordinator include single and ordered multiple
+ordinary proposals from different App schemas, canonical batches, an ordinary
+clarification followed by an offer, mode switching while one review is pending,
+and provider interruption/reconnection with the same pending offer. Check
+spoken review completion and current receipt/readback separately from mocked
+projection tests. Preserve I-APPROVAL-01, I-APPROVAL-02, I-APPROVAL-04,
+I-APPROVAL-05, and the existing principal/workspace scope and review fences.
+
 ## Composed review standard
 
 The pending proposal is the canonical review surface for chat and voice. Voice

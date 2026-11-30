@@ -557,6 +557,10 @@ projection. An independent microphone decision, not a model tool argument,
 is bound to that exact unchanged proposal. Approval or rejection is
 recorded through the canonical staged-write decision service.
 
+The [confirmation engagement abstraction](voice-approval-coverage.md#confirmation-engagement-abstraction)
+separates the canonical ordered review lifecycle from the chat modal and spoken
+confirmation adapters. Presentation must not manufacture approval authority.
+
 The voice approval contract is the common policy entry point for those
 projections. Bounded one-shot and recurring schedules with no unattended
 write grant now qualify, including agent reports, literal reminders and

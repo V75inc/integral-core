@@ -6079,7 +6079,14 @@ class VoiceRelay:
             thread = await self.check(self.scope)
             retried = False
             if thread and getattr(thread, "prompt_queue", None):
-                for item in get_queue(thread)["items"]:
+                from app.contracts.confirmation import plan_confirmation_engagement
+
+                queue = get_queue(thread)
+                engagement = plan_confirmation_engagement(queue)
+                self.protocol_counts[
+                    "review_engagement_offers_observed"
+                ] += engagement.count
+                for item in queue["items"]:
                     if (
                         item.get("kind") == "staged_write"
                         and item.get("status") == "pending"
