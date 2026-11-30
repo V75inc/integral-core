@@ -381,14 +381,14 @@ class NativeLiveVoiceRelay(VoiceRelay):
 
     async def _request_review_confirmation(
         self, call_id, decision, generation, *, expected=None
-    ):
+    ) -> bool:
         # Let an already-issued context append finish on the open input clock
         # before muting it. New advisory updates wait for resumed media.
         self._review_starting = True
         try:
             async with self._commentary_lock:
                 pass
-            await super()._request_review_confirmation(
+            return await super()._request_review_confirmation(
                 call_id, decision, generation, expected=expected
             )
         finally:
