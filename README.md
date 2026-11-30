@@ -10,6 +10,7 @@ The result is software that can grow around the work it serves.
 
 ## Start here
 
+- [Watch Integral in action](https://onintegral.ai/#launch-film) (1 min 36 sec). See project folders become applications and a team use connected records to choose its next projects.
 - [Meet Integral](docs/product/INTRODUCTION.md): a plain-language introduction to the experience and its possibilities.
 - [The Integral white paper](docs/product/WHITE_PAPER.md): the extended guide to the concept, substrate, layers, and architecture of generative software.
 - [Use Integral](docs/user-guide/README.md): workspaces, Apps, records, views, sharing, AI, and approvals.
