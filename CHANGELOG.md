@@ -6,6 +6,8 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Render checkpoint and recovery review/apply receipts in the default CLI output, preserving full JSON review details and the existing recovery checks. Clarify collaborative workspace channel discovery.
+
 The [Core dev qualification checkpoint](docs/ops/RELEASE_QUALIFICATION.md#core-dev-source-checkpoint--2026-11-30)
 records the integrated source and test evidence through PR #294. These entries
 are unreleased; a matching source version is not evidence of publication or
