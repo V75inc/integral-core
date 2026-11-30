@@ -29,6 +29,20 @@ async def mint():
 
 
 @pytest.mark.asyncio
+async def test_recent_human_approval_history_contains_applied_decision():
+    sc = await mint()
+    await staging.bless_token(user_id="u1", token=sc.token, decision_source="card")
+    await staging.consume_token(user_id="u1", token=sc.token, expected_kind=sc.kind)
+    receipts = await staging_store.list_recent_human_decisions(
+        user_id="u1", workspace_id="w1", state="consumed"
+    )
+    assert len(receipts) == 1
+    assert receipts[0]["kind"] == "update_entry"
+    assert receipts[0]["resolved_at"]
+    assert set(receipts[0]) == {"id", "kind", "state", "resolved_at"}
+
+
+@pytest.mark.asyncio
 async def test_pending_only_revoke_cannot_replace_an_approved_proposal():
     sc = await mint()
     await staging.bless_token(user_id="u1", token=sc.token)

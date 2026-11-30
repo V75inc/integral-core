@@ -110,12 +110,13 @@ const audioContexts: FakeAudioContext[] = [];
 class FakeAudioContext extends EventTarget {
   static time = 0;
   static outputTail = 0;
+  static resumeGate: Promise<void> | undefined;
   baseLatency = 0;
   outputLatency = FakeAudioContext.outputTail;
   state: AudioContextState = "running";
   constructor() { super(); audioContexts.push(this); }
   get currentTime() { return FakeAudioContext.time; }
-  resume = vi.fn().mockResolvedValue(undefined);
+  resume = vi.fn(() => FakeAudioContext.resumeGate ?? Promise.resolve());
   close = vi.fn().mockResolvedValue(undefined);
   audioWorklet = { addModule: vi.fn().mockResolvedValue(undefined) };
   createMediaStreamSource() { return { connect: vi.fn(), disconnect: vi.fn() }; }
@@ -151,6 +152,7 @@ const mediaDevices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
 beforeEach(() => {
   FakeAudioContext.time = 0;
   FakeAudioContext.outputTail = 0;
+  FakeAudioContext.resumeGate = undefined;
   ringTones.length = 0;
   ringGains.length = 0;
   audioContexts.length = 0;
@@ -769,6 +771,21 @@ it("retains the exact relay, microphone state and controls through full page, Ho
   await waitFor(() => expect(socket.close).toHaveBeenCalledTimes(1));
   expect(stopTrack).toHaveBeenCalledTimes(1);
   expect(audioContexts[0].close).toHaveBeenCalledTimes(1);
+});
+
+it("requests microphone permission while audio resume is pending and releases the granted stream on cancel", async () => {
+  let resume!: () => void;
+  FakeAudioContext.resumeGate = new Promise<void>(resolve => { resume = resolve; });
+  show();
+  fireEvent.click(screen.getByRole("button", { name: "Start voice call" }));
+  await waitFor(() => expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledOnce());
+  await waitFor(() => expect(track.enabled).toBe(false));
+  expect(sockets).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel voice call" }));
+  expect(stopTrack).toHaveBeenCalledOnce();
+  await act(async () => resume());
+  expect(sockets).toHaveLength(0);
+  expect(screen.getByRole("button", { name: "Start voice call" })).toBeVisible();
 });
 
 it("releases a late microphone grant after cancelling setup, without opening a provider socket", async () => {

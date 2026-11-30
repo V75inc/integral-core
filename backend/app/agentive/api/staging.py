@@ -311,6 +311,29 @@ async def pending_endpoint(request: Request) -> Dict[str, Any]:
 
 
 @endpoint(
+    "/agentive/staging/recent-decisions",
+    methods=["GET"],
+    auth=True,
+    tags=["Agentive"],
+)
+async def recent_decisions_endpoint(
+    request: Request, status: Literal["approved", "rejected"] = "approved"
+) -> Dict[str, Any]:
+    """Read recent human decisions, not executable proposal data."""
+    from app.agentive.staging_store import list_recent_human_decisions
+    from app.services.request_scope import resolve_workspace_id_from_request
+
+    user_id = _resolve_user(request)
+    workspace_id = await resolve_workspace_id_from_request(request, user_id)
+    items = await list_recent_human_decisions(
+        user_id=user_id,
+        workspace_id=workspace_id or "",
+        state="consumed" if status == "approved" else "revoked",
+    )
+    return {"items": items}
+
+
+@endpoint(
     "/agentive/staging/token/{token}",
     methods=["GET"],
     auth=True,

@@ -35,7 +35,7 @@ const ChatActivityContext = createContext<{
   activityText: string | null;
   isRunning: boolean;
   streamError: string | null;
-  appendAssistantNote: (text: string) => Promise<string | null>;
+  appendAssistantNote: (text: string, receiptKey?: string) => Promise<string | null>;
   activeProviderSessionId: string | null;
   activeProviderId: string;
   /** ChatThread node id for the open thread — what the questions/staging

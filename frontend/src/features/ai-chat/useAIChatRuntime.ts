@@ -50,6 +50,7 @@ import {
   nextLocalId,
   subscribeRemoteTurns,
   peekSessions,
+  persistAssistantReceipt,
   peekStreamingThreadIds,
   subscribeThreadSessions,
   unmarkThreadStreaming,
@@ -1083,41 +1084,48 @@ export function useAIChatRuntime(
    * confirmation, we generate the text client-side and persist
    * via the system-message route (no model call needed).
    */
+  // Multiple rendered chat surfaces can observe the same review closing.
+  // Share receipt persistence at the runtime boundary, not per sheet mount.
   const appendAssistantNote = useCallback(
-    async (text: string): Promise<string | null> => {
-      if (!text || !activeThreadId) return null;
-      const threadId = activeThreadId;
-      const noteId = nextId("a");
-      updateSession(threadId, (session) => ({
-        ...session,
-        messages: [
-          ...session.messages,
-          {
-            id: noteId,
-            role: "assistant" as const,
-            content: [{ type: "text" as const, text }],
-            status: { type: "complete" as const, reason: "stop" as const },
-          },
-        ],
-      }));
-      if (!threadId.startsWith("local-") && provider.serverPersisted) {
-        try {
-          const persisted = await aiChatApi.appendSystemMessage(threadId, text);
-          updateSession(threadId, (session) => ({
-            ...session,
-            messages: session.messages.map((message) =>
-              message.id === noteId ? { ...message, id: persisted.id } : message,
-            ),
-          }));
-          return persisted.id;
-        } catch (err) {
-          console.warn("appendAssistantNote: backend persistence failed", err);
-          return null;
+    (text: string, receiptKey?: string): Promise<string | null> => {
+      const append = async (): Promise<string | null> => {
+        if (!text || !activeThreadId) return null;
+        const threadId = activeThreadId;
+        const noteId = nextId("a");
+        updateSession(threadId, (session) => ({
+          ...session,
+          messages: [
+            ...session.messages,
+            {
+              id: noteId,
+              role: "assistant" as const,
+              content: [{ type: "text" as const, text }],
+              status: { type: "complete" as const, reason: "stop" as const },
+            },
+          ],
+        }));
+        if (!threadId.startsWith("local-") && provider.serverPersisted) {
+          try {
+            const persisted = await aiChatApi.appendSystemMessage(threadId, text);
+            updateSession(threadId, (session) => ({
+              ...session,
+              messages: session.messages.map((message) =>
+                message.id === noteId ? { ...message, id: persisted.id } : message,
+              ),
+            }));
+            return persisted.id;
+          } catch (err) {
+            console.warn("appendAssistantNote: backend persistence failed", err);
+            return null;
+          }
         }
-      }
-      return noteId;
+        return noteId;
+      };
+      if (!receiptKey) return append();
+      const key = JSON.stringify([workspaceId, provider.id, activeThreadId, receiptKey]);
+      return persistAssistantReceipt(key, append);
     },
-    [nextId, activeThreadId, provider, updateSession],
+    [nextId, activeThreadId, provider, updateSession, workspaceId],
   );
   // Threads we just created locally inside onNew — the local message state
   // already represents the in-flight turn correctly, so the thread-load

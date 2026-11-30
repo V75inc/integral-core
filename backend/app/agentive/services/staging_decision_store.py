@@ -391,6 +391,7 @@ async def _write_locked_decision(database, *, row, data, updates, expires):
                     "state": target,
                     "kind": data["kind"],
                     **staging_store.decision_conversation_fields(data),
+                    **staging_store.decision_history_fields({**data, **updates}),
                     "superseded_by": updates.get("superseded_by"),
                     "intent_fingerprint": staging_store.decision_intent_fingerprint(
                         data

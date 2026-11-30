@@ -6,6 +6,8 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Include the enabled record title in automatically generated scaffold tables and newly built default tables; correlate approval receipts across chat surfaces; show recent human-reviewed proposed changes in Approvals; separate local audio preparation from voice provider connection timeouts.
+
 - Show destination package restore requirements in App import preview, including App-owned validation requirements, before creating any destination resources.
 
 - Prepare portable App package artifacts locally for operator review with `integral portable-package-review`, preserving destination package admission and restore validation.

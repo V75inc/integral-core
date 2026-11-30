@@ -1293,6 +1293,16 @@ async def get_open_queue_for_thread(*, user_id: str, thread: ChatThread) -> dict
         "ok": True,
         "open": open_,
         "queue": queue if open_ else empty_queue(),
+        # Only correlation metadata leaves the closed queue: never re-expose
+        # resolved review details to a passive poll.
+        "receipt_episode": (
+            {
+                "opened_at": queue.get("opened_at"),
+                "item_ids": [item["id"] for item in queue["items"]],
+            }
+            if result.get("resume_text")
+            else None
+        ),
         "resume_text": result.get("resume_text"),
         "resume_required": result.get("resume_required", _host_resume_required(queue)),
         "closed": bool(result.get("closed")),

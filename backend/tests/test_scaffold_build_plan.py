@@ -61,6 +61,51 @@ def _operations():
     ]
 
 
+@pytest.mark.parametrize("title_enabled", [True, False])
+def test_generated_table_includes_enabled_record_title(title_enabled):
+    operations = scaffold_build._expand_track(
+        {
+            "name": "Tasks",
+            "entry_types": [
+                {
+                    "name": "Task",
+                    "base_fields": {"title": {"enabled": title_enabled}},
+                    "fields": [{"key": "status", "type": "text"}],
+                }
+            ],
+            "views": [{"type": "table", "name": "Task List"}],
+        }
+    )
+    expected = (["title"] if title_enabled else []) + ["custom_fields.status"]
+    assert operations[1][1]["config"]["columns"] == expected
+
+
+def test_default_scaffold_table_keeps_title_even_with_planner_columns():
+    operations = scaffold_build._expand_track(
+        {
+            "name": "Tasks",
+            "fields": [{"key": "status", "type": "text"}],
+            "views": [
+                {
+                    "name": "Task List",
+                    "is_default": True,
+                    "config": {"columns": [{"field": "custom_fields.status"}]},
+                },
+                {
+                    "name": "Status Summary",
+                    "config": {"columns": ["custom_fields.status"]},
+                },
+            ],
+        }
+    )
+    scaffold_build._ensure_scaffold_default_table_identity(operations)
+    assert operations[1][1]["config"]["columns"] == [
+        "title",
+        {"field": "custom_fields.status"},
+    ]
+    assert operations[2][1]["config"]["columns"] == ["custom_fields.status"]
+
+
 def test_scaffold_plan_expands_wiki_parent_binding():
     operations = scaffold_build._expand_track(
         {
@@ -1049,6 +1094,7 @@ def test_design_shorthand_compiles_to_bound_schema_views_and_dashboard_filters()
     )
     assert expanded[0][1]["entry_types"][0]["fields"][1]["key"] == "due_date"
     assert expanded[1][1]["config"]["columns"] == [
+        "title",
         "custom_fields.status",
         "custom_fields.due_date",
     ]

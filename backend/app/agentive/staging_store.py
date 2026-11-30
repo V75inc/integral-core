@@ -74,7 +74,19 @@ class StagingDecisionRecord(Object):
     superseded_by: Optional[str] = None
     workspace_id: str = ""
     conversation_id: str = ""
+    history_workspace_id: str = ""
+    human_decision: bool = False
     conversation_proof: Dict[str, Any] = Field(default_factory=dict)
+
+
+def decision_history_fields(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Minimal history metadata for explicitly human-reviewed decisions."""
+    return {
+        "history_workspace_id": data.get("workspace_id") or "",
+        "human_decision": data.get("decision_source")
+        in {"card", "chat", "channel", "inbox", "voice"}
+        and not data.get("autonomy_grant_used"),
+    }
 
 
 def decision_conversation_fields(data):
@@ -190,6 +202,7 @@ async def persist_decision(sc: "StagedChange") -> None:
             state=sc.state,
             kind=sc.kind,
             **decision_conversation_fields(_sc_to_fields(sc)),
+            **decision_history_fields(_sc_to_fields(sc)),
             intent_fingerprint=decision_intent_fingerprint(_sc_to_fields(sc)),
             superseded_by=sc.superseded_by,
             created_at=sc.created_at.isoformat(),
@@ -201,6 +214,41 @@ async def persist_decision(sc: "StagedChange") -> None:
         )
     except Exception:  # noqa: BLE001 — state readback must not authorize a write
         logger.warning("staging_store.decision_persist_failed", exc_info=True)
+
+
+async def list_recent_human_decisions(
+    *, user_id: str, workspace_id: str, state: str
+) -> List[Dict[str, Any]]:
+    """Return bounded, state-only receipts in the caller's resolved workspace."""
+    from jvspatial.core.context import get_default_context
+
+    if not user_id or not workspace_id or state not in {"consumed", "revoked"}:
+        return []
+    rows = await get_default_context().database.find(
+        "object",
+        {
+            "entity": StagingDecisionRecord._entity_name(),
+            "context.user_id": user_id,
+            "context.history_workspace_id": workspace_id,
+            "context.human_decision": True,
+            "context.state": state,
+            "context.retained_until": {"$gt": _now().isoformat()},
+            "context.resolved_at": {
+                "$gte": (_now() - _DECISION_READBACK_TTL).isoformat()
+            },
+        },
+        sort=[("context.resolved_at", -1), ("id", -1)],
+        limit=50,
+    )
+    return [
+        {
+            "id": row["id"],
+            "state": state,
+            "kind": row["context"]["kind"],
+            "resolved_at": row["context"]["resolved_at"],
+        }
+        for row in rows
+    ]
 
 
 async def load_decision_state(token: str, user_id: str) -> Optional[Dict[str, Any]]:
