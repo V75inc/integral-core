@@ -988,6 +988,13 @@ legacy data output compatibility.
 
 **Rule:** Production boots fail closed for Mongo, missing work indexes, or missing public transaction CAS. JSON/SQLite are single-worker development stores with reconciliation only.
 
+Historical work recovery must not hold authentication or HTTP startup until
+reclaimed jobs finish. Validate store posture before serving HTTP, then supervise
+recovery under the application shutdown lifecycle. Start work dispatch loops only
+after recovery succeeds; production recovery failure leaves those loops stopped
+and readiness degraded. Moving recovery out of the startup hook never bypasses
+lease fences, current authority, approvals or effect reconciliation.
+
 **Verification:** `tests/test_work_kernel_lifecycle.py`.
 
 ### I-HARNESS-01 — Resident sessions are rooted and tenant-bound

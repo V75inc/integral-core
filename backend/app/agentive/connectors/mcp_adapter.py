@@ -595,6 +595,8 @@ async def begin_pre_registered_mcp_oauth(
     oauth: Dict[str, Any],
     connection_mode: str = "per_user",
     label: str = "",
+    transport: str = MCP_TRANSPORT,
+    catalog_slug: str = "",
 ) -> Connector:
     """Create an MCP Connector in pending OAuth without probing the URL.
 
@@ -609,7 +611,7 @@ async def begin_pre_registered_mcp_oauth(
     from app.agentive.services.connector_registry_node import create_connector
 
     url = (url or "").strip()
-    if not url:
+    if not url and transport != "stdio":
         raise ValueError("url is required")
     if not workspace_id:
         raise ValueError("workspace_id is required")
@@ -619,7 +621,8 @@ async def begin_pre_registered_mcp_oauth(
         auth_state={
             "url": url,
             "headers": {},
-            "transport": MCP_TRANSPORT,
+            "transport": transport,
+            "catalog_slug": catalog_slug,
             "oauth": dict(oauth),
         },
         capabilities=["mcp.invoke"],
@@ -727,7 +730,12 @@ async def complete_mcp_oauth(
     await connector.save()
     if packaged:
         return connector
-    await discover(connector)
+    if auth.get("transport") == "stdio":
+        from app.agentive.connectors.mcp_mount import refresh_mcp_connector
+
+        await refresh_mcp_connector(connector)
+    else:
+        await discover(connector)
     # I-CON-04: the connector subject needs tool.invoke before anyone may call
     # its tools. Grant it now. It used to happen only at the next API restart
     # (rehydrate), so a freshly connected server answered every call with

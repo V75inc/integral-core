@@ -406,6 +406,48 @@ class ToolContext:
                 scoped.extend(await hydrate_records(records))
         return scoped
 
+    async def find_entries_page(
+        self,
+        query: Dict[str, Any],
+        *,
+        limit: int = 50,
+        offset: int = 0,
+        cursor: Optional[str] = None,
+        sort=None,
+        track_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Bounded authorized page; caller filters never widen execution scope."""
+        from app.middleware.permissions_cache import isolated_permissions_cache
+        from app.services.entry_access_projection import select_page
+        from app.services.workspace_governance import ordinary_authority_only
+
+        if not self.workspace_id or not 1 <= limit <= 500 or offset < 0:
+            raise ValueError("Workspace and bounded page required")
+        if track_id and not await self._resource_in_scope("track", track_id):
+            return {"entries": [], "next_cursor": None, "truncated": False}
+        ordering = []
+        for key, direction in sort or [("id", "asc")]:
+            field = "context." + key if key.startswith("custom_fields.") else key
+            ordering.append((field, -1 if direction in ("desc", -1) else 1))
+        with ordinary_authority_only(), isolated_permissions_cache():
+            rows, metadata = await select_page(
+                self.user_id,
+                dict(query),
+                limit=limit,
+                offset=offset,
+                cursor=cursor,
+                sort=ordering,
+                include_total=False,
+                workspace_id=self.workspace_id,
+                app_id=str(getattr(self, "app_id", "") or "") or None,
+                track_id=track_id,
+            )
+        return {
+            **metadata,
+            "entries": rows,
+            "truncated": bool(metadata.get("has_more") or metadata.get("next_cursor")),
+        }
+
     async def find_entry_values(
         self, query: Dict[str, Any], fields: List[str]
     ) -> List[dict]:
@@ -1519,6 +1561,7 @@ class ToolContext:
         payload: Optional[Dict[str, Any]] = None,
         *,
         write: bool = False,
+        expected_connector_id: Optional[str] = None,
     ) -> Any:
         """Call a READ-ONLY tool of a connector mounted in this workspace.
 
@@ -1595,7 +1638,9 @@ class ToolContext:
         # ``run_tool`` stamps ``bundle_slug`` from the spec; keep the caller's context intact.
         import copy
 
-        return await run_tool(spec, dict(payload or {}), copy.copy(self))
+        connector_ctx = copy.copy(self)
+        connector_ctx._expected_connector_id = str(expected_connector_id or "")
+        return await run_tool(spec, dict(payload or {}), connector_ctx)
 
     async def notify(
         self,

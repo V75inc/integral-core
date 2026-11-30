@@ -103,6 +103,7 @@ export function ConnectorInstallSheet({
   };
   const [oauthOpened, setOauthOpened] = useState(false);
   const popupRef = useRef<Window | null>(null);
+  const pendingConnectorIdRef = useRef<string | null>(null);
 
   // Fields hide behind Advanced Options when the platform provides
   // them OR the catalog marks them advanced (e.g. QuickBooks
@@ -112,6 +113,8 @@ export function ConnectorInstallSheet({
   const baseFields = fields.filter((f) => !isAdvancedField(f));
   const advancedFields = fields.filter(isAdvancedField);
   const hasAdvancedFields = advancedFields.length > 0;
+  const managedOAuth = entry.auth.type === "oauth2" &&
+    ["client_id", "client_secret"].every(name => platformConfigured.has(name));
 
   const renderField = (field: CatalogAuthField) =>
     isToggleField(field) ? (
@@ -128,7 +131,7 @@ export function ConnectorInstallSheet({
         hint={field.hint || undefined}
       />
     ) : (
-      <SettingsField key={field.name} label={field.label}>
+      <SettingsField key={field.name} label={field.label} hint={field.hint || undefined}>
         <TextInput
           type={field.secret ? "password" : "text"}
           value={secrets[field.name] ?? ""}
@@ -159,19 +162,22 @@ export function ConnectorInstallSheet({
   useEffect(() => {
     if (!oauthOpened) return;
     const onMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin) return;
+      if (!popupRef.current || event.origin !== window.location.origin || event.source !== popupRef.current) return;
       const data = event.data as {
         type?: string;
         ok?: boolean;
         connector?: ConnectorResponse;
+        connector_id?: string;
         connection_mode?: string;
         error?: string;
       };
       if (!data || data.type !== MCP_OAUTH_MESSAGE_TYPE) return;
       if (data.ok) {
+        if (!pendingConnectorIdRef.current || (data.connector?.id || data.connector_id) !== pendingConnectorIdRef.current) return;
         // Clear the handle first: closing the popup after a success must not
         // trip the abandonment watcher above.
         popupRef.current = null;
+        pendingConnectorIdRef.current = null;
         setOauthOpened(false);
         const sharedNote =
           data.connection_mode === "shared" ? " (workspace connection)" : "";
@@ -201,6 +207,7 @@ export function ConnectorInstallSheet({
         connection_mode: effectiveMode,
       });
       if (result.action === "oauth" && result.consent_url) {
+        pendingConnectorIdRef.current = result.connector?.id || null;
         const popup = window.open(
           result.consent_url,
           `${entry.slug}-oauth`,
@@ -256,11 +263,11 @@ export function ConnectorInstallSheet({
         <Text variant="body-sm" tone="subtle" as="p">
           {entry.description}
         </Text>
-        <Text variant="body-sm" tone="muted" as="p">
+        {!managedOAuth ? <Text variant="body-sm" tone="muted" as="p">
           Auth: {authLabel}
-        </Text>
-        {entry.auth.type === "oauth2" &&
-        baseFields.some((f) => !isToggleField(f)) ? (
+        </Text> : null}
+        {entry.auth.type === "oauth2" && !managedOAuth &&
+        baseFields.some((f) => f.name === "client_id" || f.name === "client_secret") ? (
           <Text variant="body-sm" tone="subtle" as="p">
             Paste Client ID and Client secret from the app&apos;s developer
             console. Leave a field blank to use the matching server environment
@@ -269,7 +276,9 @@ export function ConnectorInstallSheet({
         ) : null}
         {entry.kind === "mcp" && entry.auth.type === "oauth2" ? (
           <Text variant="body-sm" tone="subtle" as="p">
-            {entry.transport === "stdio"
+            {managedOAuth
+              ? "Sign in with your account in the popup. Application setup is managed by your server."
+              : entry.transport === "stdio"
               ? "Connect opens the provider sign-in. Use the same OAuth app and redirect URI as the native connector. All tools are available; turn a restriction on to hide create, update, or delete."
               : "Connect opens a sign-in popup. Register this app's MCP OAuth callback URL on the OAuth client."}
           </Text>

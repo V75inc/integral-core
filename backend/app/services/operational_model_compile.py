@@ -3511,6 +3511,12 @@ def _parse_manifest_tools(
                 if str(x).strip()
             ],
         }
+        if "app_scoped" in ed and type(ed["app_scoped"]) is not bool:
+            raise OperationalModelValidationError(
+                message=f"{where}[{key!r}].app_scoped must be boolean"
+            )
+        if ed.get("app_scoped") is True:
+            spec["app_scoped"] = True
         schedule = _tool_schedule(
             ed.get("schedule"), where=f"{where}[{key!r}].schedule"
         )

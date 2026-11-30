@@ -6,6 +6,11 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Allow curated OAuth connectors to use operator-configured application credentials so users can connect from an email field and provider sign-in. Keep application secrets server-side and require the opened popup and pending connection to match before reporting frontend success.
+- Serve authentication while historical work recovers under the shutdown lifecycle; start dispatch workers only after recovery and expose recovery failure through readiness. Distinguish unavailable sign-in services from rejected credentials.
+- Add a curated Microsoft 365 Mail connector using the existing OAuth lifecycle for stdio, encrypted credential storage, mailbox reads and reply drafts without send scopes. Conditional category/body updates reuse connector authority and require an exact ETag. Exact-message reads preserve Graph body ETags stripped by the pinned MCP serializer; missing tokens and header placeholders fail closed.
+- Expose bounded authorized App Entry pages and opt into server-resolved installed-App identity through tool and background job execution.
+
 ## 0.1.1 — proposed final release (unpublished)
 
 - Prepare final package identity after qualification of the rc69 prerelease. Publication and exact-artifact qualification remain separate gates.

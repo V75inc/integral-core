@@ -174,6 +174,12 @@ async def invoke(
             "misconfigured",
         )
 
+    expected = str(getattr(ctx, "_expected_connector_id", "") or "")
+    if expected and connector_id != expected:
+        raise McpProxyError(
+            "The resolved connector differs from the approved connection",
+            "connection_mismatch",
+        )
     connector = await _load_connector(connector_id)
     if not ctx.workspace_id or connector.workspace_id != ctx.workspace_id:
         raise McpProxyError(
@@ -212,13 +218,37 @@ async def invoke(
     auth_state = dict(getattr(connector, "auth_state", None) or {})
 
     try:
-        result = await call_remote_tool(
-            auth_state,
-            remote_name,
-            payload,
-            config=getattr(connector, "package_config", None),
-            manifest=getattr(connector, "package_manifest", None),
+        if auth_state.get("oauth"):
+            from app.agentive.connectors.mcp_adapter import _refresh_oauth_if_needed
+
+            await _refresh_oauth_if_needed(connector)
+            auth_state = dict(getattr(connector, "auth_state", None) or {})
+        from app.agentive.connectors.microsoft_mail import (
+            GET,
+            SLUG,
+            UPDATE,
+            conditional_update,
+            read_message_with_version,
         )
+        from app.agentive.services.connector_registry_node import decrypt_auth_state
+
+        plain = decrypt_auth_state(auth_state)
+        if plain.get("catalog_slug") == SLUG and remote_name == UPDATE:
+            result = await conditional_update(plain, payload)
+        elif (
+            plain.get("catalog_slug") == SLUG
+            and remote_name == GET
+            and payload.get("includeHeaders") is True
+        ):
+            result = await read_message_with_version(plain, payload)
+        else:
+            result = await call_remote_tool(
+                auth_state,
+                remote_name,
+                payload,
+                config=getattr(connector, "package_config", None),
+                manifest=getattr(connector, "package_manifest", None),
+            )
     except Exception as exc:  # noqa: BLE001
         detail = describe_mcp_failure(exc)
         logger.warning(

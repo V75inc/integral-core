@@ -133,6 +133,29 @@ class OperationContext(Protocol):
 
     async def find_entries(self, query: dict) -> list: ...
 
+    async def find_entries_page(
+        self,
+        query: dict,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+        cursor: str | None = None,
+        sort: list | None = None,
+        track_id: str | None = None,
+    ) -> dict: ...
+
+    async def call_connector_tool(
+        self,
+        slug: str,
+        tool: str,
+        payload: dict | None = None,
+        *,
+        write: bool = False,
+        expected_connector_id: str | None = None,
+    ) -> Any:
+        """Use the current resolved connection; an expected ID fences replacement."""
+        ...
+
     async def find_entry_values(self, query: dict, fields: List[str]) -> List[dict]:
         """Exact workspace projections, restricted to the App when context-bound."""
         ...

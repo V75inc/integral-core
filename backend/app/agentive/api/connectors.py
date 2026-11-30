@@ -1172,6 +1172,7 @@ async def reauthorize_mcp_connector_endpoint(
     from app.agentive.connectors.mcp_oauth import (
         OAUTH_STATUS_PENDING,
         authorization_url_for_oauth,
+        catalog_oauth_client_credentials,
         mcp_oauth_redirect_uri,
         probe_mcp_authorization,
         sign_mcp_oauth_state,
@@ -1205,15 +1206,13 @@ async def reauthorize_mcp_connector_endpoint(
         )
 
     auth = decrypt_auth_state(getattr(existing, "auth_state", None) or {})
-    if (auth.get("transport") or MCP_TRANSPORT) != MCP_TRANSPORT:
+    stdio_oauth = auth.get("transport") == "stdio" and bool(auth.get("oauth"))
+    if (auth.get("transport") or MCP_TRANSPORT) != MCP_TRANSPORT and not stdio_oauth:
         raise BadRequestError(
-            message=(
-                "Only HTTP MCP connectors re-authorize here; a stdio mount "
-                "re-authorizes through its own provider flow"
-            )
+            message="This connector uses its own provider authorization flow"
         )
     url = str(auth.get("url") or "").strip()
-    if not url:
+    if not url and not stdio_oauth:
         raise BadRequestError(message="Connector has no MCP url to re-authorize")
 
     before_snap = _audit_snapshot(existing)
@@ -1249,11 +1248,14 @@ async def reauthorize_mcp_connector_endpoint(
 
     try:
         if oauth_cfg.get("authorization_endpoint"):
-            package_client = (package_auth or {}).get("client") or {}
-            env_id = deployment_setting(list(package_client.get("id_env") or []))
-            env_secret = deployment_setting(
-                list(package_client.get("secret_env") or [])
-            )
+            if package_auth:
+                package_client = (package_auth or {}).get("client") or {}
+                env_id = deployment_setting(list(package_client.get("id_env") or []))
+                env_secret = deployment_setting(
+                    list(package_client.get("secret_env") or [])
+                )
+            else:
+                env_id, env_secret = catalog_oauth_client_credentials(entry)
             prior = auth.get("oauth") if isinstance(auth.get("oauth"), dict) else {}
             client_id = str(prior.get("client_id") or "").strip() or env_id
             client_secret = str(prior.get("client_secret") or "").strip() or env_secret
@@ -1578,6 +1580,11 @@ def _platform_configured_fields(entry: Dict[str, Any]) -> List[str]:
         names = [str(name) for name in env_names] if isinstance(env_names, list) else []
         if field_name in fields and names and deployment_setting(names):
             out.append(field_name)
+    if not client:
+        credentials_env = (entry.get("oauth") or {}).get("client_credentials_env") or {}
+        for name, env in credentials_env.items():
+            if name in fields and deployment_setting([env]):
+                out.append(name)
     return sorted(out)
 
 
@@ -1955,6 +1962,7 @@ async def _catalog_install_mcp_oauth(
     from app.agentive.connectors.mcp_adapter import begin_pre_registered_mcp_oauth
     from app.agentive.connectors.mcp_oauth import (
         authorization_url_for_oauth,
+        catalog_oauth_client_credentials,
         mcp_oauth_redirect_uri,
         start_pre_registered_oauth_session,
     )
@@ -1985,26 +1993,33 @@ async def _catalog_install_mcp_oauth(
             )
         )
     mount = mcp_mount_fields(entry)
-    if mount["transport"] != "streamable_http":
+    transport = mount["transport"]
+    if transport == "stdio" and not oauth_cfg.get("stdio_token_env"):
         raise BadRequestError(
-            message="Pre-registered MCP OAuth is only supported for HTTP mounts"
+            message="Stdio OAuth requires a catalog token environment key"
         )
+    if transport == "stdio":
+        from app.services.credential_crypto import encryption_available
+
+        if not encryption_available():
+            raise BadRequestError(
+                message="Configure encrypted credential storage before installing a stdio OAuth connector"
+            )
     url = str(mount["url"] or "").strip()
-    if not url:
+    if not url and transport != "stdio":
         raise BadRequestError(
             message=f"{entry['display_name']} package is missing an MCP url"
         )
-
-    collected = _collect_catalog_secrets(entry, secrets)
-    client = (
-        (package_auth or {}).get("client")
-        if isinstance((package_auth or {}).get("client"), dict)
-        else {}
-    )
-    from app.connectors.package_runtime import deployment_setting
-
-    env_id = deployment_setting(list(client.get("id_env") or []))
-    env_secret = deployment_setting(list(client.get("secret_env") or []))
+    client = (package_auth or {}).get("client") or {}
+    env_id, env_secret = catalog_oauth_client_credentials(entry)
+    try:
+        collected = _collect_catalog_secrets(
+            entry, secrets, defaults={"client_id": env_id, "client_secret": env_secret}
+        )
+    except ValueError as exc:
+        raise BadRequestError(
+            message=f"{entry['display_name']} application sign-in is not configured. Ask your administrator to complete setup."
+        ) from exc
     client_id = (collected.get("client_id") or "").strip() or env_id
     client_secret = (collected.get("client_secret") or "").strip() or env_secret
     id_names = client.get("id_env") if isinstance(client.get("id_env"), list) else []
@@ -2028,6 +2043,19 @@ async def _catalog_install_mcp_oauth(
             )
         )
 
+    extra_authorize_params = dict(oauth_cfg.get("extra_authorize_params") or {})
+    login_hint_field = oauth_cfg.get("login_hint_field")
+    if login_hint_field and collected.get(login_hint_field):
+        from pydantic import EmailStr, TypeAdapter, ValidationError
+
+        try:
+            hint = str(
+                TypeAdapter(EmailStr).validate_python(collected[login_hint_field])
+            )
+        except ValidationError as exc:
+            raise BadRequestError(message="Enter a valid email address") from exc
+        extra_authorize_params["login_hint"] = hint
+        label = label or hint
     oauth = start_pre_registered_oauth_session(
         redirect_uri=mcp_oauth_redirect_uri(),
         client_id=client_id,
@@ -2035,7 +2063,7 @@ async def _catalog_install_mcp_oauth(
         authorization_endpoint=str(oauth_cfg["authorization_endpoint"]),
         token_endpoint=str(oauth_cfg["token_endpoint"]),
         scopes=list(oauth_cfg.get("scopes") or []),
-        extra_authorize_params=dict(oauth_cfg.get("extra_authorize_params") or {}),
+        extra_authorize_params=extra_authorize_params,
         token_endpoint_auth_method=str(
             oauth_cfg.get("token_endpoint_auth_method") or "client_secret_post"
         ),
@@ -2045,6 +2073,8 @@ async def _catalog_install_mcp_oauth(
         workspace_id=workspace_id,
         url=url,
         oauth=oauth,
+        transport=transport,
+        catalog_slug=entry["slug"],
         connection_mode=connection_mode,
         label=label,
     )
@@ -2080,7 +2110,10 @@ async def _catalog_install_mcp_oauth(
 
 
 def _collect_catalog_secrets(
-    entry: Dict[str, Any], secrets: Dict[str, str]
+    entry: Dict[str, Any],
+    secrets: Dict[str, str],
+    *,
+    defaults: Optional[Dict[str, str]] = None,
 ) -> Dict[str, str]:
     collected: Dict[str, str] = {}
     for field in entry["auth"].get("fields") or []:
@@ -2089,7 +2122,10 @@ def _collect_catalog_secrets(
         name = str(field.get("name") or "")
         if not name:
             continue
-        value = str(secrets.get(name) or "").strip()
+        value = (
+            str(secrets.get(name) or "").strip()
+            or str((defaults or {}).get(name) or "").strip()
+        )
         if not value and field.get("required", True):
             raise ValueError(f"missing required field: {name}")
         if value:

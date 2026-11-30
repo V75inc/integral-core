@@ -574,3 +574,59 @@ throughout request admission; a rotated or revoked route does not receive an
 in-flight answer. The factory never mounts the router or creates a provision.
 The host still owns HTTPS/bootstrap, storage readiness, model timeouts and
 limits, retirement/reset policy, and production qualification.
+
+## Microsoft 365 Mail candidate
+
+The `microsoft_365_mail` catalog pins `@softeria/ms-365-mcp-server@0.170.2` and
+supports work/school delegated shared-mailbox reads, categories and reply drafts.
+It excludes send, delete, move and generic Graph tools. Configure an Entra
+confidential client through server environment configuration or the protected catalog install form and register the
+existing frontend MCP OAuth callback redirect. Consent requests offline access
+and `Mail.ReadWrite.Shared`; mailbox delegation is also required.
+
+For an email-only frontend setup, operators configure
+`MICROSOFT_365_MAIL_CLIENT_ID` and `MICROSOFT_365_MAIL_CLIENT_SECRET` on the server.
+Settings → Connectors → Add Connector → Microsoft 365 Mail then asks for an
+email address and opens Microsoft's sign-in popup. The application fields stay
+under Advanced Options; their values are never returned to the browser. Users
+enter their password and any MFA on Microsoft's page. A successful callback must
+come from the opened popup and match the pending connector before the UI reports
+success. Closing consent does not count as a connection.
+
+The trusted catalog's optional `oauth.client_credentials_env` maps only
+`client_id` and `client_secret` to validated operator environment variable names.
+An admitted connector package retains precedence for its declared OAuth client and subprocess environment; legacy catalog-only connectors use the curated catalog bindings.
+An explicit install credential overrides that provider's server value; a missing
+declared provider configuration never borrows a different provider's credentials.
+The optional `oauth.login_hint_field` names a declared non-secret account field;
+its validated email becomes Microsoft's sign-in hint and the default connection
+label. The hint does not authorize access or prove which account was approved.
+All normal principal/workspace, connection mode, PKCE, OAuth state, invoke-policy
+and encrypted storage boundaries remain in place. Existing connector tokens are
+not reused for a different mailbox. Separate test workspaces keep the selected
+credential resolution and App mailbox binding separate from live support.
+
+The Entra application must allow the intended mailbox tenant; cross-tenant or
+admin-consent restrictions still apply. This UI does not bypass those policies.
+
+Catalog OAuth may select stdio with a curated `stdio_token_env` key. Core reuses
+PKCE, callback state binding, encrypted auth state, refresh and same-connector
+reauthorization. The MCP process receives only the current access token. Set
+`INTEGRAL_CREDENTIAL_ENC_KEY` from a secret manager. HTTP connector behavior and
+existing provider-specific stdio authorization remain supported.
+
+The pinned Microsoft MCP update schema lacks conditional headers. Core decorates
+that capability with a required exact `If-Match` ETag and performs a narrow Graph
+PATCH through the same resolved Connector credentials and invoke policy. Only
+categories or a draft body can be changed. Wildcard/missing ETags, redirects and
+unrelated fields are refused. Reads and reply-draft creation remain MCP calls.
+A 412 is a conflict, not permission to retry over a newer edit. Qualify actual
+mailbox ETag support before relying on this candidate in a tenant.
+
+Microsoft Mail versioned message reads (`get-shared-mailbox-message` with exact
+`userId`, `messageId`, and `includeHeaders: true`) use the existing conditional
+mail adapter's Graph GET. The pinned MCP serializer strips body ETags and its
+header metadata can be `no-etag-found`; the adapter preserves Graph's actual
+body or HTTP ETag and refuses a missing token. This read and the conditional
+PATCH retain normal connector resolution, OAuth refresh and invoke policy.
+Listings and initial draft creation remain MCP calls.

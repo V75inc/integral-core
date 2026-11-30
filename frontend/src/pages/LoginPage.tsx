@@ -44,17 +44,25 @@ export function LoginPage() {
       const from = (location.state as { from?: typeof location } | null)?.from;
       navigate(safePostAuthRedirect(from), { replace: true });
     } catch (err: unknown) {
-      // Single error channel: inline only (B-AUTH-02 — the previous
-      // toast + inline pair was redundant). Backend's friendliest
-      // message wins; fall back to a clean default.
-      const detail = (
-        err as { response?: { data?: { detail?: string } } }
-      )?.response?.data?.detail;
+      // A proxy/network failure has not checked the password. Only an
+      // authoritative 401 may fall back to a credential-rejection message.
+      const response = (err as {
+        response?: { status?: number; data?: { detail?: unknown; message?: unknown } };
+      })?.response;
+      const status = response?.status;
+      const detail = response?.data?.detail ?? response?.data?.message;
+      let message = 'Unable to sign in. Please try again.';
+      if (!status || status >= 500) {
+        message = 'Sign-in is temporarily unavailable. Please try again shortly.';
+      } else if (typeof detail === 'string' && detail.trim()) {
+        message = detail;
+      } else if (status === 401) {
+        message = 'Invalid credentials.';
+      } else if (status === 429) {
+        message = 'Too many sign-in attempts. Please wait a moment and try again.';
+      }
       setErrors({
-        form:
-          typeof detail === 'string' && detail.trim()
-            ? detail
-            : 'Invalid credentials.',
+        form: message,
       });
     } finally {
       setLoading(false);

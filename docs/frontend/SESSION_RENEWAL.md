@@ -5,6 +5,12 @@ on a private page whose access token has not expired. A cached profile alone
 cannot enable it. Login, signup, password recovery, verification and public share
 pages never show it.
 
+Sign-in errors distinguish an authoritative 401 credential rejection from a
+network failure or HTTP 5xx. Unavailable authentication displays a temporary
+service-unavailable message, never a claim that the password was rejected.
+Client refusals retain the server's readable `detail` or `message`; raw 5xx
+diagnostics are not shown on the sign-in form.
+
 ## User flow
 
 - Human input updates the shared activity timestamp. Polling, token refresh and

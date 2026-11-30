@@ -126,6 +126,10 @@ async def register_bundle_on_install(
     normalized_tools = []
     for t in tools:
         nt = dict(t)
+        if app_id and t.get("app_scoped") is True:
+            nt["_app_id"] = app_id
+        else:
+            nt.pop("_app_id", None)
         nt["handler_ref"] = _normalize_handler_ref(
             bundle_slug,
             str(t.get("handler_ref") or ""),

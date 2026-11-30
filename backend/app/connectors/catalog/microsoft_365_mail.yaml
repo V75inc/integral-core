@@ -1,0 +1,41 @@
+# Curated mail-only surface, pinned and inspected against package 0.170.2.
+slug: microsoft_365_mail
+display_name: Microsoft 365 Mail
+description: Connect an Outlook inbox to read messages, apply categories and create reply drafts. Sign in with the Microsoft account that can access the inbox. Sending is unavailable.
+category: mcp_package
+kind: mcp
+icon: mail
+transport: stdio
+command: npx
+args:
+  - "-y"
+  - "@softeria/ms-365-mcp-server@0.170.2"
+  - "--org-mode"
+  - "--enabled-tools"
+  - "^(list-shared-mailbox-messages|list-shared-mailbox-folder-messages|list-shared-mailbox-folders|get-shared-mailbox-message|update-shared-mailbox-message|create-shared-mailbox-reply-draft)$"
+auth:
+  type: oauth2
+  fields:
+    - {name: account_email, label: Email address, secret: false, required: false, hint: Sign in with the Microsoft account that can access this inbox.}
+    - {name: client_id, label: Microsoft application client ID, secret: false, required: true}
+    - {name: client_secret, label: Microsoft application client secret, secret: true, required: true}
+oauth:
+  client_credentials_env:
+    client_id: MICROSOFT_365_MAIL_CLIENT_ID
+    client_secret: MICROSOFT_365_MAIL_CLIENT_SECRET
+  login_hint_field: account_email
+  authorization_endpoint: https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize
+  token_endpoint: https://login.microsoftonline.com/organizations/oauth2/v2.0/token
+  scopes: [offline_access, https://graph.microsoft.com/Mail.ReadWrite.Shared]
+  extra_authorize_params: {prompt: select_account}
+  stdio_token_env: MS365_MCP_OAUTH_TOKEN
+env_defaults:
+  LOG_LEVEL: error
+  MS365_MCP_OAUTH_TOKEN: ""
+  MS365_MCP_BODY_FORMAT: text
+  MS365_MCP_ALLOW_PAGINATION: "false"
+read_only_tools:
+  - list-shared-mailbox-messages
+  - list-shared-mailbox-folder-messages
+  - list-shared-mailbox-folders
+  - get-shared-mailbox-message

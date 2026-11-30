@@ -145,6 +145,8 @@ async def _run_tool(
     # than at each ToolContext construction site so every dispatch path gets
     # it, and only ever from the registry's own metadata.
     ctx.bundle_slug = str(spec.get("_bundle_slug") or "")
+    if spec.get("_app_id"):
+        ctx.app_id = str(spec["_app_id"])
     # What THIS tool declared, stamped from the registered spec (a tool cannot grant itself more):
     # the connector tools it may write through, and whether it is a write tool at all.
     ctx.connector_writes = tuple(str(x) for x in (spec.get("connector_writes") or ()))

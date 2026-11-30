@@ -11,6 +11,14 @@ from typing import Any, List
 
 log = logging.getLogger(__name__)
 
+_kernel_status = "not_started"
+
+
+def work_kernel_status() -> str:
+    """Content-free process state; HTTP availability is independent of recovery."""
+    return _kernel_status
+
+
 # The periodic recovery pass rechecks outbox facts only for work changed in this window; a full
 # recheck of all history runs once per hour (the boot-time pass also does one).
 _RECENT_RECONCILE_WINDOW_SECONDS = 15 * 60
@@ -105,7 +113,8 @@ async def _recovery_loop(*, idle_sleep: float = 15.0) -> None:
 
     model_receipt_cursor: dict[str, str] = {}
     next_harness_retention = 0.0
-    next_full_reconcile = 0.0
+    # The supervised startup pass already reconciled all retained work.
+    next_full_reconcile = time.monotonic() + _FULL_RECONCILE_SECONDS
     next_draft_cleanup = 0.0
     while True:
         try:
@@ -184,8 +193,44 @@ async def _recovery_loop(*, idle_sleep: float = 15.0) -> None:
 async def start_work_kernel_background(
     background_tasks: List[asyncio.Task],
 ) -> None:
-    """Probe store, reconcile once, then spawn worker/recovery/event loops."""
+    """Validate the store before HTTP, then supervise recovery before workers.
+
+    Recovery can execute reclaimed work, including long-running App/model jobs.
+    It must not hold the ASGI startup hook (and authentication) until those jobs
+    finish. The lifecycle-owned task is cancelled/drained by normal shutdown;
+    all lease, approval and effect checks remain in the existing recovery path.
+    """
+    global _kernel_status
+
     await assert_work_kernel_store_posture()
+    _kernel_status = "recovering"
+    background_tasks.append(
+        asyncio.create_task(
+            _recover_and_start_workers(background_tasks), name="work-kernel-startup"
+        )
+    )
+
+
+async def _recover_and_start_workers(background_tasks: List[asyncio.Task]) -> None:
+    global _kernel_status
+
+    try:
+        await _recover_work_kernel()
+        _start_workers(background_tasks)
+    except asyncio.CancelledError:
+        _kernel_status = "stopped"
+        raise
+    except Exception:
+        # A production recovery failure leaves dispatch stopped. Authentication
+        # can still serve; readiness exposes the failed work subsystem.
+        _kernel_status = "failed"
+        log.exception("work kernel recovery failed; workers were not started")
+        return
+    _kernel_status = "ready"
+    log.info("work kernel recovery complete; workers started")
+
+
+async def _recover_work_kernel() -> None:
     try:
         from app.agentive.services.work_outbox import reconcile_missing_outbox_facts
         from app.services.app_operations.event_outbox import (
@@ -219,6 +264,8 @@ async def start_work_kernel_background(
             raise
         log.warning("work kernel startup recovery failed", exc_info=True)
 
+
+def _start_workers(background_tasks: List[asyncio.Task]) -> None:
     from app.agentive.services import work_worker
 
     background_tasks.append(

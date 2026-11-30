@@ -239,6 +239,9 @@ def _allowed_spawn_env_keys(
         except KeyError:
             entry = {}
         allowed.update(str(k) for k in (entry.get("env_defaults") or {}))
+        token_key = str((entry.get("oauth") or {}).get("stdio_token_env") or "")
+        if token_key:
+            allowed.add(token_key)
         auth = entry.get("auth") if isinstance(entry.get("auth"), dict) else {}
         for auth_field in (auth or {}).get("fields") or []:
             if isinstance(auth_field, dict) and auth_field.get("name"):
@@ -495,6 +498,30 @@ async def open_mcp_session(
         env_dict = await asyncio.to_thread(
             _build_spawn_env, auth_state, config, manifest
         )
+        # Admitted packages bind OAuth tokens through their declared spawn env.
+        # Legacy catalog connectors use their curated token environment key.
+        if auth_state.get("oauth") and not _spawn_mcp(auth_state, manifest).get("env"):
+            from app.agentive.connectors.mcp_oauth import bearer_headers_from_oauth
+            from app.connectors.catalog_loader import get_catalog_entry
+
+            entry = await asyncio.to_thread(
+                get_catalog_entry, auth_state.get("catalog_slug") or ""
+            )
+            allowed = _allowed_spawn_env_keys(auth_state, manifest)
+            for name, value in (entry.get("env_defaults") or {}).items():
+                if name in allowed:
+                    env_dict.setdefault(name, str(value))
+            token_key = str((entry.get("oauth") or {}).get("stdio_token_env") or "")
+            bearer = bearer_headers_from_oauth(auth_state["oauth"]).get(
+                "Authorization", ""
+            )
+            if (
+                not token_key
+                or token_key not in _allowed_spawn_env_keys(auth_state, manifest)
+                or not bearer
+            ):
+                raise PermissionError("Stdio MCP OAuth needs reauthorization")
+            env_dict[token_key] = bearer.removeprefix("Bearer ")
         params = StdioServerParameters(command=command, args=args, env=env_dict)
         async with stdio_client(params) as (read, write):
             async with ClientSession(

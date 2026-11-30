@@ -22,15 +22,14 @@ _READINESS_DB_TIMEOUT_SECONDS = 2.0
 async def readiness() -> Dict[str, Any]:
     """Readiness probe — succeeds only when the backend can serve traffic.
 
-    Pings the jvspatial prime database via a cheap count on a sentinel
-    collection (returns 0 for missing collections across SQLite, JsonDB,
-    and Mongo adapters). Returns 503 if the database is unreachable or
+    Pings the jvspatial prime database via a fixed primary-key lookup in the
+    existing object collection. Returns 503 if the database is unreachable or
     the probe exceeds `_READINESS_DB_TIMEOUT_SECONDS`.
 
     Intended for a load balancer's HTTP service check. Liveness is
     handled by jvspatial's built-in `/health` route, which the Dockerfile
     HEALTHCHECK targets and does its own `Root.get()` probe. This route
-    exists because `Root.get()` is heavier than `count()` and we want a
+    exists because `Root.get()` is heavier than a fixed-key read and we want a
     faster, more predictable check in front of a rolling deploy.
 
     No deployed stack wires this up today — the Fly.io service check that
@@ -54,7 +53,7 @@ async def readiness() -> Dict[str, Any]:
                 )
         else:
             await asyncio.wait_for(
-                db.count("__readiness_probe__", {}),
+                db.get("object", "o.ReadinessProbe.__sentinel__"),
                 timeout=_READINESS_DB_TIMEOUT_SECONDS,
             )
     except asyncio.TimeoutError:
@@ -72,11 +71,19 @@ async def readiness() -> Dict[str, Any]:
             details={"status": "unavailable", "reason": "db_error"},
         )
 
+    from app.agentive.services.work_lifecycle import work_kernel_status
     from app.modules import core_modules
 
+    kernel_status = work_kernel_status()
+    if kernel_status == "failed":
+        raise ServiceUnavailableError(
+            message="Work recovery is unavailable",
+            details={"status": "unavailable", "reason": "work_recovery_failed"},
+        )
     intelligence = core_modules().intelligence_status()
     return {
         "status": "ready",
+        "work_kernel": {"status": kernel_status},
         "intelligence": {
             "available": intelligence.available,
             "reason": intelligence.reason or None,

@@ -60,6 +60,50 @@ describe("ConnectorInstallSheet", () => {
     installMock.mockReset();
   });
 
+  it("connects a managed OAuth account with email and no application credentials", async () => {
+    installMock.mockResolvedValue({ action: "created", slug: "mail-fixture" });
+    render(<ConnectorInstallSheet entry={{
+      ...entry, slug: "mail-fixture", display_name: "Mailbox", kind: "mcp", transport: "stdio",
+      auth: { type: "oauth2", fields: [
+        {name: "account_email", label: "Email address", required: false, secret: false},
+        ...entry.auth.fields,
+      ]},
+    }} onClose={() => undefined} onInstalled={() => undefined} />);
+    expect(screen.queryByText("Client ID")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Paste Client ID/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Intuit sign-in/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Application setup is managed by your server/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Email address"), {target: {value: "inbox@example.com"}});
+    fireEvent.click(screen.getByRole("button", {name: /connect/i}));
+    await waitFor(() => expect(installMock).toHaveBeenCalledWith("mail-fixture", {
+      secrets: {account_email: "inbox@example.com"}, label: undefined, connection_mode: "per_user",
+    }));
+  });
+
+  it("reports connected only for the opened popup and pending connector", async () => {
+    const popup = {closed: false} as Window;
+    const open = vi.spyOn(window, "open").mockReturnValue(popup);
+    const installed = vi.fn();
+    installMock.mockResolvedValue({action: "oauth", slug: "mail-fixture",
+      consent_url: "https://login.example.com/authorize", connector: {id: "pending-connection"}});
+    try {
+      render(<ConnectorInstallSheet entry={{...entry, slug: "mail-fixture", kind: "mcp", transport: "stdio"}}
+        onClose={() => undefined} onInstalled={installed} />);
+      fireEvent.click(screen.getByRole("button", {name: /connect/i}));
+      await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+      expect(await screen.findByText(/Complete sign-in in the popup/)).toBeInTheDocument();
+      const notify = (source: Window, id: string) => window.dispatchEvent(new MessageEvent("message", {
+        origin: window.location.origin, source,
+        data: {type: "integral:mcp-oauth", ok: true, connector: {id}},
+      }));
+      notify({} as Window, "pending-connection");
+      notify(popup, "other-connection");
+      expect(installed).not.toHaveBeenCalled();
+      notify(popup, "pending-connection");
+      await waitFor(() => expect(installed).toHaveBeenCalledTimes(1));
+    } finally { open.mockRestore(); }
+  });
+
   it("hides platform-configured fields behind Advanced Options", () => {
     renderSheet();
     expect(screen.queryByText("Client ID")).toBeNull();
