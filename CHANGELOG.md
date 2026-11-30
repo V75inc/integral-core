@@ -8,6 +8,8 @@ bump does not establish that a release is available on a package index.
 
 - Include the enabled record title in automatically generated scaffold tables and newly built default tables; correlate approval receipts across chat surfaces; show recent human-reviewed proposed changes in Approvals; separate local audio preparation from voice provider connection timeouts.
 
+- Compose bounded exact voice reviews from ordered existing leaf projections, including multiple simple record creations, using canonical per-child validation and saved-outcome readback; retain visual review for unsupported effects.
+
 - Retry a temporarily unavailable supported voice-review projection and retain pending presentation until an actual confirmation offer starts; keep independent spoken approval and visual fallback requirements unchanged.
 
 - Show destination package restore requirements in App import preview, including App-owned validation requirements, before creating any destination resources.

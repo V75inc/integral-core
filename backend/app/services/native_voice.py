@@ -3737,14 +3737,14 @@ class VoiceRelay:
                             result = (
                                 applied.text
                                 if applied
-                                else "I could not verify either change. The review details show its current status."
+                                else "I could not verify the changes. The review details show their current status."
                             )
                         elif not resolved.get("ok"):
                             result = "I could not verify the decision. Check the current review."
                         elif verified_decision == "reject":
                             result = (
                                 (
-                                    "I rejected both changes."
+                                    f"I rejected all {len(current.children)} changes."
                                     if current.children
                                     else "I rejected the change."
                                 )

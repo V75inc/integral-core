@@ -284,6 +284,8 @@ Read the proposed scope and change before approving it. Confirm the target resou
 
 The **Approved** and **Rejected** filters also show recent explicitly reviewed proposed changes in the selected workspace. This state-only history covers the past 24 hours (up to 50 decisions); it is not a permanent audit log. Earlier decisions without history metadata remain visible in their original chat receipts.
 
+When a voice request contains several supported record creations, Integral can read the exact ordered list of titles and fields for one fresh spoken decision. It checks each saved result separately. If the complete proposal cannot be presented faithfully by voice, open **Review details** in chat; nothing is authorized by the fallback notice.
+
 Approval authorizes its execution path. Completion still depends on current permissions, record revisions, dependencies, and provider outcomes. Check the resulting status and open the affected records after application.
 
 After an ordinary change finishes, a short confirmation includes a link to the

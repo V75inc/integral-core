@@ -818,6 +818,8 @@ async def test_spoken_review_of_canonical_entry_proposal(
         "policy_revoked",
         "policy_late",
         "batch",
+        "two_tasks",
+        "three_tasks",
         "batch_reject",
         "batch_partial",
     ],
@@ -918,7 +920,11 @@ async def test_voice_confirmation_uses_real_staging_decision_and_saved_value(
     assert track.status_code in (200, 201), track.text
     track_id = track.json()["track"]["id"]
     record_input = {"track_id": track_id, "title": "Acme"}
-    batch = edit in {"batch", "batch_reject", "batch_partial"}
+    task_batch = edit in {"two_tasks", "three_tasks"}
+    task_titles = ["Test Task One", "Test Task Two"]
+    if edit == "three_tasks":
+        task_titles.append("Test Task Three")
+    batch = edit in {"batch", "batch_reject", "batch_partial"} or task_batch
     creating = edit in {"create", "direct", "full_create"} or batch
     date_key, date_label = (
         ("renew_on", "Renewal on") if creating else ("due_date", "Due date")
@@ -952,6 +958,18 @@ async def test_voice_confirmation_uses_real_staging_decision_and_saved_value(
                             "enum": choices,
                         },
                         {"key": boolean_key, "name": boolean_label, "type": "boolean"},
+                        *(
+                            [
+                                {
+                                    "key": "status",
+                                    "name": "Status",
+                                    "type": "select",
+                                    "enum": ["Open", "Done"],
+                                }
+                            ]
+                            if task_batch
+                            else []
+                        ),
                     ]
                 },
             },
@@ -1140,7 +1158,23 @@ async def test_voice_confirmation_uses_real_staging_decision_and_saved_value(
                 "notes": "08:00",
             },
         }
-    if batch:
+    if task_batch:
+        payload = {
+            "operations": [
+                {
+                    "kind": "create_entry",
+                    "payload": {
+                        "track_id": track_id,
+                        "title": title,
+                        "entry_type": entry["type_id"],
+                        "fields": {"status": "Open"},
+                    },
+                    "summary": f"Create {title}",
+                }
+                for title in task_titles
+            ]
+        }
+    elif batch:
         payload = {
             "operations": [
                 {
@@ -1249,6 +1283,14 @@ async def test_voice_confirmation_uses_real_staging_decision_and_saved_value(
         )  # A body replacement is outside the simple spoken projection.
     else:
         assert review is not None
+    if task_batch:
+        from app.models.nodes import Entry
+
+        assert len(review.children) == len(task_titles)
+        for title in task_titles:
+            assert title in review.text
+        assert review.text.count("Status set to Open") == len(task_titles)
+        assert len(await Entry.find({"context.track_id": track_id})) == 1
     if edit in {"body_manual", "body_manual_reject"}:
         assert "Confirm the sample count" in review.text
         assert "Record the condition" in review.text
@@ -1537,6 +1579,23 @@ async def test_voice_confirmation_uses_real_staging_decision_and_saved_value(
             if edit.endswith("reject")
             else entry["record_revision"] + 1
         )
+        return
+    if task_batch:
+        from app.agentive.nodes import RoutineTask
+        from app.models.nodes import Entry
+        from app.services.native_voice_review import read_applied_values
+
+        records = await Entry.find({"context.track_id": track_id})
+        assert {row.title for row in records} == {"Acme", *task_titles}
+        for row in records:
+            if row.title in task_titles:
+                assert row.custom_fields["status"] == "Open"
+            else:
+                assert row.record_revision == entry["record_revision"]
+        assert not await RoutineTask.find({"context.thread_id": thread.id})
+        applied = await read_applied_values(review, principal=me, workspace=ws)
+        assert applied is not None and applied.complete
+        assert f"all {len(task_titles)} changes" in applied.text
         return
     if batch:
         from app.agentive.nodes import RoutineTask
