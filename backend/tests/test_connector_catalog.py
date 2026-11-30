@@ -32,6 +32,7 @@ def test_load_catalog_includes_native_seeds():
         "quickbooks",
         "quickbooks_mcp",
         "serper_web_search",
+        "microsoft_365_mail",
     }
     gmail = loader.get_catalog_entry("gmail")
     assert gmail["auth"]["type"] == "oauth2"
@@ -187,7 +188,8 @@ async def test_catalog_list_api(authenticated_client):
     assert "google_sheets" in slugs
     assert "quickbooks_mcp" in slugs
     assert "cloudflare" in slugs
-    assert data["total"] == 11
+    assert "microsoft_365_mail" in slugs
+    assert data["total"] == 12
 
 
 @pytest.mark.asyncio

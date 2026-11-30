@@ -75,6 +75,7 @@ describe('QuickBooksOAuthCallbackPage', () => {
     expect(postMessageSpy.mock.calls[0][0]).toEqual({
       type: 'integral:mcp-oauth',
       ok: true,
+      connector_id: 'con-1',
     });
     expect(closeSpy).toHaveBeenCalled();
   });

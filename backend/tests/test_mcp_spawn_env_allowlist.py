@@ -154,3 +154,57 @@ def test_stored_spawn_env_wins(monkeypatch):
     assert "ACME_REGION" not in allowed
     with pytest.raises(ValueError, match="does not declare spawn env"):
         _build_spawn_env(auth, manifest={"capabilities": {"mcp": {"env": ["nope"]}}})
+
+
+@pytest.mark.asyncio
+async def test_package_oauth_spawn_keeps_declared_environment(monkeypatch):
+    """Catalog OAuth support must not replace an admitted package's token binding."""
+    from contextlib import asynccontextmanager
+
+    import mcp
+    import mcp.client.stdio
+
+    from app.agentive.connectors import mcp_client
+    from app.connectors import catalog_loader
+
+    manifest = {
+        "capabilities": {
+            "mcp": {
+                "transport": "stdio",
+                "env": {"PACKAGE_TOKEN": {"oauth": "access_token"}},
+            }
+        }
+    }
+    auth = {"catalog_slug": "fixture", "oauth": {"access_token": "package-token"}}
+    captured = []
+
+    @asynccontextmanager
+    async def stdio(params):
+        captured.append(params.env)
+        yield None, None
+
+    class Session:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def initialize(self):
+            pass
+
+    def unexpected_catalog(slug):
+        raise AssertionError("Package OAuth must not require legacy catalog bindings")
+
+    monkeypatch.setattr(
+        mcp_client, "_resolve_trusted_stdio_command", lambda *args: ("fixture", [])
+    )
+    monkeypatch.setattr(catalog_loader, "get_catalog_entry", unexpected_catalog)
+    monkeypatch.setattr(mcp.client.stdio, "stdio_client", stdio)
+    monkeypatch.setattr(mcp, "ClientSession", Session)
+    async with mcp_client.open_mcp_session(auth, manifest=manifest):
+        pass
+    assert captured[0]["PACKAGE_TOKEN"] == "package-token"

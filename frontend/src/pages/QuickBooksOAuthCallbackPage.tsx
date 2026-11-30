@@ -43,7 +43,7 @@ function exchangeOnce(
   return request;
 }
 
-function notifyOpener(payload: { ok: boolean; error?: string }) {
+function notifyOpener(payload: { ok: boolean; connector_id?: string; error?: string }) {
   const message = { type: MCP_OAUTH_MESSAGE_TYPE, ...payload };
   if (window.opener && !window.opener.closed) {
     window.opener.postMessage(message, window.location.origin);
@@ -87,10 +87,10 @@ export function QuickBooksOAuthCallbackPage() {
 
     let cancelled = false;
     exchangeOnce(code, state, realmId)
-      .then(() => {
+      .then(result => {
         if (cancelled) return;
         setPhase('done');
-        notifyOpener({ ok: true });
+        notifyOpener({ ok: true, connector_id: result.connector_id });
         closePopup();
       })
       .catch(err => {

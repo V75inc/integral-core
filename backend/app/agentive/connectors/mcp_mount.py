@@ -126,6 +126,12 @@ def register_mcp_tools(
     slug = mcp_bundle_slug(connector_id)
     unregister_bundle_registrations(workspace_id, slug)
     specs = _specs_from_tools(connector_id, tools)
+    from app.agentive.connectors.microsoft_mail import conditional_tool_schema
+
+    for spec in specs:
+        spec["input_schema"] = conditional_tool_schema(
+            catalog_slug, spec["_mcp_remote_name"], spec["input_schema"]
+        )
     register_workspace_tools(workspace_id, slug, specs)
     logger.info(
         "mcp_mount: registered %d tools for connector %s in workspace %s",
@@ -204,6 +210,11 @@ def _canonical_mcp_spec(
     input_schema: Dict[str, Any],
     annotations: Dict[str, Any],
 ) -> Dict[str, Any]:
+    from app.agentive.connectors.microsoft_mail import conditional_tool_schema
+
+    input_schema = conditional_tool_schema(
+        slug, name, input_schema or {"type": "object", "properties": {}}
+    )
     return {
         "key": canonical_mcp_tool_key(slug, name),
         "handler_ref": _HANDLER_REF,

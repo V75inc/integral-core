@@ -6,6 +6,7 @@ an incomplete document raises at load time so tests and boot fail loud.
 
 from __future__ import annotations
 
+import re
 import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -82,12 +83,27 @@ def _normalize_oauth(
         if str(k).strip() and str(v).strip()
     }
     method = str(raw.get("token_endpoint_auth_method") or "client_secret_post").strip()
+    credentials_env = raw.get("client_credentials_env", {})
+    if not isinstance(credentials_env, dict) or (
+        credentials_env and set(credentials_env) != {"client_id", "client_secret"}
+    ):
+        raise ValueError(
+            f"{path.name}: oauth.client_credentials_env requires client_id and client_secret"
+        )
+    for name in credentials_env.values():
+        if not isinstance(name, str) or not re.fullmatch(
+            r"[A-Z][A-Z0-9_]{0,127}", name
+        ):
+            raise ValueError(f"{path.name}: invalid OAuth credential environment name")
     return {
         "authorization_endpoint": authorization_endpoint,
         "token_endpoint": token_endpoint,
         "scopes": scopes,
         "extra_authorize_params": extra,
         "token_endpoint_auth_method": method or "client_secret_post",
+        "stdio_token_env": str(raw.get("stdio_token_env") or "").strip(),
+        "client_credentials_env": dict(credentials_env),
+        "login_hint_field": str(raw.get("login_hint_field") or "").strip(),
     }
 
 
@@ -181,6 +197,19 @@ def _normalize_entry(doc: Dict[str, Any], *, path: Path) -> Dict[str, Any]:
         auth_type=auth_type,
         transport=transport,
     )
+    fields = _normalize_fields(auth.get("fields"), path=path)
+    if oauth and oauth.get("login_hint_field"):
+        hint_field = next(
+            (f for f in fields if f["name"] == oauth["login_hint_field"]), None
+        )
+        if (
+            not hint_field
+            or hint_field["secret"]
+            or hint_field["name"] in {"client_id", "client_secret"}
+        ):
+            raise ValueError(
+                f"{path.name}: OAuth login hint must reference a non-secret account field"
+            )
     hidden_raw = doc.get("hidden", False)
     if not isinstance(hidden_raw, bool):
         raise ValueError(f"{path.name}: hidden must be a boolean")
@@ -199,7 +228,7 @@ def _normalize_entry(doc: Dict[str, Any], *, path: Path) -> Dict[str, Any]:
         "vetted": True,
         "auth": {
             "type": auth_type,
-            "fields": _normalize_fields(auth.get("fields"), path=path),
+            "fields": fields,
         },
         "implementation": {
             "sync_connector_class": str(impl.get("sync_connector_class") or "").strip()

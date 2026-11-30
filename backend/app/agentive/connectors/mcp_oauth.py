@@ -76,6 +76,26 @@ def mcp_oauth_redirect_uri() -> str:
     return f"{origin}{MCP_OAUTH_CALLBACK_PATH}"
 
 
+def catalog_oauth_client_credentials(entry: Dict[str, Any]) -> Tuple[str, str]:
+    """Resolve credentials from the admitted package or vetted catalog only."""
+    from app.connectors.package_runtime import admitted_oauth, deployment_setting
+
+    package_auth = admitted_oauth(str(entry.get("slug") or ""))
+    if package_auth:
+        client = package_auth.get("client") or {}
+        return (
+            deployment_setting(list(client.get("id_env") or [])),
+            deployment_setting(list(client.get("secret_env") or [])),
+        )
+    names = (entry.get("oauth") or {}).get("client_credentials_env") or {}
+    if names:
+        return (
+            deployment_setting([names["client_id"]]),
+            deployment_setting([names["client_secret"]]),
+        )
+    return "", ""
+
+
 def start_pre_registered_oauth_session(
     *,
     redirect_uri: str,

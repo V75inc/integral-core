@@ -373,3 +373,27 @@ cannot become a successful zero. Candidate framework wheels must be qualified
 separately from the published dependency before release and pinning.
 
 Signed Apps may include workspace profile drafts in `app.profile_templates`. Each installation owns its actors. Administrators review publication and permissions separately. [Template schema and lifecycle](../backend/profile-review-policy.md#installing-an-app-supplied-profile)
+
+### Bounded App tool reads
+
+`ToolContext.find_entries_page(query, limit=50, offset=0, cursor=None, sort=None,
+track_id=None)` uses the canonical authorized Entry page selector. Limit is 1–500;
+Workspace is required, and supplied Tracks must be inside execution scope. Results
+contain `entries`, page metadata, an opaque `next_cursor` and `truncated`; they do
+not promise an exact total. Stored filters use `context.custom_fields.*`; sort
+accepts `custom_fields.*` with `asc`/`desc`. Current ordinary authority and the
+bound App/Workspace/Track apply on every page. Registered `app_scoped: true` tools
+receive a server-stamped App identity, also retained in background execution,
+so scope-safe empty Track lookup and `ctx.invoke` work without caller-supplied IDs.
+
+`call_connector_tool(..., expected_connector_id=None)` optionally fences the
+connection selected by current principal/workspace resolution. A different
+resolved Connector is refused before remote execution; the parameter neither
+selects an inaccessible row nor bypasses connector invoke policies. App settings
+can bind unattended work to one reviewed connection without credential copying.
+
+App-bound tool execution is opt-in through `app_scoped: true` in the tool
+declaration. Customer Inbox opts in for every tool. Core stamps the installed
+App ID from registration; legacy tools retain their existing workspace read
+behavior and explicit cross-App contexts. Absent declarations do not change
+compiled manifest fingerprints.

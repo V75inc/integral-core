@@ -30,6 +30,22 @@ and configured stores. A local-source overlay must select matching source and
 image builds for both processes. Starting only the API leaves events durably queued. The default `docker compose up --build` stack includes an `event-worker` with the same runtime role and storage configuration. The native `integral up` launcher also supervises its worker. A historical stack configured for SQLite logging cannot run this PostgreSQL worker until its logging storage is deliberately migrated; do not silently discard or redirect its audit history.
 The API's recovery loop retains entry and bundle cleanup, not audit delivery.
 
+API startup validates the work store before serving HTTP, including the production
+transaction/CAS and index requirements. Historical work recovery then runs in a
+lifecycle-owned background task; reclaimed jobs can invoke slow tools or models
+without keeping authentication offline. The API-side work, chat and App workers
+and periodic recovery loop start only after that pass completes. A production
+recovery failure leaves those workers stopped and makes `/api/health/ready`
+return 503. Its successful response includes `work_kernel.status` (`not_started`,
+`recovering`, `ready` or `stopped`); `recovering` means HTTP can serve while queued
+work awaits recovery. Normal shutdown cancels and drains the recovery task before
+closing database pools. Lease fences, current authority, approvals and effect
+receipts remain enforced by the existing recovery/execution path. The first
+periodic pass uses the recent-change window; the next full history pass is due
+one hour after startup recovery, rather than immediately repeating it.
+The unmanaged-store readiness probe uses a fixed primary-key read in the existing
+object collection, avoiding schema initialization for a separate probe collection.
+
 ## Durability and ordering
 
 `OperationEventOutbox` intent shares the graph command's PostgreSQL transaction.
