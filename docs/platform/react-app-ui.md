@@ -275,11 +275,11 @@ These are fixture observations, not a product SLA or deployment attestation.
 Page startup to network idle remained up to 12.1 seconds p95, including background
 discovery and a 500 ms idle window. The scaled data contains customers and an
 empty invoice history; a large invoice-history preview scan remains linear and
-unqualified. The broad regression gate remains non-green: its two backend
+unqualified. In that historical source pilot, the broad regression gate was non-green: its two backend
 failures reproduce on the original source, frontend accessibility timeouts pass
 in isolation, and existing static-check failures remain. The owning Finance
 report records full percentiles, work counters and limitations; in an adjacent
-Business checkout see [invoice qualification](../../../integral-business/docs/finance-invoice-performance.md).
+Business checkout see the `docs/finance-invoice-performance.md` report in that repository.
 
 ## Shared App patterns (SDK 1.2)
 
@@ -299,4 +299,4 @@ guard is not a security sandbox. SDK 1.2 source changes do not update deployment
 pins or activate installed Apps.
 
 The paired Business source pilot records SDK 1.2 measurements and unresolved
-admission-tail limits in its [shared UI qualification report](../../../integral-business/docs/shared-app-ui-qualification.md). The initial matrix and fixed follow-up are retained separately; do not infer release qualification from a smaller artifact or a passing follow-up alone.
+admission-tail limits in its `docs/shared-app-ui-qualification.md` report in that repository. The initial matrix and fixed follow-up are retained separately; do not infer release qualification from a smaller artifact or a passing follow-up alone.

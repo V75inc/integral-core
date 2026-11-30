@@ -16,7 +16,7 @@ retains existing admin credentials on restart. Plain `integral up` and
 `integral up --no-admin` skip this import. Authentication and any existing
 operator settings still apply.
 
-Configure provider credentials through Settings → AI Models. Keep `installation.json`, `settings.env`, and backups private: they contain the credentials needed to preserve access to this installation. Use `integral backup` to capture them together with records, files, and App definitions.
+Configure provider credentials through Settings → AI Models, then assign the model to the desired workspace role. Chat, dictation, Realtime Voice and embeddings are separate roles; a working chat key does not establish live voice readiness. For connector discovery use the project’s sibling `integral-connectors/` root or comma-separated `INTEGRAL_CONNECTOR_PATHS` in private `settings.env`. Discovery and configuration do not activate delivery. See [connector packages](../platform/connector-extension-v1.md) and [voice/embedding setup](../backend/voice-and-embedding-models.md). Keep `installation.json`, `settings.env`, and backups private: they contain the credentials needed to preserve access to this installation. Use `integral backup` to capture them together with records, files, and App definitions.
 
 The launcher validates its saved installation identity before starting. A missing, damaged, or invalid existing key stops setup with recovery guidance; rerunning `integral up` never replaces that key. Restore the original `installation.json` from this installation's backup before retrying. An empty or damaged existing file is not a fresh installation.
 

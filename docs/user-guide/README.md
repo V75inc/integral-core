@@ -315,6 +315,15 @@ Your host may provide a model key, permit your own key, or use a hybrid policy. 
 
 Where speech input is enabled, transcription turns speech into editable text. Inspect the text before submitting important instructions. Streaming and upload transcription have provider and configuration requirements; speech input is not a promise of an autonomous voice operator.
 
+### Connect external channels
+
+Open **Settings → Connectors → Connector Library** in the intended workspace. The available definitions depend on the installed packages, host readiness and your role. Choose **Add** for a new connection or **Configure** for an existing one. Saving settings is not the same as enabling the connection. A disabled connection retains its configuration; enabling requires the current prerequisites.
+
+- **Web Chat**: choose an eligible published public assistant profile. A management-only installation allows configuration but does not admit visitor traffic; the serving host must be approved and ready before public sharing. Private model testing is separate from publishing a visitor link or embed.
+- **WhatsApp (JV Connect)**: configure the workspace line using the supported JV Connect service. Verified personal-number pairing and the workspace line are separate. Calling requires its specific approved configuration and provider readiness. Saving a public profile does not enable the line.
+
+If a channel is missing or unavailable, have the operator check installed packages and host readiness rather than entering credentials in chat. Use [connector setup](../backend/connectors.md) and [package discovery](../platform/connector-extension-v1.md). Only test delivery with a designated test recipient or host. Live provider calls and delivery must be accepted separately from successful UI configuration.
+
 Usage information can include provider-reported values, calculated estimates, or unavailable cost. These should remain distinguishable. An unavailable price does not mean a request was free.
 
 ## 14. Evolve an App safely

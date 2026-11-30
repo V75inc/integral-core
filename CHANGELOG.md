@@ -6,6 +6,12 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+The [Core dev qualification checkpoint](docs/ops/RELEASE_QUALIFICATION.md#core-dev-source-checkpoint--2026-11-30)
+records the integrated source and test evidence through PR #294. These entries
+are unreleased; a matching source version is not evidence of publication or
+production deployment. Real voice-provider and external delivery acceptance
+remain outstanding.
+
 - Include the enabled record title in automatically generated scaffold tables and newly built default tables; correlate approval receipts across chat surfaces; show recent human-reviewed proposed changes in Approvals; separate local audio preparation from voice provider connection timeouts.
 
 - Compose bounded exact voice reviews from ordered existing leaf projections, including multiple simple record creations, using canonical per-child validation and saved-outcome readback; retain visual review for unsupported effects.
