@@ -309,6 +309,40 @@ def init_distro(
     return dest
 
 
+def _runtime_result_lines(command: str, result: dict) -> list[str]:
+    """Render public maintenance receipts without dumping authority inventories."""
+    fields = {
+        "checkpoint": (
+            "checkpoint created",
+            ("generation", "digest", "file"),
+        ),
+        "recovery-review": (
+            "recovery review",
+            ("mode", "complete", "review_digest"),
+        ),
+        "recovery-apply": (
+            "recovery receipt",
+            ("status", "mode", "review_digest", "receipt_id", "reviewed_at"),
+        ),
+    }
+    if command in fields:
+        heading, keys = fields[command]
+        lines = [f"Integral: {heading}"]
+        for key in keys:
+            if key in result and result[key] is not None:
+                lines.append(f"{key.replace('_', ' ').capitalize()}: {result[key]}")
+        if command == "recovery-review":
+            lines.append(
+                "Use --json to inspect the complete review before applying it."
+            )
+        return lines
+    lines = [f"Integral: {result['state']}"]
+    for key in ("web_url", "home", "backup"):
+        if result.get(key):
+            lines.append(f"{key.replace('_', ' ').capitalize()}: {result[key]}")
+    return lines
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the ``integral`` command-line interface."""
     parser = argparse.ArgumentParser(prog="integral")
@@ -778,10 +812,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.json:
             print(json.dumps(result))
         else:
-            print(f"Integral: {result['state']}")
-            for key in ("web_url", "home", "backup"):
-                if result.get(key):
-                    print(f"{key.replace('_', ' ').capitalize()}: {result[key]}")
+            print("\n".join(_runtime_result_lines(args.cmd, result)))
         return 0
     if args.cmd == "web":
         from app.web.server import serve_web

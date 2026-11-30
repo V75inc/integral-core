@@ -75,7 +75,14 @@ marker remains, stop and reconcile that owned process before retrying. For a
 rollback, restore the verified **whole cold snapshot** and its previous wheel
 together; keep the failed home for diagnosis. Do not perform an automatic schema
 down migration or regenerate identity keys. Native updaters can wrap this command
-with their existing snapshot, trial-start and whole-home rollback protocol.
+with their existing snapshot, trial-start and whole-home rollback protocol. A restored home
+remains quarantined until the supported recovery review and reconciliation are
+complete. Use `integral recovery-review --json` to examine the complete review
+locally and retain its review digest; use the current independent checkpoint
+or an explicitly reviewed canonical owner as applicable. The default CLI
+output shows maintenance receipt summaries, while `--json` retains the structured
+review. Do not interpret a formatter error as proof that recovery did not apply;
+check the actual receipt and quarantine state before retrying.
 
 ## Qualification contract
 
