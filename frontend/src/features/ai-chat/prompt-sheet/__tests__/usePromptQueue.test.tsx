@@ -89,14 +89,14 @@ describe('approval queue refresh', () => {
     vi.mocked(markPromptWrite).mockImplementationOnce(() => new Promise((resolve) => { resolveAction = resolve; }));
     let rejection!: Promise<void>;
     await act(async () => { rejection = result.current.rejectWrite(); await Promise.resolve(); });
-    const closed = { ...closedQueue, resume_text: 'No changes applied.', closed: true };
+    const closed = { ...closedQueue, resume_text: 'No changes applied.', closed: true, receipt_episode: { item_ids: ['token-a'] } };
     vi.mocked(getPromptQueue).mockResolvedValueOnce(closed);
     await act(async () => { await result.current.refresh(); });
     await act(async () => { resolveAction({ ...closed, resume_text: 'No changes applied. Updated record link is now available.', queue: { ...openQueue().queue, status: 'closed' } } as Awaited<ReturnType<typeof markPromptWrite>>); await rejection; });
     expect(state.append).toHaveBeenCalledTimes(1); expect(state.startRun).toHaveBeenCalledTimes(1);
     vi.mocked(getPromptQueue).mockResolvedValueOnce(openQueue('token-b'));
     await act(async () => { await result.current.refresh(); });
-    vi.mocked(getPromptQueue).mockResolvedValueOnce(closed);
+    vi.mocked(getPromptQueue).mockResolvedValueOnce({ ...closed, receipt_episode: { item_ids: ['token-b'] } });
     await act(async () => { await result.current.refresh(); });
     expect(state.append).toHaveBeenCalledTimes(2); expect(state.startRun).toHaveBeenCalledTimes(1);
   });

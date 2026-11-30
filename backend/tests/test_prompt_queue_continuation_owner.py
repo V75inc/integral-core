@@ -59,6 +59,10 @@ async def test_terminal_write_retains_receipt_without_model_continuation(
     result = await pq.get_open_queue_for_thread(user_id="user", thread=thread)
     assert not result["open"]
     assert result["resume_text"]
+    assert not result["queue"]["items"]
+    assert result["receipt_episode"]["item_ids"] == [
+        thread.prompt_queue["items"][0]["id"]
+    ]
     assert result["resume_required"] is required
     assert thread.prompt_queue["items"][0]["status"] == status
     assert not (await pq.get_open_queue_for_thread(user_id="user", thread=thread))[

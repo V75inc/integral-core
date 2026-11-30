@@ -28,6 +28,7 @@ vi.mock('../../../api/approvals', () => ({
 
 vi.mock('../../../api/agentive', () => ({
   listPendingStagedChanges: vi.fn(async () => []),
+  listRecentStagedDecisions: vi.fn(async () => []),
   blessStagingToken: vi.fn(),
   revokeStagingToken: vi.fn(),
   rollbackStagingToken: vi.fn(),
@@ -80,6 +81,17 @@ afterEach(() => {
 });
 
 describe('ApprovalsPage empty state', () => {
+  it('shows an explicitly approved and applied proposed change in Approved', async () => {
+    vi.mocked(agentiveApi.listRecentStagedDecisions).mockResolvedValueOnce([{
+      id: 'receipt-1', kind: 'update_entry', state: 'consumed', resolved_at: new Date().toISOString(),
+    }]);
+    renderPage();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'approved' } });
+    expect(await screen.findByText('update entry')).toBeVisible();
+    expect(screen.getByText(/Approved and applied/)).toBeVisible();
+    expect(screen.queryByText('No pending approvals')).not.toBeInTheDocument();
+  });
+
   it('publishes the initial proposal read when StrictMode replays mount effects', async () => {
     renderPage(true);
     expect(await screen.findByText('No pending approvals')).toBeVisible();

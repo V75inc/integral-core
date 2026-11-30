@@ -11,7 +11,7 @@ Sign in to your installation, or create an account if registration is available.
 
 The workspace selector tells you where you are working. Your personal workspace is your own starting place. An organizational workspace brings a team together, with membership and resource permissions determining access.
 
-An App groups related work. A Track collects records, and an Entry is one record. The App's Operational Model determines which record types, fields, and views are available. You may also encounter a standalone Track in a workspace.
+An App groups related work. A Track collects records, and an Entry is one record. Newly generated default table views include the record title when the schema enables it; secondary saved views can choose different columns. The App's Operational Model determines which record types, fields, and views are available. You may also encounter a standalone Track in a workspace.
 
 Breadcrumbs follow the resource you opened: App-owned Tracks appear under
 **Apps → App → Track**, while standalone Tracks appear under **Tracks**.
@@ -242,7 +242,7 @@ The default resident uses Integral AI through Pydantic AI. A host can configure 
 
 In a workspace with a configured Realtime Voice model, select the waveform
 control on Home or in native chat and allow microphone access. The call uses
-that workspace and agent profile until you hang up. The workspace assistant can
+that workspace and agent profile until you hang up. If local audio setup times out, bring the Integral tab to the foreground and allow microphone access before retrying. A provider connection timeout is separate from microphone setup. The workspace assistant can
 list Apps and Tracks, select saved views, look up records by title, and select from the numbered
 results. Ask it to repeat a list, hear the next page, or say where you are.
 
@@ -281,6 +281,8 @@ for current coverage.
 In the workspace assistant, open **Permissions**. **Ask for approval** reviews each proposed change and is the default. **Approve for me** allows simple edits in private lists you own, including ordinary text, choice, numeric, boolean and date fields. Complex fields and save hooks may still require review. Choose **Custom** to select lists and Home/dashboard configurations across eligible private apps you own, then **Use Custom** to activate your selection. Selecting an app includes its currently eligible lists and presentation configuration; you can select either separately. Existing list-only grants stay unchanged until you explicitly include Home and dashboards. Switching modes keeps those choices. **Full access** allows the assistant to create or edit records across all apps where you can make that change. Separate actions such as deleting records, sharing or calling a connector still follow their review rules. These modes apply to both typed and spoken requests in this workspace. While on a call, Integral can read back an eligible single record’s permanent deletion and ask for a deliberate spoken decision. Say “yes, delete it” to confirm or “no” to keep the record. This is not automatic deletion; ambiguous, changed, anchored or broader destructive requests retain their stronger review.
 
 Read the proposed scope and change before approving it. Confirm the target resource, important values, and any dependent steps. Human-friendly names should let you understand the proposal without interpreting opaque graph IDs.
+
+The **Approved** and **Rejected** filters also show recent explicitly reviewed proposed changes in the selected workspace. This state-only history covers the past 24 hours (up to 50 decisions); it is not a permanent audit log. Earlier decisions without history metadata remain visible in their original chat receipts.
 
 Approval authorizes its execution path. Completion still depends on current permissions, record revisions, dependencies, and provider outcomes. Check the resulting status and open the affected records after application.
 

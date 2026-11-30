@@ -367,6 +367,45 @@ def _field_path(key: str) -> str:
     return key if key.startswith("custom_fields.") else f"custom_fields.{key}"
 
 
+def _scaffold_title_visible(track: Dict[str, Any]) -> bool:
+    return any(
+        ((entry_type.get("base_fields") or {}).get("title") or {}).get("enabled", True)
+        for entry_type in track.get("entry_types") or [{}]
+    )
+
+
+def _ensure_scaffold_default_table_identity(
+    operations: list[tuple[str, Dict[str, Any]]],
+) -> None:
+    """Keep records identifiable in the initial table of a newly built Track.
+
+    Secondary authored views and existing Tracks retain their explicit columns.
+    A schema that disables the base title is respected.
+    """
+    tracks = {
+        f"{{{{track.id:{track['name']}}}}}": track
+        for tool, track in operations
+        if tool == "integral_create_app_track" and track.get("name")
+    }
+    for tool, view in operations:
+        if (
+            tool != "integral_save_view"
+            or not view.get("is_default")
+            or view.get("view_type") != "table"
+        ):
+            continue
+        track = tracks.get(str(view.get("track_id") or ""))
+        if track is None or not _scaffold_title_visible(track):
+            continue
+        config = view.get("config") or {}
+        columns = config.get("columns")
+        if isinstance(columns, list) and not any(
+            (column.get("field") if isinstance(column, dict) else column) == "title"
+            for column in columns
+        ):
+            config["columns"] = ["title", *columns]
+
+
 def _expand_track(
     params: Dict[str, Any], *, include_default_view: bool = False
 ) -> list[tuple[str, Dict[str, Any]]]:
@@ -398,7 +437,9 @@ def _expand_track(
             source_fields = fields or (
                 (track.get("entry_types") or [{}])[0].get("fields") or []
             )
-            config["columns"] = [
+            config["columns"] = (
+                ["title"] if _scaffold_title_visible(track) else []
+            ) + [
                 _field_path(str(field["key"]))
                 for field in source_fields
                 if isinstance(field, dict) and field.get("key")
@@ -1843,6 +1884,7 @@ async def build_approved_design(
         return _invalid("invalid_scaffold_plan", "Expanded plan exceeds 64 writes.")
 
     _reconcile_scaffold_name_fields(operations)
+    _ensure_scaffold_default_table_identity(operations)
 
     # A member field points to a real workspace User, never to a seed Entry.
     # Check it before any write: the batch executor is not transactional and a

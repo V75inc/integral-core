@@ -141,6 +141,18 @@ export interface StagingResponse {
  * so a pending card in chat is never invisible from /approvals (June 30
  * review R3 — the two approval surfaces previously didn't see each other).
  */
+export interface RecentStagedDecision {
+  id: string;
+  state: 'consumed' | 'revoked';
+  kind: string;
+  resolved_at: string;
+}
+
+export async function listRecentStagedDecisions(status: 'approved' | 'rejected'): Promise<RecentStagedDecision[]> {
+  const res = await api.get('/agentive/staging/recent-decisions', { params: { status } });
+  return res.data.items;
+}
+
 export async function listPendingStagedChanges(): Promise<
   NonNullable<StagingResponse['staged_change']>[]
 > {
@@ -496,6 +508,7 @@ export interface PromptQueueResponse {
     items: Array<Record<string, unknown>>;
   };
   resume_text?: string | null;
+  receipt_episode?: { opened_at?: string | null; item_ids: string[] } | null;
   resume_required?: boolean;
   closed?: boolean;
 }

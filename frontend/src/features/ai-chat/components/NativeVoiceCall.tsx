@@ -340,7 +340,7 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
       setState("idle");
       setError("");
     };
-    const deadline = window.setTimeout(() => fail("The voice call did not connect."), CONNECT_TIMEOUT_MS);
+    let deadline = window.setTimeout(() => fail("Microphone or audio setup timed out. Open the Integral tab and allow microphone access, then try again."), CONNECT_TIMEOUT_MS);
     const updatePage = () => {
       const route = pageRouteRef.current;
       if (!route || route === sentPageRoute || !ready || socket?.readyState !== WebSocket.OPEN) return;
@@ -381,18 +381,24 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
     })) { close(); setState("idle"); return; }
     try {
       audio = new AudioContext({ sampleRate: SAMPLE_RATE });
-      await audio.resume();
-      if (ended) return;
-      // The user gesture that started this call owns this AudioContext.
-      audio.addEventListener?.("statechange", updateCaptureState);
-      stopRing = createVoiceRingback(audio);
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+      // Request microphone permission and resume audio in the same user gesture.
+      // A suspended audio context must not prevent the permission prompt.
+      const audioReady = audio.resume().then(() => {
+        if (ended) return;
+        audio?.addEventListener?.("statechange", updateCaptureState);
+        if (audio) stopRing = createVoiceRingback(audio);
       });
-      if (ended) { stream.getTracks().forEach(track => track.stop()); return; }
-      media = stream;
+      const microphoneReady = navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+      }).then(stream => {
+        if (ended) { stream.getTracks().forEach(track => track.stop()); return stream; }
+        media = stream;
+        for (const track of stream.getAudioTracks()) track.enabled = false;
+        return stream;
+      });
+      const [, stream] = await Promise.all([audioReady, microphoneReady]);
+      if (ended) return;
       for (const track of stream.getAudioTracks()) {
-        track.enabled = false; // No capture of locally generated ringback before readiness.
         track.addEventListener("ended", microphoneLost);
         track.addEventListener("mute", deviceInterrupted);
         track.addEventListener("unmute", deviceRestored);
@@ -425,6 +431,9 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
         if (ready && socket?.readyState === WebSocket.OPEN && socket.bufferedAmount < 96_000) socket.send(data.pcm);
       };
       input.connect(capture);
+      // Give the provider its own connection budget after local audio setup.
+      window.clearTimeout(deadline);
+      deadline = window.setTimeout(() => fail("The voice provider did not connect. Check the configured provider and try again."), CONNECT_TIMEOUT_MS);
       const ticket = await mintWsTicket();
       if (ended) return;
       if (!ticket) throw new Error("Authentication required");
