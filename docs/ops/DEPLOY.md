@@ -97,7 +97,7 @@ Default host ports are web 9006, API 4000, and PostgreSQL 5433. Use loopback bin
 curl --fail http://localhost:4000/health
 ```
 
-A healthy API is only the first check. Sign up or sign in, create a record, reload it, inspect a relation or file, and exercise the provider configuration you intend to use. See [qualification](QUALIFICATION.md).
+A healthy API is only the first check. Sign up or sign in, create a record, reload it, inspect a relation or file, and exercise the provider configuration you intend to use. A configured chat model does not qualify browser voice or channel delivery; verify the intended provider, microphone, authorized visitor host and designated test destination separately. The [Core source checkpoint](RELEASE_QUALIFICATION.md) records the merged developer preview, not a hosted deployment. See [qualification](QUALIFICATION.md).
 
 ## Source development
 

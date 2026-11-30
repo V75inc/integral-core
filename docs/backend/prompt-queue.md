@@ -23,6 +23,18 @@ answered/skipped questions, an approved design that still needs building, or
 an approved private profile revision that still needs its separately reviewed
 publication. A verified decision made inside an existing native chat turn
 belongs to that turn and never launches a second one. Passive polling and
-reloads cannot authorize another run.
+reloads cannot authorize another run. A closing poll returns only the review
+episode identity (`receipt_episode`: opening time and item IDs) alongside the
+resume text; its closed queue stays empty. The browser correlates that identity
+with the action response and shares one receipt persistence promise across
+concurrent chat surfaces. Separate episodes can have the same receipt wording.
+This does not promise cross-device deduplication or rewrite earlier transcripts.
+
+The Approved/Rejected filters also expose the recent human-decision projection
+through `GET /agentive/staging/recent-decisions`. It uses the authenticated
+principal and current workspace, returns at most 50 state-only receipts from
+the previous 24 hours, and excludes executable payloads and diffs. It does not
+reconstruct earlier receipts that lack explicit decision metadata or provide a
+permanent audit log.
 
 Test queue ordering, question-only skip, cancel-all revocation, stale decisions, reload, and readback of applied changes. Use the [chat lifecycle](ai-chat.md) and [user guide](../user-guide/README.md#11-review-proposed-changes) for the surrounding experience.

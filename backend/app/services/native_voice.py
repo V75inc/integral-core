@@ -2260,17 +2260,26 @@ class VoiceRelay:
             explicit_read = work_id is None and not isinstance(
                 navigation_readout, _PendingReviewNotice
             )
-            if self.offered_review != identity or explicit_read:
-                self.offered_review = identity
-                await self._request_review_confirmation(
+            offered = self.offered_review == identity and not explicit_read
+            if not offered:
+                offered = await self._request_review_confirmation(
                     None, "ask", generation, expected=review
                 )
-            if work_id:
-                self.result_receipts.pop(work_id, None)
+                if offered:
+                    self.offered_review = identity
             if isinstance(navigation_readout, _PendingReviewNotice):
-                self.review_notice_attempts[navigation_readout.receipt.work_item_id] = (
-                    MAX_SILENT_READOUT_ATTEMPTS
-                )
+                key = navigation_readout.receipt.work_item_id
+                if offered:
+                    self.review_notice_attempts[key] = MAX_SILENT_READOUT_ATTEMPTS
+                else:
+                    self.review_notice_attempts[key] += 1
+            if work_id:
+                if offered:
+                    self.result_receipts.pop(work_id, None)
+                else:
+                    self.silent_readouts[work_id] += 1
+                    if self.silent_readouts[work_id] >= MAX_SILENT_READOUT_ATTEMPTS:
+                        self.result_receipts.pop(work_id, None)
             return
         self.delegate_token = secrets.token_hex(16)
         self.result_in_flight = work_id
@@ -3385,7 +3394,13 @@ class VoiceRelay:
 
     async def _request_review_confirmation(
         self, call_id, decision, generation, *, expected=None
-    ):
+    ) -> bool:
+        """Return whether the verified review was offered or a visual fallback issued.
+
+        A transiently unavailable or changed readback is not an offer. Callers
+        can retry presentation; none of these observations authorize a decision.
+        """
+
         async def answer(text):
             if call_id is not None:
                 await self._function_output(call_id, text)
@@ -3398,7 +3413,7 @@ class VoiceRelay:
             or generation != self.generation
             or (expected is not None and review != expected)
         ):
-            return
+            return False
         focus = self.navigation.focus
         if (
             review is None
@@ -3419,7 +3434,7 @@ class VoiceRelay:
                 generation,
                 result=reason,
             )
-            return
+            return False
         from app.agentive.services.speech.service import (
             _batch_provider,
             resolve_speech_credential,
@@ -3449,9 +3464,9 @@ class VoiceRelay:
                 generation,
                 result="Voice confirmation requires a configured Speech to Text model that supports audio files. The review is unchanged.",
             )
-            return
+            return True
         if generation != self.generation or self.closing or self.review_confirmation:
-            return
+            return False
         await self.check(self.scope)
         if (
             await self._current_review() != review
@@ -3463,7 +3478,7 @@ class VoiceRelay:
             await self._speak_result(
                 generation, result="The review changed. Ask to review it again."
             )
-            return
+            return False
         from app.agentive.services.speech.service import speech_credential_binding
 
         confirmation = VoiceConfirmation(
@@ -3491,6 +3506,7 @@ class VoiceRelay:
         self.confirmation_task = asyncio.create_task(
             self._render_review_prompt(confirmation)
         )
+        return True
 
     async def _wait_for_review_prompt(self, confirmation):
         from time import monotonic
@@ -3721,14 +3737,14 @@ class VoiceRelay:
                             result = (
                                 applied.text
                                 if applied
-                                else "I could not verify either change. The review details show its current status."
+                                else "I could not verify the changes. The review details show their current status."
                             )
                         elif not resolved.get("ok"):
                             result = "I could not verify the decision. Check the current review."
                         elif verified_decision == "reject":
                             result = (
                                 (
-                                    "I rejected both changes."
+                                    f"I rejected all {len(current.children)} changes."
                                     if current.children
                                     else "I rejected the change."
                                 )
@@ -6042,18 +6058,26 @@ class VoiceRelay:
     async def _review_for_receipt(self, receipt):
         if receipt.open_only or self.scope.profile:
             return None
-        try:
-            async with asyncio.timeout(1):
-                review = await self._current_review()
-        except (TimeoutError, ServiceUnavailableError):
-            return None
+
+        async def read_review():
+            try:
+                async with asyncio.timeout(1):
+                    return await self._current_review()
+            except (TimeoutError, ServiceUnavailableError):
+                return None
+
+        review = await read_review()
         focus = self.navigation.focus
         if self.conversational_review and not review:
             from app.agentive.staging import get_token
             from app.services.prompt_queue import get_queue
-            from app.services.voice_approval_contract import review_channel
+            from app.services.voice_approval_contract import (
+                review_channel,
+                review_coverage,
+            )
 
             thread = await self.check(self.scope)
+            retried = False
             if thread and getattr(thread, "prompt_queue", None):
                 for item in get_queue(thread)["items"]:
                     if (
@@ -6075,6 +6099,32 @@ class VoiceRelay:
                             and (staged.origin_proof or {}).get("work_item_id")
                             == receipt.work_item_id
                         ):
+                            # The pending queue and work receipt may become
+                            # visible before the exact readback projection is
+                            # ready. Retry the same ordinary supported review,
+                            # never a different token or a less strict check.
+                            if (
+                                not retried
+                                and review_coverage(staged.kind)
+                                == "bounded_voice_projection"
+                            ):
+                                retried = True
+                                await asyncio.sleep(0.15)
+                                candidate = await read_review()
+                                if (
+                                    candidate
+                                    and candidate.work_id == receipt.work_item_id
+                                    and candidate.proposal_id == staged.token
+                                ):
+                                    if (
+                                        self.manual_review_work_id
+                                        == receipt.work_item_id
+                                    ):
+                                        self.manual_review_work_id = None
+                                    self.protocol_counts[
+                                        "review_projection_retry_recovered"
+                                    ] += 1
+                                    return candidate
                             if (
                                 review_channel(
                                     staged.kind,
@@ -6085,6 +6135,7 @@ class VoiceRelay:
                             ):
                                 continue
                             self.manual_review_work_id = receipt.work_item_id
+                            self.protocol_counts["review_visual_details_required"] += 1
                             await self.browser.send_json(
                                 {
                                     "type": "review_details_required",
@@ -6096,6 +6147,8 @@ class VoiceRelay:
             and review.work_id == receipt.work_item_id
             and (self.conversational_review or review.matches_focus(focus))
         ):
+            if self.manual_review_work_id == receipt.work_item_id:
+                self.manual_review_work_id = None
             return review
         return None
 
@@ -6728,10 +6781,10 @@ class VoiceRelay:
             or not self._can_announce_result()
         ):
             return
-        self.offered_review = (review.proposal_id, review.fingerprint)
-        await self._request_review_confirmation(
+        if await self._request_review_confirmation(
             None, "ask", generation, expected=review
-        )
+        ):
+            self.offered_review = (review.proposal_id, review.fingerprint)
 
     def _can_sync_thread_status(self) -> bool:
         return bool(

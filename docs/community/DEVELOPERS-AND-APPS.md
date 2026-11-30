@@ -27,7 +27,7 @@ and [contract governance](../platform/extension-contract-governance.md).
 
 ## Start developing
 
-Use the repository's supported Python/Node versions and locked dependencies:
+For the shortest source path, follow the [managed Core launcher](../ops/LOCAL_INSTALLATION.md#try-this-checkout). For active frontend/backend development with separate processes, use the [source prerequisites](../../README.md#run-from-source), locked dependencies, and an explicitly configured development database:
 
 ```sh
 cd backend

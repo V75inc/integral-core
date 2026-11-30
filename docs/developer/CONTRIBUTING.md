@@ -41,7 +41,7 @@ Committing requires a clean applicable gate. Pushing and opening/updating PRs re
 
 ## Documentation
 
-Update the current reader guide and affected technical contract together. Avoid adding another sprint report to the public documentation journey. Keep generated artifacts generated and machine fixtures clearly identified. Use the [editorial audit](../editorial/README.md) when consolidating old paths.
+Update the current reader guide and affected technical contract together. Avoid adding another sprint report to the public documentation journey. Keep generated artifacts generated and machine fixtures clearly identified. Use the [editorial audit](../editorial/README.md) when consolidating old paths. From the repository root run `python3 scripts/check_documentation.py` and `python3 scripts/build_documentation.py --inventory-only`; inspect the generated API reference and route inventory for drift. The full reader build (`python3 scripts/build_documentation.py`) creates a local navigation preview. Documentation-only edits do not substitute for runtime qualification, and dated evidence must retain its source revision.
 
 ## Contributor attribution
 

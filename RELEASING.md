@@ -71,6 +71,7 @@ Documentation is a release gate, not follow-up work. Before TestPyPI promotion:
 - Update canonical guides, the changelog and any affected generated API/capability
   references. Release notes must include all changes in the assembled candidate,
   not only its version-bump PR.
+- Compare the assembled candidate with the [current Core source checkpoint](docs/ops/RELEASE_QUALIFICATION.md). A source-preview browser pass, wheel import, and a successful provider or delivery journey are different evidence. Carry forward only the individual gates applicable to the exact candidate; do not promote on an earlier live-provider observation or a simulated connector test.
 - State supported-platform and dependency limits accurately. Dependency resolution,
   native startup, signed installers and hosted qualification are separate checks.
 - Record exact source/artifact identity, commands, results, skips and blockers in

@@ -785,7 +785,7 @@ docker-compose up  # builds backend from Dockerfile, runs API on :4000
 
 ## Optional local workspace reference
 
-When this repository is part of a local multi-repository workspace and the files exist, [architecture](../docs/ARCHITECTURE.md), [foundation map](../docs/JVSPATIAL_FOUNDATION.md) and [contracts](../docs/API_CONTRACTS.md) provide additional source-navigation context. These documents describe one developer's setup; they do not require sibling repositories, directory names, branches, dependency overrides, tools or deployment choices in other checkouts.
+When this repository is part of a local multi-repository workspace and the files exist, `../docs/ARCHITECTURE.md`, `../docs/JVSPATIAL_FOUNDATION.md` and `../docs/API_CONTRACTS.md` provide additional source-navigation context. These documents describe one developer's setup; they do not require sibling repositories, directory names, branches, dependency overrides, tools or deployment choices in other checkouts.
 
 Use this repository's own configuration and instructions as the baseline. Verify actual dependency artifacts and assess affected consumers when changing shared contracts. If another consumer checkout is unavailable, report the validation limit; its absence alone does not block unrelated work. Local workflow exceptions apply only when explicitly authorized for the current workspace.
 

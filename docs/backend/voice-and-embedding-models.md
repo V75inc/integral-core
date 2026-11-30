@@ -117,7 +117,9 @@ using one of those exact IDs can be assigned without treating arbitrary model
 names as compatible. Translation and transcription are distinct roles.
 `gpt-live-1` and `gpt-live-1.1` are selectable through the distinct Live
 wire adapter after local qualification. The browser uses a Live-specific playout
-lead for paced audio, without changing the Realtime path.
+lead for paced audio, without changing the Realtime path. Adapter availability
+and simulated lifecycle tests do not qualify a live provider call on a named
+release; see the [current qualification record](../ops/RELEASE_QUALIFICATION.md).
 For Live task continuations, say "After that" for separate work or "Correction
 to the current task" for a refinement. When intent is unclear or two commands
 arrive together, the host asks for clarification rather than merging them. See the
@@ -134,7 +136,11 @@ revocation and cannot fund model requests.
 ## In-app realtime calls
 
 The waveform control on Home or in native chat starts a call in the selected
-authenticated workspace and agent profile. Changing either starts a new call. The relay requests one opening after readiness and yields to a
+authenticated workspace and agent profile. Microphone permission and audio
+context resume start in the same browser gesture. Local audio preparation and
+provider connection each have their own deadline; capture stays muted until
+readiness and cancellation releases the microphone. If setup times out, bring
+the Integral tab to the foreground and allow microphone access before retrying. Changing either starts a new call. The relay requests one opening after readiness and yields to a
 caller who speaks first. Recent activity in that same conversation may guide a
 welcome back; this does not load a recap of past conversations. A voice-first
 call creates and selects a conversation after provider readiness, and reuses

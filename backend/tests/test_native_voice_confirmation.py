@@ -645,7 +645,7 @@ async def test_typed_review_uses_active_voice_channel_once_at_quiet_boundary(
         "update a record", "work", "run", "token", "target", "fingerprint"
     )
     monkeypatch.setattr(relay, "_current_review", AsyncMock(return_value=current))
-    present = AsyncMock()
+    present = AsyncMock(return_value=True)
     monkeypatch.setattr(relay, "_request_review_confirmation", present)
     monkeypatch.setattr(relay, "_can_announce_result", lambda: not relay.speaking)
     relay.speaking = True
@@ -656,3 +656,112 @@ async def test_typed_review_uses_active_voice_channel_once_at_quiet_boundary(
     present.assert_awaited_once_with(None, "ask", relay.generation, expected=current)
     await relay._maybe_offer_peer_review()
     present.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_typed_pending_review_reoffers_after_transient_presentation_miss(
+    monkeypatch,
+):
+    """A valid review stays pending until its ordinary presentation starts."""
+    from app.services.native_voice_thread_status import VoiceThreadStatus
+
+    relay = native_voice.VoiceRelay(
+        Browser(),
+        Provider(),
+        native_voice.VoiceScope("caller", "workspace", "", "thread"),
+        check=AsyncMock(),
+        conversational_review=True,
+        review_confirmation_supported=True,
+    )
+    relay.ready = True
+    relay.opening_requested = True
+    relay.last_thread_status = VoiceThreadStatus(awaiting=1)
+    review = VoiceReviewReadout(
+        "rename a record", "work", "run", "token", "target", "fingerprint"
+    )
+    monkeypatch.setattr(relay, "_current_review", AsyncMock(return_value=review))
+    monkeypatch.setattr(relay, "_can_announce_result", lambda: True)
+    present = AsyncMock(side_effect=[False, True])
+    monkeypatch.setattr(relay, "_request_review_confirmation", present)
+    await relay._maybe_offer_peer_review()
+    assert relay.offered_review is None
+    await relay._maybe_offer_peer_review()
+    assert relay.offered_review == (review.proposal_id, review.fingerprint)
+    await relay._maybe_offer_peer_review()
+    assert present.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_pending_record_review_recovers_projection_before_visual_fallback(
+    monkeypatch,
+):
+    from app.agentive import staging
+
+    review = VoiceReviewReadout(
+        "rename a record", "work", "run", "token", "target", "fingerprint"
+    )
+    thread = SimpleNamespace(
+        prompt_queue={
+            "status": "open",
+            "items": [
+                {"kind": "staged_write", "status": "pending", "token": "token"},
+            ],
+        }
+    )
+    pending = SimpleNamespace(
+        token="token",
+        kind="update_entry",
+        state="pending",
+        user_id="caller",
+        workspace_id="workspace",
+        session_id="thread",
+        is_expired=lambda: False,
+        origin_proof={"work_item_id": "work"},
+    )
+    monkeypatch.setattr(staging, "get_token", AsyncMock(return_value=pending))
+    browser = Browser()
+    relay = native_voice.VoiceRelay(
+        browser,
+        Provider(),
+        native_voice.VoiceScope("caller", "workspace", "", "thread"),
+        check=AsyncMock(return_value=thread),
+        conversational_review=True,
+        review_confirmation_supported=True,
+    )
+    next_read = AsyncMock(side_effect=[None, review])
+    monkeypatch.setattr(relay, "_current_review", next_read)
+    receipt = SimpleNamespace(open_only=False, work_item_id="work")
+    assert await relay._review_for_receipt(receipt) == review
+    assert next_read.await_count == 2
+    assert relay.manual_review_work_id is None
+
+
+@pytest.mark.asyncio
+async def test_delegated_pending_review_stays_available_until_offer_starts(monkeypatch):
+    relay = native_voice.VoiceRelay(
+        Browser(),
+        Provider(),
+        native_voice.VoiceScope("caller", "workspace", "", "thread"),
+        check=AsyncMock(),
+        conversational_review=True,
+        review_confirmation_supported=True,
+    )
+    review = VoiceReviewReadout(
+        "rename a record", "work", "run", "token", "target", "fingerprint"
+    )
+    receipt = SimpleNamespace(work_item_id="work")
+    relay.result_receipts["work"] = receipt
+    present = AsyncMock(side_effect=[False, True])
+    monkeypatch.setattr(relay, "_request_review_confirmation", present)
+    notice = native_voice._PendingReviewNotice(receipt, review)
+    await relay._speak_result(
+        relay.generation, result=review.text, work_id="work", navigation_readout=notice
+    )
+    assert relay.offered_review is None
+    assert "work" in relay.result_receipts
+    await relay._speak_result(
+        relay.generation, result=review.text, work_id="work", navigation_readout=notice
+    )
+    assert relay.offered_review == (review.proposal_id, review.fingerprint)
+    assert "work" not in relay.result_receipts
+    assert present.await_count == 2

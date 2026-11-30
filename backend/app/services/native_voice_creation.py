@@ -25,8 +25,13 @@ def _digest(value):
 @contextmanager
 def confirmed_creation(review):
     """Bind the exact independently confirmed projection to this effect task."""
-    review = next((child for child in review.children if child.creation), review)
-    token = _confirmed_creation.set(review if review.creation else None)
+    creations = tuple(child for child in review.children if child.creation)
+    # The parent remains a fail-closed fence until the canonical batch
+    # executor binds its exact child. Do not select an arbitrary first create.
+    selected = creations[0] if len(creations) == 1 else review
+    token = _confirmed_creation.set(
+        selected if selected.creation or creations else None
+    )
     try:
         yield
     finally:
@@ -36,7 +41,11 @@ def confirmed_creation(review):
 def permits_creation(proposal_id):
     """Require a matching private confirmation before voice can decide creation."""
     review = _confirmed_creation.get()
-    return review is not None and review.proposal_id == proposal_id
+    return (
+        review is not None
+        and review.creation is not None
+        and review.proposal_id == proposal_id
+    )
 
 
 def check_creation_schema(track, entry_type, spec, values=None):
@@ -318,6 +327,10 @@ def validate_confirmed_creation(
     if review is None:
         return
     expected = review.creation
+    if expected is None:
+        raise StagingError(
+            "proposal_changed", "The reviewed creation step is unavailable."
+        )
     actual = {
         "schema": check_creation_schema(
             track, entry_type, spec, expected["fields"] if fields is None else fields

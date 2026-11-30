@@ -41,6 +41,9 @@ Regenerate with `backend/.venv/bin/python scripts/build_documentation.py --inven
 | POST | `/agentive/channels/identities/{identity_id}/verify-link-token` | [verify_link_token](../../backend/app/agentive/api/channels.py) |
 | GET | `/agentive/channels/whatsapp/binding` | [get_whatsapp_channel_binding_endpoint](../../backend/app/agentive/api/channels.py) |
 | PUT | `/agentive/channels/whatsapp/binding` | [save_whatsapp_channel_binding_endpoint](../../backend/app/agentive/api/channels.py) |
+| PUT | `/agentive/channels/whatsapp/binding/calling` | [set_whatsapp_calling_endpoint](../../backend/app/agentive/api/channels.py) |
+| PUT | `/agentive/channels/whatsapp/binding/calling/service` | [set_whatsapp_voice_service_endpoint](../../backend/app/agentive/api/channels.py) |
+| POST | `/agentive/channels/whatsapp/binding/webhook` | [reregister_whatsapp_webhook_endpoint](../../backend/app/agentive/api/channels.py) |
 | DELETE | `/agentive/channels/whatsapp/binding/{binding_id}` | [disable_whatsapp_channel_binding_endpoint](../../backend/app/agentive/api/channels.py) |
 | POST | `/agentive/channels/whatsapp/verify-initiate` | [whatsapp_verify_initiate](../../backend/app/agentive/api/channels.py) |
 | POST | `/agentive/channels/whatsapp/verify-otp` | [whatsapp_verify_otp](../../backend/app/agentive/api/channels.py) |
@@ -52,10 +55,24 @@ Regenerate with `backend/.venv/bin/python scripts/build_documentation.py --inven
 |---|---|---|
 | POST | `/agentive/chat/message` | [post_agentive_chat_message](../../backend/app/agentive/api/chat.py) |
 
+## connection_profiles
+
+| Methods | Declared path | Handler |
+|---|---|---|
+| GET | `/workspace/agent-profiles` | [get_profiles](../../backend/app/agentive/api/connection_profiles.py) |
+| POST | `/workspace/agent-profiles` | [create_profile](../../backend/app/agentive/api/connection_profiles.py) |
+| POST | `/workspace/agent-profiles/bind` | [bind_profile](../../backend/app/agentive/api/connection_profiles.py) |
+| PUT | `/workspace/agent-profiles/draft` | [save_profile_draft](../../backend/app/agentive/api/connection_profiles.py) |
+| PUT | `/workspace/agent-profiles/native-chat` | [set_native_chat_profiles](../../backend/app/agentive/api/connection_profiles.py) |
+| POST | `/workspace/agent-profiles/publish` | [publish_profile](../../backend/app/agentive/api/connection_profiles.py) |
+| POST | `/workspace/agent-profiles/test` | [test_profile_draft](../../backend/app/agentive/api/connection_profiles.py) |
+| PUT | `/workspace/agent-profiles/workspace-assistant` | [rename_workspace_assistant](../../backend/app/agentive/api/connection_profiles.py) |
+
 ## connectors
 
 | Methods | Declared path | Handler |
 |---|---|---|
+| POST | `/agentive/connector-packages/{package_id}/oauth/start` | [post_package_oauth_start](../../backend/app/agentive/api/connectors.py) |
 | GET | `/agentive/connectors` | [list_connectors](../../backend/app/agentive/api/connectors.py) |
 | POST | `/agentive/connectors` | [post_create_connector](../../backend/app/agentive/api/connectors.py) |
 | GET | `/agentive/connectors/catalog` | [list_connector_catalog_endpoint](../../backend/app/agentive/api/connectors.py) |
@@ -73,14 +90,18 @@ Regenerate with `backend/.venv/bin/python scripts/build_documentation.py --inven
 | DELETE | `/agentive/connectors/{connector_id}` | [delete_connector_by_id](../../backend/app/agentive/api/connectors.py) |
 | GET | `/agentive/connectors/{connector_id}` | [get_connector_by_id](../../backend/app/agentive/api/connectors.py) |
 | PATCH | `/agentive/connectors/{connector_id}` | [patch_connector](../../backend/app/agentive/api/connectors.py) |
+| GET | `/agentive/connectors/{connector_id}/actions/{action_name}` | [get_connector_read_action](../../backend/app/agentive/api/connectors.py) |
 | GET | `/agentive/connectors/{connector_id}/bindings` | [list_bindings](../../backend/app/agentive/api/connectors.py) |
 | POST | `/agentive/connectors/{connector_id}/bindings` | [post_create_binding](../../backend/app/agentive/api/connectors.py) |
 | DELETE | `/agentive/connectors/{connector_id}/bindings/{track_id}` | [delete_binding](../../backend/app/agentive/api/connectors.py) |
+| POST | `/agentive/connectors/{connector_id}/configuration` | [save_connector_configuration](../../backend/app/agentive/api/connectors.py) |
 | GET | `/agentive/connectors/{connector_id}/gmail/labels` | [get_gmail_labels](../../backend/app/agentive/api/connectors.py) |
 | POST | `/agentive/connectors/{connector_id}/gmail/labels` | [post_gmail_set_labels](../../backend/app/agentive/api/connectors.py) |
 | GET | `/agentive/connectors/{connector_id}/health` | [get_mcp_connector_health](../../backend/app/agentive/api/connectors.py) |
+| PUT | `/agentive/connectors/{connector_id}/legacy-sync-enabled` | [set_legacy_sync_enabled](../../backend/app/agentive/api/connectors.py) |
 | POST | `/agentive/connectors/{connector_id}/mcp/reauthorize` | [reauthorize_mcp_connector_endpoint](../../backend/app/agentive/api/connectors.py) |
 | POST | `/agentive/connectors/{connector_id}/mcp/refresh` | [refresh_mcp_connector_endpoint](../../backend/app/agentive/api/connectors.py) |
+| PUT | `/agentive/connectors/{connector_id}/standalone-mcp-enabled` | [set_standalone_mcp_enabled](../../backend/app/agentive/api/connectors.py) |
 | GET | `/agentive/connectors/{connector_id}/tools` | [list_connector_tools](../../backend/app/agentive/api/connectors.py) |
 
 ## conversations
@@ -152,6 +173,7 @@ Regenerate with `backend/.venv/bin/python scripts/build_documentation.py --inven
 | GET | `/agentive/staging/designs` | [pending_designs_endpoint](../../backend/app/agentive/api/staging.py) |
 | POST | `/agentive/staging/designs/discard` | [discard_design_endpoint](../../backend/app/agentive/api/staging.py) |
 | GET | `/agentive/staging/pending` | [pending_endpoint](../../backend/app/agentive/api/staging.py) |
+| GET | `/agentive/staging/recent-decisions` | [recent_decisions_endpoint](../../backend/app/agentive/api/staging.py) |
 | GET | `/agentive/staging/render-pending` | [render_pending_endpoint](../../backend/app/agentive/api/staging.py) |
 | GET | `/agentive/staging/render/{token}` | [render_token_endpoint](../../backend/app/agentive/api/staging.py) |
 | POST | `/agentive/staging/revoke-token` | [revoke_token_endpoint](../../backend/app/agentive/api/staging.py) |
@@ -267,11 +289,14 @@ Regenerate with `backend/.venv/bin/python scripts/build_documentation.py --inven
 |---|---|---|
 | GET | `/workspaces/{workspace_id}/agent-preference` | [get_agent_preference](../../backend/app/api/agent_preferences.py) |
 | PUT | `/workspaces/{workspace_id}/agent-preference` | [put_agent_preference](../../backend/app/api/agent_preferences.py) |
+| GET | `/workspaces/{workspace_id}/resident-permission` | [get_resident_permission](../../backend/app/api/agent_preferences.py) |
+| PUT | `/workspaces/{workspace_id}/resident-permission` | [put_resident_permission](../../backend/app/api/agent_preferences.py) |
 
 ## ai_chat
 
 | Methods | Declared path | Handler |
 |---|---|---|
+| GET | `/chat/agent-profiles` | [list_native_chat_profiles](../../backend/app/api/ai_chat.py) |
 | GET | `/chat/providers` | [list_providers](../../backend/app/api/ai_chat.py) |
 | GET | `/chat/providers/{provider_id}/agents` | [list_provider_agents](../../backend/app/api/ai_chat.py) |
 | GET | `/chat/runs/{run_id}/qualification-export` | [export_qualification_run](../../backend/app/api/ai_chat.py) |
@@ -309,6 +334,7 @@ Regenerate with `backend/.venv/bin/python scripts/build_documentation.py --inven
 
 | Methods | Declared path | Handler |
 |---|---|---|
+| POST | `/admin/chat-limits` | [update_deployment_chat_limits](../../backend/app/api/ai_configuration.py) |
 | GET | `/users/me/ai-configuration` | [get_configuration](../../backend/app/api/ai_configuration.py) |
 | GET | `/users/me/attachment-analysis` | [get_attachment_analysis_configuration](../../backend/app/api/ai_configuration.py) |
 | POST | `/users/me/attachment-analysis` | [save_attachment_analysis_configuration](../../backend/app/api/ai_configuration.py) |
@@ -325,6 +351,8 @@ Regenerate with `backend/.venv/bin/python scripts/build_documentation.py --inven
 | POST | `/users/me/model-profiles/activate` | [activate_profile](../../backend/app/api/ai_configuration.py) |
 | POST | `/users/me/model-profiles/remove` | [remove_profile](../../backend/app/api/ai_configuration.py) |
 | POST | `/users/me/model-routing` | [configure_routing](../../backend/app/api/ai_configuration.py) |
+| GET | `/users/me/realtime-voice-configuration` | [get_realtime_voice_configuration](../../backend/app/api/ai_configuration.py) |
+| POST | `/users/me/realtime-voice-configuration` | [save_realtime_voice_configuration](../../backend/app/api/ai_configuration.py) |
 | GET | `/users/me/voice-configuration` | [get_voice_configuration](../../backend/app/api/ai_configuration.py) |
 | POST | `/users/me/voice-configuration` | [save_voice_configuration](../../backend/app/api/ai_configuration.py) |
 

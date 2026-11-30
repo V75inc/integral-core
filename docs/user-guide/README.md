@@ -284,6 +284,8 @@ Read the proposed scope and change before approving it. Confirm the target resou
 
 The **Approved** and **Rejected** filters also show recent explicitly reviewed proposed changes in the selected workspace. This state-only history covers the past 24 hours (up to 50 decisions); it is not a permanent audit log. Earlier decisions without history metadata remain visible in their original chat receipts.
 
+When a voice request contains several supported record creations, Integral can read the exact ordered list of titles and fields for one fresh spoken decision. It checks each saved result separately. If the complete proposal cannot be presented faithfully by voice, open **Review details** in chat; nothing is authorized by the fallback notice.
+
 Approval authorizes its execution path. Completion still depends on current permissions, record revisions, dependencies, and provider outcomes. Check the resulting status and open the affected records after application.
 
 After an ordinary change finishes, a short confirmation includes a link to the
@@ -312,6 +314,15 @@ If a running request appears stuck, inspect the supported status and cancellatio
 Your host may provide a model key, permit your own key, or use a hybrid policy. Use the model-credential settings offered by the installation. Server-side storage and provider validation apply; never paste a secret into an ordinary record or shared conversation as a configuration shortcut.
 
 Where speech input is enabled, transcription turns speech into editable text. Inspect the text before submitting important instructions. Streaming and upload transcription have provider and configuration requirements; speech input is not a promise of an autonomous voice operator.
+
+### Connect external channels
+
+Open **Settings → Connectors → Connector Library** in the intended workspace. The available definitions depend on the installed packages, host readiness and your role. Choose **Add** for a new connection or **Configure** for an existing one. Saving settings is not the same as enabling the connection. A disabled connection retains its configuration; enabling requires the current prerequisites.
+
+- **Web Chat**: choose an eligible published public assistant profile. A management-only installation allows configuration but does not admit visitor traffic; the serving host must be approved and ready before public sharing. Private model testing is separate from publishing a visitor link or embed.
+- **WhatsApp (JV Connect)**: configure the workspace line using the supported JV Connect service. Verified personal-number pairing and the workspace line are separate. Calling requires its specific approved configuration and provider readiness. Saving a public profile does not enable the line.
+
+If a channel is missing or unavailable, have the operator check installed packages and host readiness rather than entering credentials in chat. Use [connector setup](../backend/connectors.md) and [package discovery](../platform/connector-extension-v1.md). Only test delivery with a designated test recipient or host. Live provider calls and delivery must be accepted separately from successful UI configuration.
 
 Usage information can include provider-reported values, calculated estimates, or unavailable cost. These should remain distinguishable. An unavailable price does not mean a request was free.
 

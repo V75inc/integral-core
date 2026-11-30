@@ -4,7 +4,7 @@ Start with the external Reference Hello App. It is small enough to inspect and p
 
 ## 1. Prepare Core
 
-Follow the [source setup](../../README.md#run-from-source). Keep your dependency lock and use a development database. Set up private environment keys with the root bootstrap utility. Do not expose the demo configuration as production.
+Follow the [source setup](../../README.md#run-from-source). Keep your dependency lock and use a disposable development installation. The managed launcher prepares its own private storage and keys; the root bootstrap utility is for independently configured source/Compose setups. Do not expose the demo configuration as production.
 
 The reference package lives at `examples/reference-hello-app/`. It contains an authoring manifest, a Python tool, a skill, and a sandboxed iframe view. Its directory name matches `package.slug`.
 
@@ -15,14 +15,12 @@ From the repository root:
 ```bash
 mkdir -p integral-apps
 cp -R examples/reference-hello-app integral-apps/
-app_root="$PWD/integral-apps"
-cd backend
-INTEGRAL_PACKAGE_PATHS="$app_root" INTEGRAL_CORE_ONLY=0 .venv/bin/python -m app.main
+backend/.venv/bin/integral up --home /absolute/path/to/new-dev-home --apps "$PWD/integral-apps"
 ```
 
-`INTEGRAL_PACKAGE_PATHS` points to a parent of package directories. Core-only filtering must be off to admit this community App. Use trusted Python packages only in an appropriate development/trust configuration; production may require a signature.
+Use a new, separate installation home and the UI build from the source setup. The launcher selects the package root supplied by `--apps` and disables the Core-only filter for that project. For an independently managed API, `INTEGRAL_PACKAGE_PATHS` points to a parent of package directories and Core-only filtering must be off to admit this community App. Use trusted Python packages only in an appropriate development/trust configuration; production may require a signature.
 
-Open the UI, select a workspace, inspect the library entry, and install the App through the library installation flow. A catalog entry alone is not an installed App.
+Open the UI, select a workspace, and go to **Apps → Manage apps → Browse library**. Search for **Reference Hello**, select **Add Reference Hello**, choose **Review installation**, and confirm **Install selected**. On completion, return to Apps and open Reference Hello. A catalog entry alone is not an installed App.
 
 ## 3. Understand the manifest
 
@@ -81,6 +79,7 @@ Write skills in the standard Agent Skills format. Required frontmatter is name a
 Run the existing reference contract tests from the backend environment:
 
 ```bash
+cd backend
 .venv/bin/pytest tests/contract/test_reference_hello_app.py
 ```
 

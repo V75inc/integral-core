@@ -495,7 +495,10 @@ async def read_applied_values(review, *, principal, workspace, expected_creation
 
         return await read_saved_presentation(review, principal, workspace)
     if review.children:
-        verified = set()
+        # Verify by ordered child identity, not by effect kind: two creations
+        # are two distinct results. Missing readbacks remain explicitly unknown.
+        verified = []
+        missing = []
         for child in review.children:
             if child.reminder:
                 from app.services.native_voice_reminder import read_saved_reminder
@@ -507,22 +510,33 @@ async def read_applied_values(review, *, principal, workspace, expected_creation
                 saved = await read_applied_values(
                     child, principal=principal, workspace=workspace
                 )
-            if saved is not None:
-                verified.add("reminder" if child.reminder else "record")
+            if saved is not None and saved.complete:
+                verified.append(saved)
+            else:
+                missing.append(child)
         if not verified:
             return None
-        if len(verified) == 1:
+        readbacks = " ".join(saved.brief or saved.text for saved in verified)
+        if missing:
+            unresolved = ", and ".join(
+                (
+                    "the reminder was scheduled"
+                    if child.reminder
+                    else (
+                        f"the record {child.creation['title']} was created"
+                        if child.creation
+                        else "the change was applied"
+                    )
+                )
+                for child in missing
+            )
             text = (
-                "The record was created. I couldn't verify that the reminder was scheduled."
-                if "record" in verified
-                else "The reminder was scheduled. I couldn't verify that the record was created."
+                f"I verified {len(verified)} of {len(review.children)} changes. "
+                f"{readbacks} I couldn't verify that {unresolved}."
             )
             return VoiceAppliedReadout(text, review, "", "", complete=False)
         return VoiceAppliedReadout(
-            "The record was created and the reminder is scheduled in this chat.",
-            review,
-            "",
-            "",
+            f"I verified all {len(verified)} changes. {readbacks}", review, "", ""
         )
     if review.routine is not None:
         from app.services.native_voice_routine import read_saved_routine
