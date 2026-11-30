@@ -251,8 +251,21 @@ async def list_recent_human_decisions(
     ]
 
 
-async def load_decision_state(token: str, user_id: str) -> Optional[Dict[str, Any]]:
-    """Read a principal's terminal state; never hydrate executable staging."""
+async def load_decision_state(
+    token: str,
+    user_id: str,
+    *,
+    workspace_id: str | None = None,
+    conversation_id: str | None = None,
+) -> Optional[Dict[str, Any]]:
+    """Read a terminal state, optionally requiring its exact conversation scope.
+
+    The state-only receipt cannot hydrate executable staging or prove the saved
+    result. Legacy principal-only receipts cannot establish conversation scope.
+    """
+    scoped = workspace_id is not None or conversation_id is not None
+    if scoped and (not workspace_id or not conversation_id):
+        return None
     try:
         from jvspatial.core.context import get_default_context
 
@@ -277,6 +290,11 @@ async def load_decision_state(token: str, user_id: str) -> Optional[Dict[str, An
         else:
             record = await StagingDecisionRecord.get(_decision_record_id(token))
         if record is None or record.user_id != user_id:
+            return None
+        if scoped and (
+            record.workspace_id != workspace_id
+            or record.conversation_id != conversation_id
+        ):
             return None
         until = _parse_iso(record.retained_until)
         if until is None or until <= _now():

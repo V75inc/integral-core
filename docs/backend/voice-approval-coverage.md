@@ -127,6 +127,29 @@ clarification questions, use the questioning adapter without minting write
 authority. Rich or strong effects remain governed by their existing review
 requirements and a visual fallback when an exact spoken equivalent is absent.
 
+### Live interface verification boundary
+
+**Speech to Text is the chat/dictation modality.** It is the speech equivalent
+of typing into chat; it is not the architectural configuration surface for a
+full-duplex live call. A live voice adapter owns its presentation, caller
+reply capture and verification capability. Its provider-specific input
+verification must be independently qualified before being used for a decision;
+the conversational model's generated interpretation is not human approval.
+The decision service still requires the exact reviewed proposal and a verified
+explicit human reply. A missing capability leaves the offer pending and
+reports a clear readiness limitation rather than silently substituting a
+model or weakening confirmation requirements.
+
+The current implementation uses the separately assigned Speech to Text role
+for bounded independent capture. This is a transitional dependency, not
+acceptance of the desired architecture. Replace it with a qualified verification
+adapter attached to the active live call. A live provider may furnish a
+separate input-recognition result, but qualify the provider capability and
+its evidence boundary; a generated response or an unqualified transcript
+alone cannot authorize effects. Do not auto-assign a dictation model or change
+provider routing without the operator's explicit choice. Until this integration
+is qualified, live voice approval coverage remains incomplete.
+
 **Observed gap (30 November):** the live request for two minimal Task records
 produced two separate `create_entry` proposals, not the canonical `batch` used
 by the prior positive regression. The current voice reader requires exactly
