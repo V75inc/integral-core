@@ -11,8 +11,8 @@ import { managedChannelsApi, type ManagedChannel } from '../../../api/managedCha
 import { WhatsAppSettings } from '../../../components/settings/WhatsAppSettings';
 import { Button } from '../../../components/ui/Button';
 import { Field } from '../../../patterns';
-import { Input, Text } from '../../../ui';
-import { StatusPill, ToggleRow } from '../components/Field';
+import { Input, Surface, Text } from '../../../ui';
+import { ToggleRow } from '../components/Field';
 import { ManagedChannelProfileAssignment } from './ManagedChannelProfileAssignment';
 
 function message(error: unknown, fallback: string): string {
@@ -28,7 +28,17 @@ function connectedWhatsApp(rows: ManagedChannel[] | undefined) {
   return channel?.connected ? channel : null;
 }
 
-export function WhatsAppLineSetup({ workspaceId }: { workspaceId: string }) {
+export function WhatsAppLineSetup({
+  workspaceId,
+  panel = 'all',
+  onSaved,
+}: {
+  workspaceId: string;
+  /** Which setup section to show. `all` keeps the stacked layout. */
+  panel?: 'all' | 'connect' | 'calls' | 'number';
+  /** Fired after the voice service is saved so the parent can refresh its check. */
+  onSaved?: () => void;
+}) {
   const qc = useQueryClient();
   const line = useQuery({
     queryKey: ['connectors', 'whatsapp-line', workspaceId],
@@ -73,6 +83,7 @@ export function WhatsAppLineSetup({ workspaceId }: { workspaceId: string }) {
       setError('');
       setNotice('Voice service saved.');
       qc.setQueryData(['connectors', 'whatsapp-line', workspaceId], saved);
+      onSaved?.();
       await refresh();
     },
     onError: (err: unknown) => setError(message(err, 'Could not save the voice service.')),
@@ -111,36 +122,45 @@ export function WhatsAppLineSetup({ workspaceId }: { workspaceId: string }) {
   });
 
   const busy = voice.isPending || calling.isPending || assign.isPending;
+  const showCalls = panel === 'all' || panel === 'calls';
+  const showProfile = panel === 'all' || panel === 'connect';
+  const showNumber = panel === 'all' || panel === 'number';
 
   return (
-    <div className="flex flex-col gap-3 border-t border-[var(--border-subtle)] pt-3">
-      <Calls
-        binding={binding}
-        callingOn={Boolean(binding?.calling_enabled)}
-        busy={busy}
-        voiceUrl={voiceUrl}
-        voiceKey={voiceKey}
-        onVoiceUrl={setVoiceUrl}
-        onVoiceKey={setVoiceKey}
-        onCalling={enabled => calling.mutate(enabled)}
-        onSaveVoice={() => { setNotice(''); voice.mutate(); }}
-        loading={line.isPending}
-        failed={line.isError}
-        onRetry={() => void line.refetch()}
-      />
-      <PublicProfile
-        channel={channel}
-        loading={channels.isPending || profile.isFetching}
-        failed={channels.isError || profile.isError}
-        locked={profile.data ? !profile.data.editable : false}
-        configuration={profile.data}
-        busy={busy}
-        onSave={key => { setNotice(''); assign.mutate(key); }}
-        onRetry={() => void refresh()}
-      />
-      <WhatsAppSettings personalOnly />
+    <div className={panel === 'all'
+      ? 'flex flex-col gap-5 border-t border-[var(--border-subtle)] pt-4'
+      : 'flex flex-col gap-5'}>
       {notice ? <Text as="p" variant="body-sm" role="status">{notice}</Text> : null}
       {error ? <Text as="p" variant="body-sm" tone="danger" role="alert">{error}</Text> : null}
+      {showCalls ? (
+        <Calls
+          binding={binding}
+          callingOn={Boolean(binding?.calling_enabled)}
+          busy={busy}
+          voiceUrl={voiceUrl}
+          voiceKey={voiceKey}
+          onVoiceUrl={setVoiceUrl}
+          onVoiceKey={setVoiceKey}
+          onCalling={enabled => calling.mutate(enabled)}
+          onSaveVoice={() => { setNotice(''); voice.mutate(); }}
+          loading={line.isPending}
+          failed={line.isError}
+          onRetry={() => void line.refetch()}
+        />
+      ) : null}
+      {showProfile ? (
+        <PublicProfile
+          channel={channel}
+          loading={channels.isPending || profile.isFetching}
+          failed={channels.isError || profile.isError}
+          locked={profile.data ? !profile.data.editable : false}
+          configuration={profile.data}
+          busy={busy}
+          onSave={key => { setNotice(''); assign.mutate(key); }}
+          onRetry={() => void refresh()}
+        />
+      ) : null}
+      {showNumber ? <WhatsAppSettings personalOnly /> : null}
     </div>
   );
 }
@@ -162,64 +182,80 @@ function Calls({
   failed: boolean;
   onRetry: () => void;
 }) {
+  if (!loading && !failed && !binding) return null;
+  const remoteOn = binding?.jvconnect_calling_status === 'ENABLED';
+  const remoteOff = binding?.jvconnect_calling_status === 'DISABLED';
+  const callingDisagrees = Boolean(binding && ((remoteOn && !callingOn) || (remoteOff && callingOn)));
   return (
-    <section className="flex flex-col gap-2" aria-label="Voice service">
-      <Text as="h3" variant="heading-sm">Voice service</Text>
+    <section className="flex flex-col gap-3" aria-label="Calling">
+      <Text as="h3" variant="heading-sm">Calling</Text>
       <Text as="p" variant="body-sm" tone="muted">
-        Calls go through jvvoice. LiveKit stays on that host. A saved key is not shown again.
+        People can call this number. Text messages keep working when calling is off.
       </Text>
-      {loading ? <Text as="p" variant="body-sm" role="status">Loading voice service…</Text> : null}
+      {loading ? <Text as="p" variant="body-sm" role="status">Loading call settings…</Text> : null}
       {failed ? (
         <div className="flex items-center gap-2">
-          <Text as="p" variant="body-sm" tone="danger" role="alert">Could not load the voice service.</Text>
+          <Text as="p" variant="body-sm" tone="danger" role="alert">Could not load call settings.</Text>
           <Button type="button" size="sm" variant="ghost" onClick={onRetry}>Retry</Button>
         </div>
       ) : null}
       {binding ? (
         <>
-          <div className="flex flex-wrap items-center gap-2">
-            {binding.display_phone ? <Text as="p" variant="body-sm">{binding.display_phone}</Text> : null}
-            {binding.jvconnect_calling_status === 'ENABLED' ? <StatusPill state="ok">JV Connect calling on</StatusPill> : null}
-            {binding.jvconnect_calling_status === 'DISABLED' ? <StatusPill state="warn">JV Connect calling off</StatusPill> : null}
-            {binding.jvvoice_api_key_last4 ? (
-              <Text as="p" variant="body-sm" tone="muted">jvvoice key ending {binding.jvvoice_api_key_last4}</Text>
-            ) : null}
-          </div>
-          {binding.jvconnect_calling_error ? (
-            <Text as="p" variant="body-sm" tone="danger">{binding.jvconnect_calling_error}</Text>
-          ) : null}
           <ToggleRow
             label="Voice calling"
-            hint="Text keeps working when calling is off. This also updates JV Connect."
+            hint="This also turns calling on or off for the number in JV Connect."
             checked={callingOn}
             disabled={busy || !binding.calling_grant_id}
             onChange={onCalling}
           />
-          <Field label="jvvoice base URL" hint="The public address of this workspace’s jvvoice service.">
-            <Input
-              type="url"
-              value={voiceUrl}
-              autoComplete="off"
-              disabled={busy}
-              placeholder="https://jvvoice.example"
-              onChange={event => onVoiceUrl(event.target.value)}
-            />
-          </Field>
-          <Field label="jvvoice API key" hint="Leave blank to keep the saved key.">
-            <Input
-              type="password"
-              value={voiceKey}
-              autoComplete="new-password"
-              disabled={busy}
-              placeholder={binding.jvvoice_api_key_last4
-                ? `Saved key ending ${binding.jvvoice_api_key_last4}`
-                : 'jvvoice API key'}
-              onChange={event => onVoiceKey(event.target.value)}
-            />
-          </Field>
-          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onSaveVoice}>
-            Save voice service
-          </Button>
+          {binding.jvconnect_calling_error ? (
+            <Text as="p" variant="body-sm" tone="danger">{binding.jvconnect_calling_error}</Text>
+          ) : null}
+          {callingDisagrees ? (
+            <Text as="p" variant="body-sm" tone="muted">
+              {remoteOn ? 'JV Connect still has calling on.' : 'JV Connect still has calling off.'}
+            </Text>
+          ) : null}
+          {callingOn ? (
+            <Surface tone="panel-2" border="subtle" radius="card" padding="md" className="flex flex-col gap-3">
+              <Text as="h4" variant="body" weight="medium">Voice service</Text>
+              <Text as="p" variant="body-sm" tone="muted">
+                The service that answers calls. A saved key is not shown again.
+              </Text>
+              <Field label="jvvoice base URL" hint="The HTTPS address of the voice service for this workspace.">
+                <Input
+                  type="url"
+                  value={voiceUrl}
+                  autoComplete="off"
+                  disabled={busy}
+                  placeholder="https://jvvoice.example"
+                  onChange={event => onVoiceUrl(event.target.value)}
+                />
+              </Field>
+              <Field
+                label="jvvoice API key"
+                hint={binding.jvvoice_api_key_last4
+                  ? `A jvvoice key ending ${binding.jvvoice_api_key_last4} is saved. Leave blank to keep it.`
+                  : 'Leave blank if a key is already saved. A saved key is not shown again.'}
+              >
+                <Input
+                  type="password"
+                  value={voiceKey}
+                  autoComplete="new-password"
+                  disabled={busy}
+                  placeholder={binding.jvvoice_api_key_last4 ? 'Leave blank to keep the saved key' : 'Voice service API key'}
+                  onChange={event => onVoiceKey(event.target.value)}
+                />
+              </Field>
+              <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onSaveVoice}>
+                Save voice service
+              </Button>
+            </Surface>
+          ) : binding.jvvoice_base_url || binding.jvvoice_api_key_last4 ? (
+            <Text as="p" variant="body-sm" tone="muted">
+              Voice service saved{binding.jvvoice_api_key_last4 ? `, jvvoice key ending ${binding.jvvoice_api_key_last4}` : ''}. Turn calling on to change it.
+            </Text>
+          ) : null}
         </>
       ) : null}
     </section>
@@ -239,11 +275,10 @@ function PublicProfile({
   onRetry: () => void;
 }) {
   return (
-    <section className="flex flex-col gap-2" aria-label="Public caller profile">
-      <Text as="h3" variant="heading-sm">Public caller profile</Text>
+    <section className="flex flex-col gap-3" aria-label="Unknown contacts">
+      <Text as="h3" variant="heading-sm">Unknown contacts</Text>
       <Text as="p" variant="body-sm" tone="muted">
-        Unknown callers hear this published profile. It has no tools and cannot change records.
-        Turn WhatsApp off on the connector to choose a different profile.
+        People who have not linked a number reach this published profile in chat. The same profile answers their calls when calling is on. It cannot change records.
       </Text>
       {loading ? <Text as="p" variant="body-sm" role="status">Loading public profile…</Text> : null}
       {failed ? (
@@ -253,7 +288,7 @@ function PublicProfile({
         </div>
       ) : null}
       {!loading && !failed && !channel ? (
-        <Text as="p" variant="body-sm" tone="muted">This line does not have a public profile assignment yet.</Text>
+        <Text as="p" variant="body-sm" tone="muted">No published profile is assigned yet.</Text>
       ) : null}
       {configuration ? (
         <ManagedChannelProfileAssignment

@@ -349,6 +349,52 @@ def _voice_service(binding) -> tuple[str, str]:
     )
 
 
+def _health_state(response: httpx.Response) -> str:
+    """Return ok when the body says so, and warn when the host answered otherwise."""
+    if not 200 <= response.status_code < 300:
+        return "error"
+    try:
+        data = response.json()
+    except ValueError:
+        return "warn"
+    status = data.get("status") if isinstance(data, dict) else None
+    if isinstance(status, str) and status.strip() == "ok":
+        return "ok"
+    return "warn"
+
+
+async def probe_jvvoice_health(
+    base_url: str,
+    *,
+    client: Optional[httpx.AsyncClient] = None,
+) -> str:
+    """Classify GET /health. Does not send the API key.
+
+    Returns ok, warn, or error. An empty address is error.
+    """
+    url = f"{(base_url or '').strip().rstrip('/')}/health"
+    if not url.startswith(("http://", "https://")):
+        return "error"
+    headers = {"Accept": "application/json"}
+    if client is None:
+        try:
+            await validate_outbound_http_url(url)
+        except BadRequestError:
+            return "error"
+        try:
+            async with httpx.AsyncClient(timeout=5.0, follow_redirects=False) as owned:
+                with pin_public_dns(url):
+                    response = await owned.get(url, headers=headers)
+        except httpx.RequestError:
+            return "error"
+        return _health_state(response)
+    try:
+        response = await client.get(url, headers=headers)
+    except httpx.RequestError:
+        return "error"
+    return _health_state(response)
+
+
 async def _post_jvvoice(
     path: str,
     payload: dict[str, Any],

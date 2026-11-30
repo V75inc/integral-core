@@ -43,6 +43,7 @@ Regenerate with `backend/.venv/bin/python scripts/build_documentation.py --inven
 | PUT | `/agentive/channels/whatsapp/binding` | [save_whatsapp_channel_binding_endpoint](../../backend/app/agentive/api/channels.py) |
 | PUT | `/agentive/channels/whatsapp/binding/calling` | [set_whatsapp_calling_endpoint](../../backend/app/agentive/api/channels.py) |
 | PUT | `/agentive/channels/whatsapp/binding/calling/service` | [set_whatsapp_voice_service_endpoint](../../backend/app/agentive/api/channels.py) |
+| GET | `/agentive/channels/whatsapp/binding/reachability` | [get_whatsapp_line_reachability_endpoint](../../backend/app/agentive/api/channels.py) |
 | POST | `/agentive/channels/whatsapp/binding/webhook` | [reregister_whatsapp_webhook_endpoint](../../backend/app/agentive/api/channels.py) |
 | DELETE | `/agentive/channels/whatsapp/binding/{binding_id}` | [disable_whatsapp_channel_binding_endpoint](../../backend/app/agentive/api/channels.py) |
 | POST | `/agentive/channels/whatsapp/verify-initiate` | [whatsapp_verify_initiate](../../backend/app/agentive/api/channels.py) |

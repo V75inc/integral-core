@@ -766,6 +766,53 @@ async def save_whatsapp_channel_credentials(
     return registered, created
 
 
+def webhook_pointer_state(stored: str, expected: str) -> str:
+    """Return ok when the stored callback is this server, and warn for another URL."""
+    stored_url = (stored or "").strip().rstrip("/")
+    expected_url = (expected or "").strip().rstrip("/")
+    if not stored_url:
+        return "error"
+    if expected_url and stored_url == expected_url:
+        return "ok"
+    return "warn"
+
+
+def _stored_agent_callback(data: dict) -> str:
+    forward = data.get("forward")
+    if not isinstance(forward, dict):
+        return ""
+    url = forward.get("callback_url")
+    return url.strip() if isinstance(url, str) else ""
+
+
+async def whatsapp_line_reachability(
+    binding: Optional[WhatsAppChannelBinding],
+    request_base_url: str,
+) -> dict:
+    """Webhook match and jvvoice health. States are ok, warn, error, or unset."""
+    if binding is None:
+        return {"webhook": {"state": "unset"}, "voice": {"state": "unset"}}
+    webhook = "error"
+    key = read_api_key(binding)
+    base = (binding.jvconnect_base_url or "").strip()
+    if key and base:
+        from app.agentive.clients.jvconnect_whatsapp import fetch_webhook_status
+
+        result = await fetch_webhook_status(base, key)
+        if result.ok:
+            webhook = webhook_pointer_state(
+                _stored_agent_callback(result.data),
+                _public_callback_url(request_base_url),
+            )
+    voice = "unset"
+    voice_url = (getattr(binding, "jvvoice_base_url", "") or "").strip()
+    if voice_url:
+        from app.agentive.services.whatsapp_call_control import probe_jvvoice_health
+
+        voice = await probe_jvvoice_health(voice_url)
+    return {"webhook": {"state": webhook}, "voice": {"state": voice}}
+
+
 def _public_callback_url(request_base_url: str) -> str:
     from app.config import settings
 

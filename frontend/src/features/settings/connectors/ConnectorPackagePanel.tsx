@@ -7,7 +7,11 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   disableWhatsAppChannelBinding,
   getWhatsAppChannelBinding,
+  getWhatsAppLineReachability,
+  reregisterWhatsAppWebhook,
   saveWhatsAppChannelBinding,
+  type LineCheckState,
+  type WhatsAppChannelBinding,
 } from '../../../api/agentive';
 import {
   connectorPackagesApi,
@@ -21,10 +25,25 @@ import { AppSettingsForm } from '../../../components/apps/AppSettingsForm';
 import { ConnectorBindingsPanel } from '../sections/ConnectorBindingsPanel';
 import type { JsonSchema } from '../../../components/apps/widgets';
 import { Button } from '../../../components/ui/Button';
+import { StatusPill } from '../components/Field';
 import { Field } from '../../../patterns';
-import { Input, Select, Surface, Text } from '../../../ui';
+import { Input, Select, Surface, Tabs, Text } from '../../../ui';
 import { Modal } from '../../../components/ui/Modal';
 import { WhatsAppLineSetup } from './WhatsAppLineSetup';
+
+function whatsAppLine(binding: unknown, workspaceLine: boolean): WhatsAppChannelBinding | null {
+  if (!workspaceLine || !binding || typeof binding !== 'object' || !('enabled' in binding)) return null;
+  if (typeof binding.enabled !== 'boolean') return null;
+  return binding as WhatsAppChannelBinding;
+}
+
+function actionMessage(error: unknown, fallback: string): string {
+  if (typeof error === 'object' && error !== null && 'response' in error) {
+    const text = (error as { response?: { data?: { message?: unknown } } }).response?.data?.message;
+    if (typeof text === 'string' && text.trim()) return text;
+  }
+  return fallback;
+}
 
 type InstallationTargets = Partial<Record<ConnectorBindingScope, string>>;
 
@@ -130,6 +149,23 @@ export function configurationSchema(
   return { type: 'object', properties, required };
 }
 
+function reachabilityPill(kind: 'webhook' | 'voice', state: LineCheckState | undefined) {
+  const copy = kind === 'webhook'
+    ? {
+        ok: ['Webhook here', 'JV Connect forwards to this Integral server.'],
+        warn: ['Webhook elsewhere', 'JV Connect forwards to a different address.'],
+        error: ['Webhook down', 'JV Connect did not return a webhook address.'],
+      }
+    : {
+        ok: ['Voice up', 'jvvoice health check succeeded.'],
+        warn: ['Voice unexpected', 'jvvoice answered without a healthy status.'],
+        error: ['Voice down', 'jvvoice health check failed.'],
+      };
+  if (state !== 'ok' && state !== 'warn' && state !== 'error') return null;
+  const [label, detail] = copy[state];
+  return <StatusPill state={state} title={detail}>{label}</StatusPill>;
+}
+
 function HostManagedCard({
   pkg,
   workspaceId,
@@ -150,10 +186,19 @@ function HostManagedCard({
       : managedChannelsApi.credentialMetadata(workspaceId, pkg.id),
     enabled: hasLineGrant,
   });
+  const reachability = useQuery({
+    queryKey: ['connectors', 'whatsapp-reachability', workspaceId, pkg.id],
+    queryFn: getWhatsAppLineReachability,
+    enabled: pkg.id === 'whatsapp' && Boolean(grant?.present),
+    retry: false,
+  });
   const binding = bindingQuery.data?.binding ?? null;
-  const savedConnectKey = binding && 'api_key_last4' in binding ? binding.api_key_last4 : undefined;
+  const line = whatsAppLine(binding, canDisconnectFromCard);
+  const savedConnectKey = line?.api_key_last4;
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
   useEffect(() => {
     if (binding?.jvconnect_base_url) setBaseUrl(binding.jvconnect_base_url);
   }, [binding?.jvconnect_base_url]);
@@ -172,71 +217,178 @@ function HostManagedCard({
     },
     onSuccess: () => {
       setApiKey('');
+      setError('');
+      setNotice('Connection saved.');
       onChanged();
+      void reachability.refetch();
+    },
+    onError: (err: unknown) => {
+      setNotice('');
+      setError(actionMessage(err, 'Could not save the connection.'));
     },
   });
   const disconnect = useMutation({
     mutationFn: () => disableWhatsAppChannelBinding(grant?.id || ''),
-    onSuccess: onChanged,
+    onSuccess: () => {
+      setError('');
+      setNotice('Disconnected. Personal numbers stay linked.');
+      onChanged();
+    },
+    onError: (err: unknown) => {
+      setNotice('');
+      setError(actionMessage(err, 'Could not disconnect this number.'));
+    },
+  });
+  const reregister = useMutation({
+    mutationFn: () => reregisterWhatsAppWebhook(),
+    onSuccess: () => {
+      setError('');
+      setNotice('Webhook reregistered.');
+      onChanged();
+      void reachability.refetch();
+    },
+    onError: (err: unknown) => {
+      setNotice('');
+      setError(actionMessage(err, 'Could not reregister the webhook.'));
+    },
   });
   const canDisconnect = canDisconnectFromCard && Boolean(grant?.present && grant?.id);
+  const busy = saveLine.isPending || disconnect.isPending || reregister.isPending;
+  const tabbed = pkg.id === 'whatsapp' && Boolean(grant?.present);
+  const [panel, setPanel] = useState<'connect' | 'calls' | 'number'>('connect');
+  const showConnect = !tabbed || panel === 'connect';
   return (
-    <Surface border="subtle" radius="card" padding="md" className="mt-3 flex flex-col gap-2">
+    <Surface border="subtle" radius="card" padding="md" className="mt-3 flex flex-col gap-4">
       {grant?.present ? (
-        <Text as="p" variant="body-sm">
-          {grant.enabled ? 'Enabled' : 'Disabled'} · {grant.edge}
-        </Text>
+        <div className="flex flex-col gap-2">
+          {line?.display_phone || line?.webhook_registered !== undefined ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {line?.display_phone ? <Text as="p" variant="body-sm">{line.display_phone}</Text> : null}
+              {line?.webhook_registered === true ? <StatusPill state="ok">Receiving messages</StatusPill> : null}
+              {line?.webhook_registered === false ? <StatusPill state="warn">Not receiving messages</StatusPill> : null}
+            </div>
+          ) : null}
+          <Text as="p" variant="body-sm" tone="muted">
+            {pkg.id === 'whatsapp'
+              ? 'This is the workspace WhatsApp number. Linking your own phone does not change it.'
+              : 'This line is connected to the workspace.'}
+          </Text>
+          {line?.last_error?.trim() ? <Text as="p" variant="body-sm" tone="danger" role="alert">{line.last_error}</Text> : null}
+        </div>
       ) : (
-        <Text as="p" variant="body-sm" tone="muted">No grant on this workspace.</Text>
+        <Text as="p" variant="body-sm" tone="muted">
+          {pkg.id === 'whatsapp'
+            ? 'No WhatsApp number is connected yet. Add the JV Connect address and key to connect one.'
+            : 'No line is connected on this workspace yet.'}
+        </Text>
       )}
-      {hasLineGrant ? (
+      {tabbed ? (
+        <Tabs
+          ariaLabel="WhatsApp setup"
+          value={panel}
+          onChange={value => {
+            if (value === 'connect' || value === 'calls' || value === 'number') setPanel(value);
+          }}
+          options={[
+            { value: 'connect', label: 'Messaging' },
+            { value: 'calls', label: 'Calling' },
+            { value: 'number', label: 'Your number' },
+          ]}
+        />
+      ) : null}
+      {tabbed ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {reachability.isError ? (
+            <StatusPill state="idle" title="The check could not be loaded.">Status unavailable</StatusPill>
+          ) : (
+            <>
+              {reachabilityPill('webhook', reachability.data?.webhook.state)}
+              {reachabilityPill('voice', reachability.data?.voice.state)}
+            </>
+          )}
+        </div>
+      ) : null}
+      {hasLineGrant && showConnect ? (
         <>
-          <label className="flex flex-col gap-1">
-            <Text as="span" variant="body-sm">jvconnect base URL</Text>
+          <Field label="JV Connect address" hint="The HTTPS address of the JV Connect service that owns this number.">
             <Input
               value={baseUrl}
               autoComplete="off"
+              disabled={busy}
+              placeholder="https://jvconnect.example"
               onChange={event => setBaseUrl(event.target.value)}
             />
-          </label>
+          </Field>
           <Field
-            label="API key"
+            label="JV Connect API key"
             hint={savedConnectKey
-              ? `A key ending ${savedConnectKey} is saved. Type a new key only to replace it.`
-              : 'A saved key is not shown. Type a key only when you want to replace it.'}
+              ? `A key ending ${savedConnectKey} is saved. Paste the key again to save a change.`
+              : 'Paste the JV Connect key. Saving checks it and stores it for this number.'}
           >
             <Input
               type="password"
               value={apiKey}
               autoComplete="new-password"
-              placeholder={savedConnectKey
-                ? `Saved key ending ${savedConnectKey}`
-                : 'JV Connect API key'}
+              disabled={busy}
+              placeholder={savedConnectKey ? `Saved key ending ${savedConnectKey}` : 'JV Connect API key'}
               onChange={event => setApiKey(event.target.value)}
             />
           </Field>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => saveLine.mutate()}
-            disabled={!baseUrl.trim() || !apiKey.trim() || saveLine.isPending}
-          >
-            Save line
-          </Button>
-          {pkg.id === 'whatsapp' && grant?.present ? (
-            <WhatsAppLineSetup workspaceId={workspaceId} />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => { setNotice(''); saveLine.mutate(); }}
+              loading={saveLine.isPending}
+              disabled={!baseUrl.trim() || !apiKey.trim() || busy}
+            >
+              Save line
+            </Button>
+            {tabbed ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => { setNotice(''); reregister.mutate(); }}
+                loading={reregister.isPending}
+                disabled={busy}
+              >
+                Reregister webhook
+              </Button>
+            ) : null}
+          </div>
+          {tabbed ? (
+            <Text as="p" variant="body-sm" tone="muted">
+              Reregister sends this server&apos;s public webhook address to JV Connect again. Saving the line already does that.
+            </Text>
+          ) : null}
+          {notice ? <Text as="p" variant="body-sm" role="status">{notice}</Text> : null}
+          {error ? <Text as="p" variant="body-sm" tone="danger" role="alert">{error}</Text> : null}
+          {canDisconnect ? (
+            <div className="flex flex-col items-start gap-2">
+              <Text as="p" variant="body-sm" tone="muted">
+                Disconnect stops this workspace from using the number. Numbers people linked for themselves stay linked.
+              </Text>
+              <Button
+                type="button"
+                size="sm"
+                variant="danger"
+                onClick={() => { setNotice(''); disconnect.mutate(); }}
+                loading={disconnect.isPending}
+                disabled={busy}
+              >
+                Disconnect
+              </Button>
+            </div>
           ) : null}
         </>
       ) : null}
-      {canDisconnect ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          onClick={() => disconnect.mutate()}
-        >
-          Disconnect
-        </Button>
+      {tabbed ? (
+        <WhatsAppLineSetup
+          workspaceId={workspaceId}
+          panel={panel}
+          onSaved={() => void reachability.refetch()}
+        />
       ) : null}
     </Surface>
   );

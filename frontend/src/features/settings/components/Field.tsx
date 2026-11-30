@@ -126,18 +126,23 @@ export function ToggleRow({
 export function StatusPill({
   state,
   children,
+  title,
 }: {
-  state: 'ok' | 'warn' | 'idle';
+  state: 'ok' | 'warn' | 'error' | 'idle';
   children: ReactNode;
+  title?: string;
 }) {
   const cls =
     state === 'ok'
       ? 'text-[var(--success-fg)] bg-[var(--success-bg)]'
       : state === 'warn'
         ? 'text-[var(--warn-fg)] bg-[var(--warn-bg)]'
-        : 'text-[var(--badge-muted-fg)] bg-[var(--badge-muted-bg)]';
+        : state === 'error'
+          ? 'text-[var(--danger-fg)] bg-[var(--danger-bg)]'
+          : 'text-[var(--badge-muted-fg)] bg-[var(--badge-muted-bg)]';
   return (
     <span
+      title={title}
       className={`inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] px-2 py-0.5 text-[10px] uppercase tracking-wide ${cls}`}
     >
       <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden />

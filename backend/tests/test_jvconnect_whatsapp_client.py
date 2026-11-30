@@ -10,6 +10,7 @@ from app.agentive.clients.jvconnect_whatsapp import (
     fetch_account,
     fetch_calling_credentials,
     fetch_calling_settings,
+    fetch_webhook_status,
     register_webhook,
     send_text,
     send_typing_indicator,
@@ -69,6 +70,33 @@ async def test_fetch_account_returns_phone_fields():
     assert result.data["display_phone_number"] == "+1 555 0100"
     assert result.data["waba_id"] == "waba-1"
     assert result.data["verified_name"] == "Integral"
+
+
+@pytest.mark.asyncio
+async def test_fetch_webhook_status_reads_the_stored_callback():
+    """GET webhook/register returns the forward row and does not send a body."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == (
+            "https://connect.example.test/api/v1/meta/whatsapp/webhook/register"
+        )
+        assert request.method == "GET"
+        assert request.content == b""
+        return httpx.Response(
+            200,
+            json={
+                "ok": True,
+                "forward": {
+                    "callback_url": "https://integral.example/api/agentive/channels/whatsapp/webhook"
+                },
+            },
+        )
+
+    async with _client(handler) as client:
+        result = await fetch_webhook_status(_BASE, _API_KEY, client=client)
+
+    assert result.ok is True
+    assert result.data["forward"]["callback_url"].endswith("/whatsapp/webhook")
 
 
 @pytest.mark.asyncio

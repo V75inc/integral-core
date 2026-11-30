@@ -506,6 +506,31 @@ async def get_whatsapp_channel_binding_endpoint(request: Request) -> Dict[str, A
 
 
 @endpoint(
+    "/agentive/channels/whatsapp/binding/reachability",
+    methods=["GET"],
+    auth=True,
+    tags=["Agentive"],
+)
+async def get_whatsapp_line_reachability_endpoint(request: Request) -> Dict[str, Any]:
+    """Whether JV Connect forwards here, and whether jvvoice answers /health."""
+    from app.agentive.services.whatsapp_channel_binding import (
+        binding_for_workspace,
+        whatsapp_line_reachability,
+    )
+    from app.services.request_scope import resolve_workspace_id_from_request
+    from app.services.workspace_permissions import is_workspace_admin_or_owner
+
+    user_id = _require_channel_user(request)
+    workspace_id = await resolve_workspace_id_from_request(request, user_id)
+    if not workspace_id or not await is_workspace_admin_or_owner(user_id, workspace_id):
+        raise InsufficientPermissionsError(
+            message="Only workspace owners and admins can view the WhatsApp line"
+        )
+    binding = await binding_for_workspace(workspace_id)
+    return await whatsapp_line_reachability(binding, str(request.base_url))
+
+
+@endpoint(
     "/agentive/channels/whatsapp/binding",
     methods=["PUT"],
     auth=True,
