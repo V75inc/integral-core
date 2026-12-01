@@ -147,10 +147,16 @@ unpublished metadata version is not a new package-index release. Exact live
 model behavior and external connector acceptance are not established by that
 browser fixture.
 
-The next prerelease preparation (`0.1.1rc69`) includes this source checkpoint.
-Requalify the exact versioned artifact and downstream consumer before promotion.
-Do not reuse rc68's published version or assume the currently signed One
-candidate contains these changes.
+The rc69 prerelease candidate includes this source checkpoint. PR #305 was
+approved after all applicable hosted CI passed and merged into dev commit
+`ef52ef5ebf12c1190db62ecd89f876e132526d3d`. Its exact local full verification,
+clean managed browser installation, checkpoint-reviewed recovery and One local
+development compatibility passed. The owner accepted local WhatsApp tests.
+
+The proposed final version has the same runtime source as rc69 apart from
+package identity. Requalify the exact published prerelease and downstream
+consumer before final promotion. Do not assume the currently signed One rc68
+installer contains these changes.
 
 The final-version policy routes pre-releases to TestPyPI and final versions to
 PyPI. The final Core artifact needs independent verification of its own
