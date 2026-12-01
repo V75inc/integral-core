@@ -253,22 +253,23 @@ connected, including its current microphone mute setting. **End call** hangs up.
 Ask a complete question such as “Which high-priority tasks are due today?”
 or “Add a task called Check the delivery, due today.” The assistant checks the
 App’s fields and asks for any missing detail. With the default **Ask for
-approval** setting, the call offers to confirm eligible changes aloud. Chat
-keeps their review details. You can also say “Put this note in our chat” or “Read
+approval** setting, the call offers to discuss eligible changes aloud. The inline review
+keeps their full details and decision controls. You can also say “Put this note in our chat” or “Read
 the last reply back to me.” A standalone note can be saved after active work
 and any pending review in that conversation have settled.
 
-For a supported edit, the call asks a question such as “Would you like me
-to rename ‘Site visit’ to ‘Site inspection’?” You can ask to hear it again.
-When the question finishes, say “yes,” “go ahead,” “no thanks,” or another
-clear answer. The configured Speech to Text model recognizes the reply.
-Integral checks the current proposal again and announces the outcome.
-If the review expires, the proposal changes, or your reply is unclear,
-the change stays pending. Ask to hear it again when ready.
-You can answer that same question with a correction. For example, “Actually,
-call it ‘Site audit’” prepares a revised proposal. Hear the new title and
-confirm it when it is right. You can also correct a supported date. For other changes, reject the old proposal
-and ask for the corrected edit. Other proposal types and unsupported devices use the ordinary review controls.
+For a supported change, Integral asks a short question about the proposal, such
+as “Would you like to add Site inspection to Tasks?” Ask for the full details
+if needed. Speak naturally, including a wish to defer or move on. The call
+acknowledges your intention; an actual approval or rejection is recorded by
+your direct reply to the inline review or its controls. The proposal remains
+available if you end the call. No separate dictation model is needed to hear
+or discuss the proposal. Hands-free approval is still an acceptance target.
+
+For a correction, describe what should change. An editable proposal can be
+revised for a fresh decision; use **View details** and **Edit records** for
+structured changes or batches. If a proposal expires or changes, review its
+current state before deciding.
 
 You can ask to cancel the current accepted task, hear its status, or continue
 reading a saved reply. Interrupting speech does not cancel work. Published agent
@@ -278,13 +279,17 @@ for current coverage.
 
 ## 11. Review proposed changes
 
-In the workspace assistant, open **Permissions**. **Ask for approval** reviews each proposed change and is the default. **Approve for me** allows simple edits in private lists you own, including ordinary text, choice, numeric, boolean and date fields. Complex fields and save hooks may still require review. Choose **Custom** to select lists and Home/dashboard configurations across eligible private apps you own, then **Use Custom** to activate your selection. Selecting an app includes its currently eligible lists and presentation configuration; you can select either separately. Existing list-only grants stay unchanged until you explicitly include Home and dashboards. Switching modes keeps those choices. **Full access** allows the assistant to create or edit records across all apps where you can make that change. Separate actions such as deleting records, sharing or calling a connector still follow their review rules. These modes apply to both typed and spoken requests in this workspace. While on a call, Integral can read back an eligible single record’s permanent deletion and ask for a deliberate spoken decision. Say “yes, delete it” to confirm or “no” to keep the record. This is not automatic deletion; ambiguous, changed, anchored or broader destructive requests retain their stronger review.
+In the workspace assistant, open **Permissions**. **Ask for approval** reviews each proposed change and is the default. **Approve for me** allows simple edits in private lists you own, including ordinary text, choice, numeric, boolean and date fields. Complex fields and save hooks may still require review. Choose **Custom** to select lists and Home/dashboard configurations across eligible private apps you own, then **Use Custom** to activate your selection. Selecting an app includes its currently eligible lists and presentation configuration; you can select either separately. Existing list-only grants stay unchanged until you explicitly include Home and dashboards. Switching modes keeps those choices. **Full access** allows the assistant to create or edit records across all apps where you can make that change. Separate actions such as deleting records, sharing or calling a connector still follow their review rules. These modes apply to both typed and spoken requests in this workspace.
 
 Read the proposed scope and change before approving it. Confirm the target resource, important values, and any dependent steps. Human-friendly names should let you understand the proposal without interpreting opaque graph IDs.
 
 The **Approved** and **Rejected** filters also show recent explicitly reviewed proposed changes in the selected workspace. This state-only history covers the past 24 hours (up to 50 decisions); it is not a permanent audit log. Earlier decisions without history metadata remain visible in their original chat receipts.
 
-When a voice request contains several supported record creations, Integral can read the exact ordered list of titles and fields for one fresh spoken decision. It checks each saved result separately. If the complete proposal cannot be presented faithfully by voice, open **Review details** in chat; nothing is authorized by the fallback notice.
+In native chat, the proposed change appears at the end of the conversation with a highlighted question. Use the usual message box. **Yes, go ahead** approves the single proposal you were reviewing when you began typing. **No** declines it, and **Not yet** leaves it pending. You can ask a question before deciding.
+
+For a proposal with one editable record, a reply such as `Change the Title to "Team follow-up"` prepares a revision for a fresh decision. **View details** expands the full change in the conversation. Use **Edit records** there to choose a record in a batch or edit a structured field. High-impact changes have an additional explicit confirmation beside the details.
+
+When you call Integral, you’re continuing the same conversation you use in chat. Ask a follow-up aloud, or ask for an answer in writing if you want to keep it handy. During a Realtime browser call, Integral can read an eligible change aloud and interpret your reply in context. Use your own words to agree, decline, put the decision off, or drop the question and move on. Dropping the question keeps the proposal available in chat. Integral asks one short question about the staged change. You can ask for the full details. A spoken agreement or refusal gets a short on-screen instruction when a direct decision is needed. A direct chat reply or the inline review controls record the decision; a spoken interpretation alone leaves the proposal pending. The proposal remains available during the call and after hangup.
 
 Approval authorizes its execution path. Completion still depends on current permissions, record revisions, dependencies, and provider outcomes. Check the resulting status and open the affected records after application.
 

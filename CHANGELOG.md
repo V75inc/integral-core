@@ -6,13 +6,18 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Present staged changes inline in native chat before, during and after a call. A direct conversational reply can approve, reject or defer the single reviewed proposal. Users can discuss the change, revise an editable record, expand **View details**, and complete stronger review when required. Show verified completion receipts once.
+- Reconcile historical approval states so resolved proposals do not block new requests.
+- Keep Integral’s voice and text experience in one conversation. Realtime asks concise questions about eligible proposals and interprets natural replies, including dismissal. Spoken interpretations are read-only; approval or rejection still needs a direct authenticated review response.
+- Shorten spoken navigation and results, suppress speculative repeated lead-ins, and keep the opening greeting intact while allowing caller interruptions.
+
 - Render checkpoint and recovery review/apply receipts in the default CLI output, preserving full JSON review details and the existing recovery checks. Clarify collaborative workspace channel discovery.
 
 The [Core dev qualification checkpoint](docs/ops/RELEASE_QUALIFICATION.md#core-dev-source-checkpoint--2026-11-30)
 records the integrated source and test evidence through PR #294. These entries
 are unreleased; a matching source version is not evidence of publication or
-production deployment. Real voice-provider and external delivery acceptance
-remain outstanding.
+production deployment. Configured Realtime browser calls have been exercised with synthetic caller audio
+on later local trees. Hands-free decisions and external delivery remain outstanding.
 
 - Include the enabled record title in automatically generated scaffold tables and newly built default tables; correlate approval receipts across chat surfaces; show recent human-reviewed proposed changes in Approvals; separate local audio preparation from voice provider connection timeouts.
 

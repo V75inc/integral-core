@@ -61,6 +61,25 @@ resetting its home or provider configuration. **Actual live microphone/provider
 acceptance and external channel delivery remain unverified.** This local
 candidate is not a published Core version or a downstream acceptance result.
 
+### Inline review and conversational voice candidate
+
+The later local browser build (source tree `e5836524fd5c37b44cf381d5e705c17a8ef76a7d`,
+package metadata `0.1.1rc66`) qualified the short navigation and review flow
+using synthetic caller audio with the configured Realtime provider on macOS.
+Actual provider playback was captured and inspected. App and Track navigation,
+creation of a pending synthetic record proposal, conversational dismissal,
+and direct authenticated rejection were checked without creating the proposed
+record. Earlier local runs checked affirmative and negative observations,
+inline typed decisions, greeting completion and note receipt. The final
+local targeted gate reported 464 passing tests.
+
+These are local source-preview observations for the stated workflows. They
+do not establish hands-free approvals, real microphone reliability across
+devices, Live adapter acceptance, external connector delivery, a published
+artifact or downstream Integral One/Business qualification. The browser
+retains the direct inline review, including during voice calls. The exact
+candidate PR must run its own full qualification gates.
+
 **Remaining promotion requirements:** repeat provider/connector acceptance with
 authorized test destinations; qualify the exact installable release on each
 advertised platform, including backup/upgrade/restore; qualify required hosted

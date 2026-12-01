@@ -120,16 +120,14 @@ conversational surface, not another worker, database, or source of authority.
   original, base64 bytes, extracted text, URLs, or credentials as event context.
   Convey readiness only when the authoritative permission-checked state is
   available.
-- **Approvals:** during a call, speak the essential proposed change. Offer
-  independent spoken confirmation for eligible effects. A decision made on
-  a card enters the same workflow. Announce the verified outcome once.
-  When a stronger review is required, explain what remains pending and the
-  specific step that can complete it.
-  The call asks about the action directly, for example “Would you like me to
-  add ‘Review the proposal’ to Today?” Answer once, for example
-  “Yes, please” or “No, thanks.” A qualified answer such as “Yes, but make it
-  tomorrow” leaves the proposal pending. The chat keeps **Review details** available.
-  Recurring schedules, agent runs and write grants retain their respective reviews.
+- **Approvals:** Integral presents the current inline proposal and, for eligible
+  changes, asks a short spoken question. The caller may express agreement,
+  refusal, deferral, dismissal, a correction or a question in ordinary language.
+  A model interpretation is a read-only observation; direct authenticated
+  review records the decision. **View details** remains available throughout
+  the call and after hangup. A verified outcome is announced once. Stronger
+  reviews, recurring schedules, agent runs and write grants retain their own
+  requirements.
 
 ### Resident permissions
 
@@ -332,6 +330,10 @@ separate qualification item.
 
 A conversational call can confirm the exact eligible pending proposal in the same chat regardless of which App or Track is on screen. The call, work origin, current proposal and authority—not browser focus—bind the decision. After reconnect, the caller can return to one eligible pending proposal in the same chat. The server checks its work attempt and proposal identity again. At a speech turn boundary the relay offers steering only while its foreground work is known to be queued or running. A reply to a finished clarification can enter the same chat as the next turn.
 
+The following independent capture design describes the retained qualification
+transport, not the current browser decision path. Browser calls use inline
+authenticated decisions and do not invoke this separate capture flow.
+
 The configured realtime model renders the exact eligible proposal and a short
 question in the call’s voice in a separate tool-free session. Core checks the
 returned caption before releasing the audio. After successful playback the
@@ -370,7 +372,9 @@ reviews stay in the approval path, and stopping work does not undo effects.
 A call reaching its tool budget announces the limit and disables further tool
 requests for that call; already accepted work retains its ordinary lifecycle.
 
-On a spoken interruption, the browser stops queued audio. For an ordinary
+Once the relay accepts the call's opening response, it continues playing that
+greeting if the provider starts an unsolicited default response before the caller
+speaks. On a spoken interruption, the browser stops queued audio. For an ordinary
 assistant reply, it reports the unplayed 24 kHz samples using a call-local
 handle. The relay maps that handle back to the provider item and trims its
 conversation history to the browser’s playback position, including when the
@@ -550,12 +554,16 @@ Spoken intent and result responses address the authenticated person directly as 
 
 Every staged-write decision uses the same canonical proposal, policy,
 principal/workspace/conversation scope, decision ledger and executor.
-The presentation selection is independent of the inference model: without
-a live call the chat review is available; during a call the server offers
-an exact spoken review when the current proposal has an admissible
-projection. An independent microphone decision, not a model tool argument,
-is bound to that exact unchanged proposal. Approval or rejection is
-recorded through the canonical staged-write decision service.
+The presentation selection is independent of the inference model. Browser chat
+keeps the review inline in either modality. Realtime can present an eligible
+proposal and interpret a conversational response. The observation is bound to
+the current proposal and has no decision authority. Approval and rejection
+remain direct authenticated decisions through the canonical service. Independently
+qualified spoken-only decisions remain a future capability.
+
+The [confirmation engagement abstraction](voice-approval-coverage.md#confirmation-engagement-abstraction)
+separates the canonical ordered review lifecycle from the chat modal and spoken
+confirmation adapters. Presentation must not manufacture approval authority.
 
 The voice approval contract is the common policy entry point for those
 projections. Bounded one-shot and recurring schedules with no unattended

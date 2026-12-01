@@ -263,6 +263,25 @@ selection and aggregates; semantic evidence does not establish exact totals.
 
 Streaming deltas, tool results, review state, final answer, and cancellation have distinct meanings. Reloading a page must not be presented as cancellation. Product readback establishes the final transcript; work and effect receipts establish execution outcomes.
 
+The inline review offers the single current proposal alongside the conversation
+composer. Direct typed responses are scoped to the proposal under review;
+explicit rejection, deferral, revision and verified application remain distinct.
+The optional details panel exposes the full review and any stronger decision
+requirements. Voice shares the same pending review and transcript. Spoken
+interpretations are advisory, while direct authenticated decisions use the
+canonical approval resolver. See the [confirmation engagement contract](voice-approval-coverage.md#confirmation-engagement-abstraction).
+
+Restored model history reconciles old proposals against the live scoped staging
+record, the owned transcript's terminal receipt, or a scope-bound, state-only
+terminal decision marker. A state-only marker reports the proposal lifecycle,
+not the saved effect; saved outcomes still require authoritative readback. An
+unavailable historical receipt is not evidence of a currently pending approval
+or an error from a new turn. Preserve the unresolved status, never replay the
+old proposal, and inspect the actual present review state and records before
+reporting an outcome. A missing receipt alone must not be represented as a
+stuck approval the operator can cancel.
+
+
 Human-facing text resolves opaque IDs to readable names. Machine arguments retain canonical identity. Review cards should accurately distinguish proposed, approved, applied, failed, canceled, and uncertain states.
 
 See [resident harness](../product/RESIDENT_HARNESS.md), [prompt queue](prompt-queue.md), and [qualification](../ops/QUALIFICATION.md).

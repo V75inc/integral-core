@@ -581,6 +581,20 @@ async def test_tagged_opening_cannot_claim_or_replace_ordinary_response(
             assert await event(browser.outbox) == b"\x00\x02"
         else:
             assert await event(browser.outbox) == b"\x00\x01"
+        if not interrupted:
+            # A separate provider response can start between greeting packets.
+            await provider.inbox.put(
+                {"type": "response.created", "response": {"id": "unsolicited"}}
+            )
+            for response_id, delta in (("unsolicited", "AAI="), ("greeting", "AAM=")):
+                await provider.inbox.put(
+                    {
+                        "type": "response.output_audio.delta",
+                        "response_id": response_id,
+                        "delta": delta,
+                    }
+                )
+            assert await event(browser.outbox) == bytes([0, 3])
         assert browser.outbox.empty()
     finally:
         await browser.inbox.put({"type": "websocket.disconnect"})
@@ -1049,3 +1063,15 @@ async def test_spoken_chat_lookup_reads_current_thread_without_submitting(
     finally:
         await browser.inbox.put({"type": "websocket.disconnect"})
         await task
+
+
+@pytest.mark.asyncio
+async def test_single_count_is_read_verbatim_without_commentary():
+    upstream = Provider()
+    relay = VoiceRelay(
+        Browser(), upstream, VoiceScope("user", "workspace", "", "thread")
+    )
+    await relay._speak_result(relay.generation, result="5")
+    speech = (await event(upstream.outbox))["response"]["instructions"]
+    assert "Read the supplied message aloud once." in speech
+    assert speech.endswith('Answer data: "5"')

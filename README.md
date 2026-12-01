@@ -26,7 +26,7 @@ The result is software that can grow around the work it serves.
 
 **Shape the application.** Operational Models describe record types, fields, relationships, tags, views, and reusable composition. App packages can add declared queries, operations, skills, tools, extensions, and an App Home.
 
-**Work with a resident AI.** Ask questions grounded in accessible information, prepare changes, and review proposed actions. The default resident uses Integral's Pydantic AI harness. Core governs identity, access, execution, approvals, transcripts, and receipts around that harness.
+**Work with a resident AI.** Ask questions grounded in accessible information, prepare changes, and review proposed actions. The default resident uses Integral's Pydantic AI harness. Core governs identity, access, execution, approvals, transcripts, and receipts around that harness. Continue the same conversation by voice or text; review proposed changes inline and record decisions through the authenticated review. See the [user guide](docs/user-guide/README.md#11-review-proposed-changes).
 
 **Find relevant knowledge.** PostgreSQL deployments can index selected record fields and retrieve short, cited passages through semantic and keyword search. Current access rules apply to every result. See [indexing and retrieval](docs/backend/semantic-indexing.md) for setup, coverage and limits.
 

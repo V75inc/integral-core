@@ -124,11 +124,19 @@ def review_channel(kind: str, *, voice_active: bool, exact_voice_review: bool) -
     The server's review projection, never a model claim, establishes whether
     this exact effect can be knowingly approved by voice.
     """
-    if not voice_active:
-        return "chat"
-    if review_coverage(kind) == "bounded_voice_projection" and exact_voice_review:
-        return "voice"
-    return "visual_review_required"
+    from app.contracts.confirmation import confirmation_presentation
+
+    presentation = confirmation_presentation(
+        modality="voice" if voice_active else "chat",
+        spoken_projection_available=(
+            review_coverage(kind) == "bounded_voice_projection" and exact_voice_review
+        ),
+    )
+    return {
+        "modal": "chat",
+        "spoken": "voice",
+        "visual_review_required": "visual_review_required",
+    }[presentation]
 
 
 @contextmanager

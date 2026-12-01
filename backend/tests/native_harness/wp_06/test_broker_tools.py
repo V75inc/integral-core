@@ -2142,38 +2142,24 @@ async def test_pending_design_build_is_disclosed_without_fresh_turn_search(
 
 
 @pytest.mark.asyncio
-async def test_verbal_decisions_use_conversation_identity_not_checkpoint_session(
-    monkeypatch,
-):
-    calls = []
-
-    async def decide(**kwargs):
-        calls.append(kwargs)
-        return {"ok": True, "decision": "approve", "state": "consumed"}
-
-    monkeypatch.setattr(
-        "app.agentive.services.approval_decisions.decide_staged_write", decide
-    )
+async def test_resident_resolution_tool_requests_a_direct_human_reply():
     tools = build_brokered_tools(
         scope=_scope(),
         catalogue=[],
         conversation_id="conversation-1",
         pending_approval_tokens={"ref": "proposal-token"},
     )
-    resolver = next(
-        tool for tool in tools if tool.name == "integral_resolve_pending_write"
-    )
-    result = await resolver.function_schema.call(
-        {"item_reference": "ref", "decision": "approve"}, SimpleNamespace()
-    )
-    assert result["applied"] is True
-    assert calls[0]["conversation_id"] == "conversation-1"
-    assert calls[0]["workspace_id"] == "workspace-1"
+    resolver = next(t for t in tools if t.name == "integral_resolve_pending_write")
+    for decision in ("approve", "reject"):
+        result = await resolver.function_schema.call(
+            {"item_reference": "ref", "decision": decision}, SimpleNamespace()
+        )
+        assert result["error_code"] == "direct_review_reply_required"
+        assert result["applied"] is False
     held = await resolver.function_schema.call(
         {"item_reference": "ref", "decision": "no_decision"}, SimpleNamespace()
     )
     assert held["applied"] is False
-    assert len(calls) == 1
     guarded = build_brokered_tools(
         scope=_scope(),
         catalogue=[],
@@ -2187,7 +2173,6 @@ async def test_verbal_decisions_use_conversation_identity_not_checkpoint_session
         {"item_reference": "ref", "decision": "approve"}, SimpleNamespace()
     )
     assert denied["error_code"] == "user_no_workspace_writes"
-    assert len(calls) == 1
 
 
 @pytest.mark.asyncio

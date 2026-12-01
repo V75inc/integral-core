@@ -765,3 +765,102 @@ async def test_delegated_pending_review_stays_available_until_offer_starts(monke
     assert relay.offered_review == (review.proposal_id, review.fingerprint)
     assert "work" not in relay.result_receipts
     assert present.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_browser_review_offers_current_controls_without_dictation(monkeypatch):
+    browser = Browser()
+    relay = native_voice.VoiceRelay(
+        browser,
+        Provider(),
+        native_voice.VoiceScope("caller", "workspace", "", "thread"),
+        check=AsyncMock(),
+        conversational_review=True,
+        review_via_controls=True,
+    )
+    review = VoiceReviewReadout(
+        "Create two records.", "work", "run", "token", "track", "digest"
+    )
+    monkeypatch.setattr(relay, "_current_review", AsyncMock(return_value=review))
+    readout = AsyncMock()
+    monkeypatch.setattr(relay, "_speak_result", readout)
+    dictation = AsyncMock()
+    monkeypatch.setattr(service, "resolve_speech_credential", dictation)
+    assert await relay._request_review_confirmation(
+        None, "ask", relay.generation, expected=review
+    )
+    assert await event(browser.outbox) == {
+        "type": "review_details_required",
+        "proposal_id": "token",
+    }
+    spoken = readout.await_args.kwargs
+    assert spoken["result"] == review.speech_text
+    assert spoken["navigation_readout"] == review
+    assert spoken["inline_review"] is True
+    assert relay.review_confirmation is None
+    dictation.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("decision", ["approve", "reject", "defer", "dismiss"])
+async def test_offered_browser_review_delivers_attributed_text(monkeypatch, decision):
+    from app.contracts.confirmation import (
+        VOICE_REVIEW_OBSERVATIONS,
+        voice_observation_receipt,
+    )
+
+    observation = VOICE_REVIEW_OBSERVATIONS[decision]
+    receipt = voice_observation_receipt(observation)
+    work = AsyncMock(return_value=receipt)
+    relay = native_voice.VoiceRelay(
+        Browser(),
+        Provider(),
+        native_voice.VoiceScope("caller", "workspace", "", "thread"),
+        work=work,
+        check=AsyncMock(),
+        conversational_review=True,
+        review_via_controls=True,
+    )
+    review = VoiceReviewReadout(
+        "Create a record", "work", "run", "token", "track", "a" * 64
+    )
+    relay.offered_review = (review.proposal_id, review.fingerprint)
+    monkeypatch.setattr(relay, "_current_review", AsyncMock(return_value=review))
+    monkeypatch.setattr(relay, "_function_output", AsyncMock())
+    monkeypatch.setattr(relay, "_speak_result", AsyncMock())
+    assert await relay._request_review_confirmation("call", decision, relay.generation)
+    work.assert_awaited_once_with(
+        relay.scope, "call", observation, observation_review=review
+    )
+    relay._function_output.assert_awaited_once_with("call", receipt)
+    assert relay.review_confirmation is None
+
+    relay._speak_result.assert_awaited_once_with(
+        relay.generation, result=receipt, read_back=True
+    )
+    assert await relay._request_review_confirmation(
+        "repeat", decision, relay.generation
+    )
+    assert work.await_count == relay._speak_result.await_count == 1
+    other = "defer" if decision == "approve" else "approve"
+    work.return_value = voice_observation_receipt(VOICE_REVIEW_OBSERVATIONS[other])
+    assert await relay._request_review_confirmation("changed", other, relay.generation)
+    assert work.await_count == relay._speak_result.await_count == 2
+
+
+def test_initial_conversational_offer_reserves_full_field_readback_for_details():
+    review = VoiceReviewReadout(
+        "add Juniper with notes: a placeholder for testing",
+        "work",
+        "run",
+        "token",
+        "track",
+        "digest",
+        creation={"title": "Juniper"},
+        destination_label="Smoke Tasks",
+    )
+    assert (
+        review.conversational_question
+        == "Would you like to add Juniper to Smoke Tasks?"
+    )
+    assert "placeholder" in review.speech_text

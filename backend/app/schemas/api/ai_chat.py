@@ -128,6 +128,12 @@ class PageContext(BaseModel):
     model_config = {"extra": "forbid"}
 
 
+class ChatReviewReplyRequest(BaseModel):
+    proposal_id: str = Field(min_length=1, max_length=128)
+    text: str = Field(min_length=1, max_length=8000)
+    model_config = {"extra": "forbid"}
+
+
 class SendMessageRequest(BaseModel):
     """Body for POST /api/chat/threads/{id}/messages — send a user turn.
 

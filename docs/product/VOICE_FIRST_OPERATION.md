@@ -4,13 +4,11 @@ Browser calls use the signed-in account’s local time for a short greeting when
 available. For hands-free record changes, open **Permissions** in the chat composer, choose **Custom**, check apps or individual private lists you own and choose **Use Custom**. An app checkbox selects its currently eligible lists. You can then say “Add wrapping
 up the proposal to my to-dos for today.” The resident resolves the request,
 uses the normal workspace model assignments and checks the saved result before
-speaking. With **Ask for approval**, eligible writes are reviewed aloud. The call
-reads the proposed values, including each digit of a numeric text identifier.
-The call asks about the action directly, such as “Would you like me to add
-‘Review the proposal’ to Today?” Say “yes, please” to approve or “no, thanks”
-to decline. You can also give a correction in the same reply. For example,
-“Actually, call it ‘Review the estimate’” prepares a new proposal and you hear
-the revised title before deciding. Ask to hear the details again at any point in the review. You can leave the review details in chat closed.
+speaking. With **Ask for approval**, Integral asks a short question about eligible
+changes. Speak naturally to express agreement, refusal, a correction or a wish
+to move on. Full proposal details are available on request and inline.
+A direct authenticated decision is still required for approval or rejection.
+The current browser implementation does not yet qualify hands-free decisions.
 
 During a call, the call controls take the place of dictation in the chat composer. In a narrow sidebar, use the microphone icon to mute or unmute and the red stop button to end the call. Dictation returns when the call ends.
 
@@ -26,8 +24,10 @@ Say “Hang up now” or “Please end this call” to finish without using the 
 
 A separate spoken lookup can join the same chat queue while the first lookup runs. A correction targets the current request. An explicit question about progress reads its status. If a separate follow-up arrives after its preceding voice request has verifiably succeeded, the workspace assistant can submit it to the same conversation. Selected profiles retain their own continuation limits. A second call for the same signed-in user reports that the first call is still open.
 
-A caller can schedule a one-time text reminder in the bound chat entirely by voice. Integral reads the message and local schedule, then independently verifies the spoken answer. The chat card stays synchronized. A new call on that chat can recover one still-pending reminder.
+A caller can request a one-time text reminder in the bound conversation. Integral can read the proposed message and local schedule; direct inline review remains necessary when approval is required. A later call can recover the current pending review. Hands-free reminder approval remains an acceptance target.
 
+
+A browser call keeps pending changes inline. Users can reply Yes, No or Not yet in chat while connected, or open **View details**. Hands-free approval requires a supported caller-issued decision bound to the displayed revision. Spoken-only scenarios below remain acceptance targets.
 
 ## Voice-first behavior and qualification
 

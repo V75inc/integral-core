@@ -57,6 +57,18 @@ describe('approval queue refresh', () => {
     expect(result.current.current?.status).toBe('approved');
   });
 
+  it('requires an explicit inline confirmation bound to the same high-impact proposal', async () => {
+    vi.mocked(getStagingTokenState).mockResolvedValue({ requires_strong_confirmation: true } as never);
+    vi.mocked(blessStagingToken).mockResolvedValue({ ok: true, consumed: true } as never);
+    const { result } = renderHook(() => usePromptQueue());
+    await settled();
+    await act(async () => { await result.current.approveWrite(); });
+    expect(result.current.strongReviewToken).toBe('token-a');
+    expect(blessStagingToken).not.toHaveBeenCalled();
+    await act(async () => { await result.current.approveWrite('token-a'); });
+    expect(blessStagingToken).toHaveBeenCalledWith('token-a', { strongConfirmation: true });
+  });
+
   it('keeps an applied result distinct from a failed review refresh', async () => {
     vi.mocked(getStagingTokenState).mockResolvedValue({ requires_strong_confirmation: false } as never);
     vi.mocked(blessStagingToken).mockResolvedValue({ok: true, consumed: true, staged_change: {state: 'consumed'}, execute_result: {ok: true}} as never);

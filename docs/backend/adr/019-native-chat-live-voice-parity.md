@@ -19,7 +19,7 @@ caller what happened.
 
 Engaging a live call makes speech the primary way Integral communicates for
 the duration of that call. This applies inside the app, even with chat visible.
-Typing, attaching a file or clicking an approval card contributes to the same
+Typing, attaching a file or answering an inline review contributes to the same
 conversation and leaves the call in voice. Honor an explicit request to put
 details in writing. The authenticated adapter exposes the actions it can
 perform, such as opening a browser route or performing independent confirmation.
@@ -93,11 +93,8 @@ and target. A later preference change cannot approve an earlier request.
 Published profiles and connector calls cannot borrow this workspace-assistant
 preference. The canonical writer validates the effect and records the outcome.
 
-For an eligible pending review, the call voices the exact proposed change and
-captures the caller’s reply after playback. The configured Speech to Text
-provider independently recognizes an unqualified English affirmative or
-negative. Ambiguity, a correction, expired scope or unavailable verification
-leaves the change pending. A supported revision needs a fresh decision.
+Native chat presents the same inline proposal before, during and after a browser call. A direct reply resolves one current pending proposal. **View details** opens only on request. The audio event identifies a caller turn. Its tool arguments are model output. Core keeps an unverifiable spoken choice pending. Browser review does not use the workspace dictation assignment.
+A supported revision needs a fresh decision.
 A private record plus one one-time reminder to the same chat can be reviewed
 together. Execution and recovery use the batch journal, including partial
 completion. More complex batches retain detailed review.

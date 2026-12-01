@@ -1535,3 +1535,31 @@ async def test_live_audio_frame_is_discarded_if_call_closes_during_authorization
     session.append_audio = AsyncMock()
     await host.audio(bytes(4800))
     session.append_audio.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_live_long_result_stays_spoken_until_visual_review_is_needed():
+    from app.services.native_live_voice_relay import NativeLiveVoiceRelay
+    from app.services.native_voice_review import VoiceReviewReadout
+    from tests.test_native_voice import Browser
+
+    relay = NativeLiveVoiceRelay(
+        Browser(),
+        OpenAILiveSession(FakeSocket(), "gpt-live-1.1"),
+        VoiceScope("caller", "workspace", "", "thread"),
+        check=AsyncMock(),
+    )
+    relay._append = AsyncMock(return_value=True)
+    await relay._speak_result(
+        relay.generation, result="Four records are due today. " * 20
+    )
+    narration = relay._append.await_args.args[0]
+    assert "Four records are due today." in narration
+    assert "chat" not in narration and "screen" not in narration
+    review = VoiceReviewReadout("private detail", "w", "r", "p", "t", "digest")
+    await relay._speak_result(
+        relay.generation, navigation_readout=review, inline_review=True
+    )
+    direction = relay._append.await_args.args[0]
+    assert "Open View details" in direction
+    assert "private detail" not in direction

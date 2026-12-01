@@ -612,6 +612,46 @@ async def _resolve_owned_chat_work_item(
 
 
 @endpoint(
+    "/chat/threads/{thread_id}/review-reply",
+    methods=["POST"],
+    auth=True,
+    tags=["AI Chat"],
+)
+async def reply_to_chat_review(
+    request: Request, thread_id: str, proposal_id: str, text: str
+):
+    """Answer the displayed review as the signed-in user, including while its work is parked."""
+    from app.agentive.services.approval_decisions import respond_to_chat_review
+    from app.schemas.api.ai_chat import ChatReviewReplyRequest
+
+    try:
+        reply = ChatReviewReplyRequest(proposal_id=proposal_id, text=text)
+    except ValueError as exc:
+        raise BadRequestError(
+            message="Submit the displayed proposal and a short reply."
+        ) from exc
+    user_id, _ = _resolve_principal(request)
+    thread = await _resolve_owned_thread(thread_id, user_id, fresh=True)
+    workspace_id = await _resolve_turn_workspace(request, user_id, thread)
+    if thread.provider_id != "integral_native" or not workspace_id:
+        raise BadRequestError(
+            message="Open the proposal in its native workspace conversation."
+        )
+    if profile := getattr(thread, "agent_profile_key", ""):
+        from app.agentive.services.profile_management import require_native_chat_profile
+
+        await require_native_chat_profile(workspace_id, user_id, profile)
+    return await respond_to_chat_review(
+        principal=user_id,
+        workspace=workspace_id,
+        thread=thread,
+        proposal_id=reply.proposal_id,
+        text=reply.text,
+        request=request,
+    )
+
+
+@endpoint(
     "/chat/threads/{thread_id}/mandate-reviews",
     methods=["GET"],
     auth=True,
@@ -3163,8 +3203,8 @@ async def _start_user_turn(
             else:
                 staging_instruction = (
                     "This conversation has staged actions awaiting the user's "
-                    "decision. For a clear approval or rejection of an item, "
-                    "call integral_resolve_pending_write with its item_reference. "
+                    "decision. The user can answer the displayed review directly or use its controls. "
+                    "A relay or tool invocation cannot supply the human decision. "
                     "Do not infer a decision from questions or ambiguous wording. "
                     "After approval, verify the saved result before confirming."
                     if native_turn

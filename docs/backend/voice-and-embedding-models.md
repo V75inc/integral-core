@@ -158,17 +158,13 @@ disconnecting the call, muting the assistant, or cancelling delegated work.
 A new call starts with the microphone unmuted. Mute does not recall audio that
 has already been sent.
 
-The workspace assistant can read a supported reversible edit of the record
-you selected by voice. For an explicit approve or reject request, a compatible
-browser plays the verified proposal and one short question in the configured
-call voice. The caller can say “go ahead” or “no thanks.”
-The configured batch-capable Speech to Text model independently recognizes
-your response. Only a matching, unexpired confirmation for that
-exact current proposal enters the shared approval service. Other changes use
-the authenticated approval card. Model tool calls and ordinary spoken
-acknowledgments have no approval authority. Ending a call does not cancel a
-pending approval. This pilot does not enable phone or WhatsApp voice.
-
+Integral can discuss an eligible staged change during a browser call. The
+Realtime model uses the live audio interaction to interpret the response.
+A spoken interpretation leaves the proposal pending. Approval or rejection
+requires a direct authenticated reply in the inline review or its controls.
+No separate Speech to Text role is needed to discuss a proposal; that role
+serves chat dictation. Ending a call leaves the pending review available.
+Independently verified spoken-only approval remains an acceptance target.
 
 ### Live voice tool boundary
 

@@ -43,6 +43,7 @@ from app.services.openai_voice_protocol import (
     LiveTaskRequest,
     LiveTranscript,
 )
+from app.services.voice_conversation import VOICE_CONVERSATION
 
 logger = logging.getLogger(__name__)
 _LIVE_OUTPUT_QUIET_SECONDS = 0.35
@@ -605,7 +606,11 @@ class NativeLiveVoiceRelay(VoiceRelay):
             if isinstance(navigation_readout, _PendingReviewNotice)
             else navigation_readout
         )
-        if self.conversational_review and isinstance(review, VoiceReviewReadout):
+        if kwargs.get("inline_review") and isinstance(review, VoiceReviewReadout):
+            # Live commentary may truncate or paraphrase. Keep private proposal
+            # details on the authenticated inline surface on this transport.
+            result = "I’ve prepared a change. Open View details to review it."
+        elif self.conversational_review and isinstance(review, VoiceReviewReadout):
             await super()._speak_result(
                 generation,
                 result=result,
@@ -617,11 +622,9 @@ class NativeLiveVoiceRelay(VoiceRelay):
         if not text:
             return
         if len(text.encode()) > 360:
-            text = _short(text, 350) + (
-                " … Remaining details are in the chat."
-                if self.scope.actions.open_page
-                else " … Ask for more detail if needed."
-            )
+            # This bounded passage is context for synthesis, never a script to
+            # recite mid-word or a reason to redirect a caller to another surface.
+            text = _short(text, 350).rsplit(" ", 1)[0] + " …"
         receipt = self.result_receipts.get(work_id) if work_id else None
         if isinstance(navigation_readout, (_PendingReviewNotice, _WorkProgressNotice)):
             receipt = navigation_readout.receipt
@@ -631,7 +634,8 @@ class NativeLiveVoiceRelay(VoiceRelay):
         if delegation_id in self._local_continuation_ids:
             delegation_id = None
         offered = await self._append(
-            "Report this verified result naturally and accurately: " + text,
+            "Give the main finding in your own voice. Use only complete facts from this verified result: "
+            + text,
             spoken=True,
             delegation_id=delegation_id,
         )
@@ -666,7 +670,8 @@ class NativeLiveVoiceRelay(VoiceRelay):
         await self.host.start(
             voice=CALL_VOICE,
             instructions=(
-                "You are the Integral voice interface. Speak like a friendly familiar colleague, warm, relaxed, concise and informal. Greet once at the start, never again during the call. "
+                VOICE_CONVERSATION
+                + "Speak like a friendly familiar colleague. Greet once at the start. "
                 "Answer ordinary conversation directly. Delegate every request involving "
                 "Integral data or actions to the host, including read-only lookups. "
                 "While a task is running, delegate explicit follow-ups and corrections even when related to earlier work. "
