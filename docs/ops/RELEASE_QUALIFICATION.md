@@ -80,6 +80,36 @@ artifact or downstream Integral One/Business qualification. The browser
 retains the direct inline review, including during voice calls. The exact
 candidate PR must run its own full qualification gates.
 
+### Published rc67 candidate
+
+Core `0.1.1rc67` is published on
+[TestPyPI](https://test.pypi.org/project/integral-core/0.1.1rc67/).
+The release tag identifies main commit
+`1c658b00ab6679a796bf045c5a0dbccbd5d9d0a9`.
+The published wheel SHA-256 is
+`6e70b8d60cd89e977bbc730bf7c8dcd209ce9a6706a5bdc25e191c71b2325136`.
+
+The exact published wheel passed fresh installation and ordinary browser
+App, Track, record and dashboard smoke checks. The integrated source candidate
+passed the full local gate (12,281 backend cases, 1,495 skipped, zero failures
+or errors; 3,361 frontend tests), independent artifacts, dependency audit,
+and hosted PostgreSQL and Docker checks. A disposable managed installation
+also passed checkpoint-reviewed backup and restore with persisted record
+readback. Integral One's separate
+[0.1.15 candidate PR](https://github.com/V75inc/integral-one/pull/26)
+pins this published wheel and passed the native Mac and Windows development
+qualification workflows, including upgrade from rc66. These installers are
+unsigned development artifacts, not public release candidates.
+
+A fresh audit after rc67 publication identified newly listed blocking frontend
+dependency advisories. Treat rc67 and its matching installers as development
+candidates. The rc68 preparation updates the affected packages; its artifact must be
+qualified independently before publication or downstream pinning.
+
+The final-version policy routes pre-releases to TestPyPI and final versions to
+PyPI. The final Core artifact needs independent verification of its own
+identity, and signed downstream release approval remains separate.
+
 **Remaining promotion requirements:** repeat provider/connector acceptance with
 authorized test destinations; qualify the exact installable release on each
 advertised platform, including backup/upgrade/restore; qualify required hosted

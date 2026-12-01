@@ -6,7 +6,11 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
-## 0.1.1rc67 — candidate (not published)
+## 0.1.1rc68 — candidate (unpublished)
+
+- Update React Router and the ESLint subprocess dependency to patched releases after the fresh release audit identified new blocking frontend advisories.
+
+## 0.1.1rc67 — TestPyPI pre-release
 
 - Present staged changes inline in native chat before, during and after a call. A direct conversational reply can approve, reject or defer the single reviewed proposal. Users can discuss the change, revise an editable record, expand **View details**, and complete stronger review when required. Show verified completion receipts once.
 - Reconcile historical approval states so resolved proposals do not block new requests.
