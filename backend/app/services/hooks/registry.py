@@ -15,8 +15,6 @@ from contextvars import ContextVar, Token
 from dataclasses import dataclass
 from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Tuple
 
-from app.utils.time import utc_now_iso
-
 # HookMisconfiguredError imported lazily inside functions to avoid circular:
 # registry → errors → api.errors → api.__init__ → entries_precompute → registry (partial)
 
@@ -1674,9 +1672,8 @@ class ToolContext:
         if getattr(self, "read_only", False):
             return None
         from app.middleware.permissions_cache import isolated_permissions_cache
-        from app.models.edges import HAS_ATTACHMENT
-        from app.models.nodes import Attachment
-        from app.services.attachment_storage import get_attachment_storage_service
+        from app.services.attachment_entry_write import AttachmentEntryReadonlyError
+        from app.services.entry_attachment_files import attach_entry_file
         from app.services.permissions import resolve_role
 
         with isolated_permissions_cache():
@@ -1687,41 +1684,13 @@ class ToolContext:
             if role not in ("owner", "admin", "editor"):
                 return None
 
-        attachment = await Attachment.create(
-            filename=filename,
-            mime_type=mime_type,
-            size=len(content),
-            storage_key="",
-            source_type="file",
-            external_url="",
-            uploaded_by=self.user_id,
-            scan_status="pending",
-            metadata_status="pending",
-            created_at=utc_now_iso(),
-        )
-        storage = get_attachment_storage_service()
         try:
-            stored = await storage.save_attachment(
-                entry_id=ent.id,
-                attachment_id=attachment.id,
-                filename=filename,
-                content=content,
+            attachment = await attach_entry_file(
+                ent, self.user_id, filename, mime_type, content
             )
-        except Exception:  # noqa: BLE001
-            await attachment.delete()
-            raise
-        attachment.storage_key = str(stored.get("path") or "")
-        await attachment.save()
-        await ent.connect(
-            attachment,
-            edge=HAS_ATTACHMENT,
-            attached_at=utc_now_iso(),
-            attached_by=self.user_id,
-        )
-        if attachment.id not in (ent.attachment_ids or []):
-            ent.attachment_ids = list(ent.attachment_ids or []) + [attachment.id]
-            await ent.save()
-        return attachment.id
+            return attachment.id
+        except AttachmentEntryReadonlyError:
+            return None
 
     async def document_render(
         self,
@@ -1817,7 +1786,7 @@ class ToolContext:
     async def clear_member_assigned_form_prompt(self, member_user_id: str) -> bool:
         """Clear pending member assigned-form URL on a user (bundle hook side effect)."""
         from app.models.nodes import User
-        from app.services.onboarding_prompt import clear_pending_onboarding_form
+        from app.services.assigned_form_prompt import clear_pending_assigned_form
 
         uid = str(member_user_id or "").strip()
         if not uid:
@@ -1825,7 +1794,7 @@ class ToolContext:
         user = await User.get(uid)
         if user is None:
             return False
-        cleared = await clear_pending_onboarding_form(user)
+        cleared = await clear_pending_assigned_form(user)
         if cleared:
             from app.services.credential_delivery import _save_user_node
             from app.utils.time import utc_now_iso
@@ -1833,10 +1802,6 @@ class ToolContext:
             user.updated_at = utc_now_iso()
             await _save_user_node(user)
         return cleared
-
-    async def clear_pending_onboarding_form_for_user(self, member_user_id: str) -> bool:
-        """Backward-compatible alias for :meth:`clear_member_assigned_form_prompt`."""
-        return await self.clear_member_assigned_form_prompt(member_user_id)
 
     async def is_workspace_administrator(self) -> bool:
         """True when the caller is workspace owner or admin."""
@@ -2039,53 +2004,8 @@ class ToolContext:
             return {"signature_png_b64": ""}
         return {"signature_png_b64": base64.b64encode(png).decode("ascii")}
 
-    async def esign_contract_decision(self, payload: Dict[str, Any]) -> Dict[str, Any]:
-        """Accept or reject a contract on a form entry (canvas sign + artifacts)."""
-        from app.models.nodes import Entry
-        from app.services.esign.contract_decision import (
-            accept_contract_canvas,
-            reject_contract,
-            resolve_places_for_form,
-            try_docusign_accept,
-        )
+    async def run_host_tool(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """Invoke the trusted host handler bound to this dispatched write tool."""
+        from app.services.host_hooks import run_bound_host_tool
 
-        action = str(payload.get("action") or "").strip().lower()
-        form_entry_id = str(payload.get("form_entry_id") or "").strip()
-        if not form_entry_id:
-            raise ValueError("form_entry_id is required")
-        form_entry = await Entry.get(form_entry_id)
-        if form_entry is None:
-            raise ValueError("Form entry not found")
-
-        if action == "reject":
-            return await reject_contract(
-                form_entry=form_entry,
-                reason=str(payload.get("reason") or ""),
-            )
-
-        if action != "accept":
-            raise ValueError("action must be accept or reject")
-
-        actor_id = str(payload.get("actor_id") or "public").strip() or "public"
-        return_url = str(payload.get("return_url") or "")
-        use_docusign = bool(payload.get("use_docusign"))
-
-        pdf_bytes, places = await resolve_places_for_form(form_entry)
-        if use_docusign:
-            docusign_out = await try_docusign_accept(
-                pdf_bytes=pdf_bytes,
-                form_entry=form_entry,
-                places=places,
-                return_url=return_url,
-            )
-            if docusign_out is not None:
-                return docusign_out
-
-        signature_png = str(payload.get("signature_png") or "")
-        return await accept_contract_canvas(
-            form_entry=form_entry,
-            signature_png=signature_png,
-            actor_id=actor_id,
-            places=places,
-            pdf_bytes=pdf_bytes,
-        )
+        return await run_bound_host_tool(self, payload)

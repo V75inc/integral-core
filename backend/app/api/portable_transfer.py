@@ -1,5 +1,7 @@
 """Shared App/Track archive transport; all graph work stays in services."""
 
+import json
+
 from fastapi import Request
 from fastapi.responses import Response
 from jvspatial.api import endpoint
@@ -10,10 +12,9 @@ from app.api.utils import resolve_principal_id
 from app.schemas.portable_transfer import ExportSelection
 from app.services.portable_archive import MAX_ARCHIVE_BYTES
 from app.services.portable_transfer import (
-    archive_summary,
-    export_resources,
+    export_download,
     import_resources,
-    read_archive,
+    preview_resources,
 )
 from app.services.request_scope import resolve_workspace_id_from_request
 
@@ -49,34 +50,44 @@ async def export_portable_resources(request: Request) -> Response:
         raise BadRequestError(
             message="Select Apps or Tracks and a valid export option"
         ) from exc
-    content = await export_resources(
+    content, omitted = await export_download(
         user_id=user_id, workspace_id=workspace_id, selection=body
     )
-    return Response(
-        content=content,
-        media_type="application/zip",
-        headers={
-            "Content-Disposition": f'attachment; filename="integral-{body.kind}s-{body.mode}.integral.zip"',
-            "Cache-Control": "no-store",
-        },
-    )
+    mode = "partial" if omitted else body.mode
+    headers = {
+        "Content-Disposition": f'attachment; filename="integral-{body.kind}s-{mode}.integral.zip"',
+        "Cache-Control": "no-store",
+    }
+    if body.allow_incomplete:
+        # Transport only a bounded sample of already authorized record labels.
+        labels = [label[:160] for label in omitted[:48]]
+        while len(json.dumps(labels)) > 3500:
+            labels.pop()
+        headers["X-Integral-Skipped-Entries"] = json.dumps(labels)
+        headers["X-Integral-Skipped-Entry-Count"] = str(len(omitted))
+    return Response(content=content, media_type="application/zip", headers=headers)
 
 
 @endpoint("/portable/preview", methods=["POST"], auth=True, tags=["Portability"])
 async def preview_portable_resources(request: Request) -> dict:
     """Validate an archive without creating resources."""
-    await _scope(request)
-    archive, _ = await read_archive(await _archive_body(request))
-    return archive_summary(archive)
+    user_id, workspace_id = await _scope(request)
+    return await preview_resources(
+        user_id=user_id, workspace_id=workspace_id, data=await _archive_body(request)
+    )
 
 
 @endpoint("/portable/import", methods=["POST"], auth=True, tags=["Portability"])
 async def import_portable_resources(request: Request) -> dict:
     """Import new private copies in the currently authenticated workspace."""
     user_id, workspace_id = await _scope(request)
+    include_data = request.query_params.get("include_data", "true")
+    if include_data not in {"true", "false"}:
+        raise BadRequestError(message="include_data must be true or false")
     return await import_resources(
         user_id=user_id,
         workspace_id=workspace_id,
         data=await _archive_body(request),
         app_id=request.query_params.get("app_id", ""),
+        include_data=include_data == "true",
     )

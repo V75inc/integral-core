@@ -105,7 +105,7 @@
     ],
     "source": "backend/app/agentive/api/channels.py",
     "handler": "list_channel_identities",
-    "line": 60
+    "line": 81
   },
   {
     "path": "/agentive/channels/identities",
@@ -114,7 +114,7 @@
     ],
     "source": "backend/app/agentive/api/channels.py",
     "handler": "create_channel_identity",
-    "line": 80
+    "line": 98
   },
   {
     "path": "/agentive/channels/identities/resolve",
@@ -123,7 +123,7 @@
     ],
     "source": "backend/app/agentive/api/channels.py",
     "handler": "resolve_identity",
-    "line": 243
+    "line": 261
   },
   {
     "path": "/agentive/channels/identities/{identity_id}",
@@ -132,7 +132,7 @@
     ],
     "source": "backend/app/agentive/api/channels.py",
     "handler": "delete_channel_identity",
-    "line": 159
+    "line": 177
   },
   {
     "path": "/agentive/channels/identities/{identity_id}/verify",
@@ -141,7 +141,7 @@
     ],
     "source": "backend/app/agentive/api/channels.py",
     "handler": "verify_channel_identity",
-    "line": 193
+    "line": 211
   },
   {
     "path": "/agentive/channels/identities/{identity_id}/verify-link-token",
@@ -150,7 +150,70 @@
     ],
     "source": "backend/app/agentive/api/channels.py",
     "handler": "verify_link_token",
-    "line": 395
+    "line": 413
+  },
+  {
+    "path": "/agentive/channels/whatsapp/binding",
+    "methods": [
+      "GET"
+    ],
+    "source": "backend/app/agentive/api/channels.py",
+    "handler": "get_whatsapp_channel_binding_endpoint",
+    "line": 474
+  },
+  {
+    "path": "/agentive/channels/whatsapp/binding",
+    "methods": [
+      "PUT"
+    ],
+    "source": "backend/app/agentive/api/channels.py",
+    "handler": "save_whatsapp_channel_binding_endpoint",
+    "line": 539
+  },
+  {
+    "path": "/agentive/channels/whatsapp/binding/calling",
+    "methods": [
+      "PUT"
+    ],
+    "source": "backend/app/agentive/api/channels.py",
+    "handler": "set_whatsapp_calling_endpoint",
+    "line": 608
+  },
+  {
+    "path": "/agentive/channels/whatsapp/binding/calling/service",
+    "methods": [
+      "PUT"
+    ],
+    "source": "backend/app/agentive/api/channels.py",
+    "handler": "set_whatsapp_voice_service_endpoint",
+    "line": 664
+  },
+  {
+    "path": "/agentive/channels/whatsapp/binding/reachability",
+    "methods": [
+      "GET"
+    ],
+    "source": "backend/app/agentive/api/channels.py",
+    "handler": "get_whatsapp_line_reachability_endpoint",
+    "line": 514
+  },
+  {
+    "path": "/agentive/channels/whatsapp/binding/webhook",
+    "methods": [
+      "POST"
+    ],
+    "source": "backend/app/agentive/api/channels.py",
+    "handler": "reregister_whatsapp_webhook_endpoint",
+    "line": 733
+  },
+  {
+    "path": "/agentive/channels/whatsapp/binding/{binding_id}",
+    "methods": [
+      "DELETE"
+    ],
+    "source": "backend/app/agentive/api/channels.py",
+    "handler": "disable_whatsapp_channel_binding_endpoint",
+    "line": 773
   },
   {
     "path": "/agentive/channels/whatsapp/verify-initiate",
@@ -159,7 +222,7 @@
     ],
     "source": "backend/app/agentive/api/channels.py",
     "handler": "whatsapp_verify_initiate",
-    "line": 282
+    "line": 300
   },
   {
     "path": "/agentive/channels/whatsapp/verify-otp",
@@ -168,7 +231,16 @@
     ],
     "source": "backend/app/agentive/api/channels.py",
     "handler": "whatsapp_verify_otp",
-    "line": 308
+    "line": 326
+  },
+  {
+    "path": "/agentive/channels/whatsapp/webhook",
+    "methods": [
+      "POST"
+    ],
+    "source": "backend/app/agentive/api/channels.py",
+    "handler": "whatsapp_channel_webhook",
+    "line": 820
   },
   {
     "path": "/agentive/chat/message",
@@ -180,13 +252,94 @@
     "line": 50
   },
   {
+    "path": "/workspace/agent-profiles",
+    "methods": [
+      "GET"
+    ],
+    "source": "backend/app/agentive/api/connection_profiles.py",
+    "handler": "get_profiles",
+    "line": 41
+  },
+  {
+    "path": "/workspace/agent-profiles",
+    "methods": [
+      "POST"
+    ],
+    "source": "backend/app/agentive/api/connection_profiles.py",
+    "handler": "create_profile",
+    "line": 87
+  },
+  {
+    "path": "/workspace/agent-profiles/bind",
+    "methods": [
+      "POST"
+    ],
+    "source": "backend/app/agentive/api/connection_profiles.py",
+    "handler": "bind_profile",
+    "line": 80
+  },
+  {
+    "path": "/workspace/agent-profiles/draft",
+    "methods": [
+      "PUT"
+    ],
+    "source": "backend/app/agentive/api/connection_profiles.py",
+    "handler": "save_profile_draft",
+    "line": 49
+  },
+  {
+    "path": "/workspace/agent-profiles/native-chat",
+    "methods": [
+      "PUT"
+    ],
+    "source": "backend/app/agentive/api/connection_profiles.py",
+    "handler": "set_native_chat_profiles",
+    "line": 101
+  },
+  {
+    "path": "/workspace/agent-profiles/publish",
+    "methods": [
+      "POST"
+    ],
+    "source": "backend/app/agentive/api/connection_profiles.py",
+    "handler": "publish_profile",
+    "line": 71
+  },
+  {
+    "path": "/workspace/agent-profiles/test",
+    "methods": [
+      "POST"
+    ],
+    "source": "backend/app/agentive/api/connection_profiles.py",
+    "handler": "test_profile_draft",
+    "line": 60
+  },
+  {
+    "path": "/workspace/agent-profiles/workspace-assistant",
+    "methods": [
+      "PUT"
+    ],
+    "source": "backend/app/agentive/api/connection_profiles.py",
+    "handler": "rename_workspace_assistant",
+    "line": 115
+  },
+  {
+    "path": "/agentive/connector-packages/{package_id}/oauth/start",
+    "methods": [
+      "POST"
+    ],
+    "source": "backend/app/agentive/api/connectors.py",
+    "handler": "post_package_oauth_start",
+    "line": 3222
+  },
+  {
     "path": "/agentive/connectors",
     "methods": [
       "GET"
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "list_connectors",
-    "line": 568
+    "line": 625
   },
   {
     "path": "/agentive/connectors",
@@ -195,7 +348,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "post_create_connector",
-    "line": 191
+    "line": 230
   },
   {
     "path": "/agentive/connectors/catalog",
@@ -204,7 +357,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "list_connector_catalog_endpoint",
-    "line": 241
+    "line": 280
   },
   {
     "path": "/agentive/connectors/catalog/{slug}",
@@ -213,7 +366,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "get_connector_catalog_entry_endpoint",
-    "line": 269
+    "line": 308
   },
   {
     "path": "/agentive/connectors/catalog/{slug}/install",
@@ -222,7 +375,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "install_connector_from_catalog_endpoint",
-    "line": 295
+    "line": 334
   },
   {
     "path": "/agentive/connectors/gmail/oauth/callback",
@@ -231,7 +384,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "post_gmail_oauth_callback",
-    "line": 2953
+    "line": 3358
   },
   {
     "path": "/agentive/connectors/gmail/oauth/start",
@@ -240,7 +393,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "post_gmail_oauth_start",
-    "line": 2917
+    "line": 3304
   },
   {
     "path": "/agentive/connectors/mcp/mount",
@@ -249,7 +402,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "mount_mcp_connector_endpoint",
-    "line": 850
+    "line": 907
   },
   {
     "path": "/agentive/connectors/mcp/registry/mount",
@@ -258,7 +411,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "mount_mcp_from_registry_endpoint",
-    "line": 2263
+    "line": 2419
   },
   {
     "path": "/agentive/connectors/mcp/registry/preview",
@@ -267,7 +420,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "preview_mcp_registry_mount_endpoint",
-    "line": 2233
+    "line": 2389
   },
   {
     "path": "/agentive/connectors/mcp/registry/search",
@@ -276,7 +429,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "search_mcp_registry_endpoint",
-    "line": 2171
+    "line": 2327
   },
   {
     "path": "/agentive/connectors/mcp/registry/servers",
@@ -285,7 +438,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "get_mcp_registry_server_endpoint",
-    "line": 2209
+    "line": 2365
   },
   {
     "path": "/agentive/connectors/quickbooks/authorize",
@@ -294,7 +447,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "post_quickbooks_authorize",
-    "line": 2680
+    "line": 2836
   },
   {
     "path": "/agentive/connectors/quickbooks/callback",
@@ -303,7 +456,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "post_quickbooks_callback",
-    "line": 2729
+    "line": 2903
   },
   {
     "path": "/agentive/connectors/{connector_id}",
@@ -312,7 +465,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "delete_connector_by_id",
-    "line": 756
+    "line": 813
   },
   {
     "path": "/agentive/connectors/{connector_id}",
@@ -321,7 +474,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "get_connector_by_id",
-    "line": 464
+    "line": 521
   },
   {
     "path": "/agentive/connectors/{connector_id}",
@@ -330,7 +483,16 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "patch_connector",
-    "line": 647
+    "line": 704
+  },
+  {
+    "path": "/agentive/connectors/{connector_id}/actions/{action_name}",
+    "methods": [
+      "GET"
+    ],
+    "source": "backend/app/agentive/api/connectors.py",
+    "handler": "get_connector_read_action",
+    "line": 3518
   },
   {
     "path": "/agentive/connectors/{connector_id}/bindings",
@@ -339,7 +501,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "list_bindings",
-    "line": 2529
+    "line": 2685
   },
   {
     "path": "/agentive/connectors/{connector_id}/bindings",
@@ -348,7 +510,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "post_create_binding",
-    "line": 2376
+    "line": 2532
   },
   {
     "path": "/agentive/connectors/{connector_id}/bindings/{track_id}",
@@ -357,7 +519,16 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "delete_binding",
-    "line": 2592
+    "line": 2748
+  },
+  {
+    "path": "/agentive/connectors/{connector_id}/configuration",
+    "methods": [
+      "POST"
+    ],
+    "source": "backend/app/agentive/api/connectors.py",
+    "handler": "save_connector_configuration",
+    "line": 3590
   },
   {
     "path": "/agentive/connectors/{connector_id}/gmail/labels",
@@ -366,7 +537,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "get_gmail_labels",
-    "line": 3055
+    "line": 3655
   },
   {
     "path": "/agentive/connectors/{connector_id}/gmail/labels",
@@ -375,7 +546,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "post_gmail_set_labels",
-    "line": 3108
+    "line": 3680
   },
   {
     "path": "/agentive/connectors/{connector_id}/health",
@@ -384,7 +555,16 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "get_mcp_connector_health",
-    "line": 1259
+    "line": 1337
+  },
+  {
+    "path": "/agentive/connectors/{connector_id}/legacy-sync-enabled",
+    "methods": [
+      "PUT"
+    ],
+    "source": "backend/app/agentive/api/connectors.py",
+    "handler": "set_legacy_sync_enabled",
+    "line": 3764
   },
   {
     "path": "/agentive/connectors/{connector_id}/mcp/reauthorize",
@@ -393,7 +573,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "reauthorize_mcp_connector_endpoint",
-    "line": 1095
+    "line": 1152
   },
   {
     "path": "/agentive/connectors/{connector_id}/mcp/refresh",
@@ -402,7 +582,16 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "refresh_mcp_connector_endpoint",
-    "line": 1025
+    "line": 1082
+  },
+  {
+    "path": "/agentive/connectors/{connector_id}/standalone-mcp-enabled",
+    "methods": [
+      "PUT"
+    ],
+    "source": "backend/app/agentive/api/connectors.py",
+    "handler": "set_standalone_mcp_enabled",
+    "line": 3749
   },
   {
     "path": "/agentive/connectors/{connector_id}/tools",
@@ -411,7 +600,7 @@
     ],
     "source": "backend/app/agentive/api/connectors.py",
     "handler": "list_connector_tools",
-    "line": 1321
+    "line": 1399
   },
   {
     "path": "/agentive/conversations/context",
@@ -663,7 +852,7 @@
     ],
     "source": "backend/app/agentive/api/staging.py",
     "handler": "pending_designs_endpoint",
-    "line": 601
+    "line": 624
   },
   {
     "path": "/agentive/staging/designs/discard",
@@ -672,7 +861,7 @@
     ],
     "source": "backend/app/agentive/api/staging.py",
     "handler": "discard_design_endpoint",
-    "line": 618
+    "line": 641
   },
   {
     "path": "/agentive/staging/pending",
@@ -684,13 +873,22 @@
     "line": 298
   },
   {
+    "path": "/agentive/staging/recent-decisions",
+    "methods": [
+      "GET"
+    ],
+    "source": "backend/app/agentive/api/staging.py",
+    "handler": "recent_decisions_endpoint",
+    "line": 319
+  },
+  {
     "path": "/agentive/staging/render-pending",
     "methods": [
       "GET"
     ],
     "source": "backend/app/agentive/api/staging.py",
     "handler": "render_pending_endpoint",
-    "line": 417
+    "line": 440
   },
   {
     "path": "/agentive/staging/render/{token}",
@@ -699,7 +897,7 @@
     ],
     "source": "backend/app/agentive/api/staging.py",
     "handler": "render_token_endpoint",
-    "line": 374
+    "line": 397
   },
   {
     "path": "/agentive/staging/revoke-token",
@@ -735,7 +933,7 @@
     ],
     "source": "backend/app/agentive/api/staging.py",
     "handler": "text_approve_endpoint",
-    "line": 458
+    "line": 481
   },
   {
     "path": "/agentive/staging/token/{token}",
@@ -744,7 +942,7 @@
     ],
     "source": "backend/app/agentive/api/staging.py",
     "handler": "token_state_endpoint",
-    "line": 319
+    "line": 342
   },
   {
     "path": "/agentive/staging/token/{token}/entry-form",
@@ -1302,7 +1500,7 @@
     ],
     "source": "backend/app/api/agent_preferences.py",
     "handler": "get_agent_preference",
-    "line": 60
+    "line": 62
   },
   {
     "path": "/workspaces/{workspace_id}/agent-preference",
@@ -1311,7 +1509,34 @@
     ],
     "source": "backend/app/api/agent_preferences.py",
     "handler": "put_agent_preference",
-    "line": 89
+    "line": 91
+  },
+  {
+    "path": "/workspaces/{workspace_id}/resident-permission",
+    "methods": [
+      "GET"
+    ],
+    "source": "backend/app/api/agent_preferences.py",
+    "handler": "get_resident_permission",
+    "line": 140
+  },
+  {
+    "path": "/workspaces/{workspace_id}/resident-permission",
+    "methods": [
+      "PUT"
+    ],
+    "source": "backend/app/api/agent_preferences.py",
+    "handler": "put_resident_permission",
+    "line": 156
+  },
+  {
+    "path": "/chat/agent-profiles",
+    "methods": [
+      "GET"
+    ],
+    "source": "backend/app/api/ai_chat.py",
+    "handler": "list_native_chat_profiles",
+    "line": 1244
   },
   {
     "path": "/chat/providers",
@@ -1320,7 +1545,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "list_providers",
-    "line": 1062
+    "line": 1022
   },
   {
     "path": "/chat/providers/{provider_id}/agents",
@@ -1329,7 +1554,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "list_provider_agents",
-    "line": 1148
+    "line": 1108
   },
   {
     "path": "/chat/runs/{run_id}/qualification-export",
@@ -1338,7 +1563,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "export_qualification_run",
-    "line": 1074
+    "line": 1034
   },
   {
     "path": "/chat/threads",
@@ -1347,7 +1572,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "list_threads",
-    "line": 1173
+    "line": 1133
   },
   {
     "path": "/chat/threads",
@@ -1356,7 +1581,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "create_thread",
-    "line": 1277
+    "line": 1265
   },
   {
     "path": "/chat/threads/{thread_id}",
@@ -1365,7 +1590,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "delete_thread",
-    "line": 1682
+    "line": 1689
   },
   {
     "path": "/chat/threads/{thread_id}",
@@ -1383,7 +1608,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "rename_thread",
-    "line": 1667
+    "line": 1674
   },
   {
     "path": "/chat/threads/{thread_id}/activity",
@@ -1392,7 +1617,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "thread_activity",
-    "line": 1410
+    "line": 1417
   },
   {
     "path": "/chat/threads/{thread_id}/agent-turn",
@@ -1401,7 +1626,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "agent_turn",
-    "line": 3446
+    "line": 3464
   },
   {
     "path": "/chat/threads/{thread_id}/artifacts/{key}/download",
@@ -1410,7 +1635,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "download_document_draft",
-    "line": 1614
+    "line": 1621
   },
   {
     "path": "/chat/threads/{thread_id}/artifacts/{key}/preview",
@@ -1419,7 +1644,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "preview_document_draft",
-    "line": 1572
+    "line": 1579
   },
   {
     "path": "/chat/threads/{thread_id}/attachments/{attachment_id}/review",
@@ -1428,7 +1653,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "review_chat_attachment",
-    "line": 1532
+    "line": 1539
   },
   {
     "path": "/chat/threads/{thread_id}/cancel",
@@ -1437,7 +1662,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "cancel_thread",
-    "line": 3720
+    "line": 3738
   },
   {
     "path": "/chat/threads/{thread_id}/follow-ups",
@@ -1446,7 +1671,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "get_thread_follow_ups",
-    "line": 1456
+    "line": 1463
   },
   {
     "path": "/chat/threads/{thread_id}/follow-ups",
@@ -1455,7 +1680,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "post_thread_follow_up",
-    "line": 1474
+    "line": 1481
   },
   {
     "path": "/chat/threads/{thread_id}/follow-ups/resume",
@@ -1464,7 +1689,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "resume_thread_follow_ups",
-    "line": 1497
+    "line": 1504
   },
   {
     "path": "/chat/threads/{thread_id}/follow-ups/{client_request_id}",
@@ -1473,7 +1698,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "delete_thread_follow_up",
-    "line": 1511
+    "line": 1518
   },
   {
     "path": "/chat/threads/{thread_id}/harness-sessions/{session_id}/export",
@@ -1482,7 +1707,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "export_harness_session_for_thread",
-    "line": 1106
+    "line": 1066
   },
   {
     "path": "/chat/threads/{thread_id}/mandate-reviews",
@@ -1518,7 +1743,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "send_message",
-    "line": 2447
+    "line": 2454
   },
   {
     "path": "/chat/threads/{thread_id}/system-message",
@@ -1527,7 +1752,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "append_system_message",
-    "line": 3771
+    "line": 3789
   },
   {
     "path": "/chat/threads/{thread_id}/work-items/{work_item_id}/cancel",
@@ -1602,13 +1827,22 @@
     "line": 945
   },
   {
+    "path": "/admin/chat-limits",
+    "methods": [
+      "POST"
+    ],
+    "source": "backend/app/api/ai_configuration.py",
+    "handler": "update_deployment_chat_limits",
+    "line": 175
+  },
+  {
     "path": "/users/me/ai-configuration",
     "methods": [
       "GET"
     ],
     "source": "backend/app/api/ai_configuration.py",
     "handler": "get_configuration",
-    "line": 86
+    "line": 90
   },
   {
     "path": "/users/me/attachment-analysis",
@@ -1617,7 +1851,7 @@
     ],
     "source": "backend/app/api/ai_configuration.py",
     "handler": "get_attachment_analysis_configuration",
-    "line": 40
+    "line": 44
   },
   {
     "path": "/users/me/attachment-analysis",
@@ -1626,7 +1860,7 @@
     ],
     "source": "backend/app/api/ai_configuration.py",
     "handler": "save_attachment_analysis_configuration",
-    "line": 53
+    "line": 57
   },
   {
     "path": "/users/me/conversation-model",
@@ -1635,7 +1869,7 @@
     ],
     "source": "backend/app/api/ai_configuration.py",
     "handler": "conversation_model",
-    "line": 257
+    "line": 274
   },
   {
     "path": "/users/me/embedding-configuration",
@@ -1644,7 +1878,7 @@
     ],
     "source": "backend/app/api/ai_configuration.py",
     "handler": "get_embedding_configuration",
-    "line": 300
+    "line": 317
   },
   {
     "path": "/users/me/embedding-configuration",
@@ -1653,7 +1887,7 @@
     ],
     "source": "backend/app/api/ai_configuration.py",
     "handler": "save_embedding_configuration",
-    "line": 313
+    "line": 330
   },
   {
     "path": "/users/me/embedding-configuration/cancel",
@@ -1662,7 +1896,7 @@
     ],
     "source": "backend/app/api/ai_configuration.py",
     "handler": "cancel_embedding_configuration",
-    "line": 334
+    "line": 351
   },
   {
     "path": "/users/me/embedding-configuration/test",
@@ -1671,7 +1905,7 @@
     ],
     "source": "backend/app/api/ai_configuration.py",
     "handler": "test_embedding_configuration",
-    "line": 355
+    "line": 372
   },
   {
     "path": "/users/me/model-capabilities",
@@ -1680,7 +1914,7 @@
     ],
     "source": "backend/app/api/ai_configuration.py",
     "handler": "capabilities",
-    "line": 171
+    "line": 188
   },
   {
     "path": "/users/me/model-connections",
@@ -1689,7 +1923,7 @@
     ],
     "source": "backend/app/api/ai_configuration.py",
     "handler": "save_connection",
-    "line": 180
+    "line": 197
   },
   {
     "path": "/users/me/model-connections/remove",
@@ -1698,7 +1932,7 @@
     ],
     "source": "backend/app/api/ai_configuration.py",
     "handler": "remove_connection",
-    "line": 209
+    "line": 226
   },
   {
     "path": "/users/me/model-connections/test",
@@ -1707,7 +1941,7 @@
     ],
     "source": "backend/app/api/ai_configuration.py",
     "handler": "test_connection",
-    "line": 193
+    "line": 210
   },
   {
     "path": "/users/me/model-profiles",
@@ -1716,7 +1950,7 @@
     ],
     "source": "backend/app/api/ai_configuration.py",
     "handler": "save_profile",
-    "line": 220
+    "line": 237
   },
   {
     "path": "/users/me/model-profiles/activate",
@@ -1725,7 +1959,7 @@
     ],
     "source": "backend/app/api/ai_configuration.py",
     "handler": "activate_profile",
-    "line": 231
+    "line": 248
   },
   {
     "path": "/users/me/model-profiles/remove",
@@ -1734,7 +1968,7 @@
     ],
     "source": "backend/app/api/ai_configuration.py",
     "handler": "remove_profile",
-    "line": 244
+    "line": 261
   },
   {
     "path": "/users/me/model-routing",
@@ -1743,7 +1977,25 @@
     ],
     "source": "backend/app/api/ai_configuration.py",
     "handler": "configure_routing",
-    "line": 287
+    "line": 304
+  },
+  {
+    "path": "/users/me/realtime-voice-configuration",
+    "methods": [
+      "GET"
+    ],
+    "source": "backend/app/api/ai_configuration.py",
+    "handler": "get_realtime_voice_configuration",
+    "line": 426
+  },
+  {
+    "path": "/users/me/realtime-voice-configuration",
+    "methods": [
+      "POST"
+    ],
+    "source": "backend/app/api/ai_configuration.py",
+    "handler": "save_realtime_voice_configuration",
+    "line": 443
   },
   {
     "path": "/users/me/voice-configuration",
@@ -1752,7 +2004,7 @@
     ],
     "source": "backend/app/api/ai_configuration.py",
     "handler": "get_voice_configuration",
-    "line": 373
+    "line": 390
   },
   {
     "path": "/users/me/voice-configuration",
@@ -1761,7 +2013,7 @@
     ],
     "source": "backend/app/api/ai_configuration.py",
     "handler": "save_voice_configuration",
-    "line": 387
+    "line": 404
   },
   {
     "path": "/extension-view-frame",
@@ -1887,7 +2139,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "create_app",
-    "line": 172
+    "line": 177
   },
   {
     "path": "/apps/{app_id}",
@@ -1896,7 +2148,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "delete_app",
-    "line": 484
+    "line": 489
   },
   {
     "path": "/apps/{app_id}",
@@ -1905,7 +2157,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "get_app",
-    "line": 261
+    "line": 266
   },
   {
     "path": "/apps/{app_id}",
@@ -1914,7 +2166,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "update_app",
-    "line": 448
+    "line": 453
   },
   {
     "path": "/apps/{app_id}/collaborators",
@@ -1923,7 +2175,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "list_app_collaborators",
-    "line": 895
+    "line": 900
   },
   {
     "path": "/apps/{app_id}/collaborators",
@@ -1932,7 +2184,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "add_app_collaborator",
-    "line": 974
+    "line": 979
   },
   {
     "path": "/apps/{app_id}/collaborators/{collaborator_user_id}",
@@ -1941,7 +2193,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "remove_app_collaborator",
-    "line": 1004
+    "line": 1009
   },
   {
     "path": "/apps/{app_id}/collaborators/{collaborator_user_id}",
@@ -1950,7 +2202,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "update_app_collaborator_role",
-    "line": 1029
+    "line": 1034
   },
   {
     "path": "/apps/{app_id}/definition",
@@ -1959,7 +2211,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "get_app_definition",
-    "line": 305
+    "line": 310
   },
   {
     "path": "/apps/{app_id}/definition/preview",
@@ -1968,7 +2220,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "preview_app_definition",
-    "line": 394
+    "line": 399
   },
   {
     "path": "/apps/{app_id}/definition/verify",
@@ -1977,7 +2229,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "verify_app_definition",
-    "line": 338
+    "line": 343
   },
   {
     "path": "/apps/{app_id}/export",
@@ -1986,7 +2238,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "export_app",
-    "line": 430
+    "line": 435
   },
   {
     "path": "/apps/{app_id}/install/settings",
@@ -1995,7 +2247,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "finalize_install_endpoint",
-    "line": 2022
+    "line": 2027
   },
   {
     "path": "/apps/{app_id}/operational-model",
@@ -2004,7 +2256,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "get_app_operational_model",
-    "line": 1264
+    "line": 1269
   },
   {
     "path": "/apps/{app_id}/operational-model",
@@ -2013,7 +2265,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "patch_app_operational_model",
-    "line": 1292
+    "line": 1297
   },
   {
     "path": "/apps/{app_id}/operational-model/apply",
@@ -2022,7 +2274,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "apply_app_operational_model_library",
-    "line": 1498
+    "line": 1503
   },
   {
     "path": "/apps/{app_id}/operational-model/merge-library",
@@ -2031,7 +2283,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "merge_library_into_app_operational_model",
-    "line": 1361
+    "line": 1366
   },
   {
     "path": "/apps/{app_id}/operational-model/preview",
@@ -2040,7 +2292,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "preview_app_operational_model_merge",
-    "line": 1463
+    "line": 1468
   },
   {
     "path": "/apps/{app_id}/operational-model/track-templates",
@@ -2049,7 +2301,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "list_app_track_templates",
-    "line": 1594
+    "line": 1599
   },
   {
     "path": "/apps/{app_id}/operational-model/track-templates",
@@ -2058,7 +2310,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "create_app_track_template",
-    "line": 1623
+    "line": 1628
   },
   {
     "path": "/apps/{app_id}/operational-model/track-templates/{template_id}",
@@ -2067,7 +2319,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "delete_app_track_template",
-    "line": 1677
+    "line": 1682
   },
   {
     "path": "/apps/{app_id}/operational-model/track-templates/{template_id}/apply-to-track",
@@ -2076,7 +2328,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "apply_track_template_to_track",
-    "line": 1727
+    "line": 1732
   },
   {
     "path": "/apps/{app_id}/operational-model/track-templates/{template_id}/entry-types",
@@ -2085,7 +2337,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "create_track_template_entry_type",
-    "line": 1784
+    "line": 1789
   },
   {
     "path": "/apps/{app_id}/operational-model/track-templates/{template_id}/tags",
@@ -2094,7 +2346,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "create_track_template_tag",
-    "line": 1837
+    "line": 1842
   },
   {
     "path": "/apps/{app_id}/operational-model/track-templates/{template_id}/views",
@@ -2103,7 +2355,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "create_track_template_view",
-    "line": 1887
+    "line": 1892
   },
   {
     "path": "/apps/{app_id}/pause",
@@ -2112,7 +2364,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "pause_app_endpoint",
-    "line": 2164
+    "line": 2169
   },
   {
     "path": "/apps/{app_id}/resume",
@@ -2121,7 +2373,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "resume_app_endpoint",
-    "line": 2192
+    "line": 2197
   },
   {
     "path": "/apps/{app_id}/settings",
@@ -2130,7 +2382,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "get_app_settings",
-    "line": 2060
+    "line": 2065
   },
   {
     "path": "/apps/{app_id}/settings",
@@ -2139,7 +2391,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "patch_app_settings",
-    "line": 2094
+    "line": 2099
   },
   {
     "path": "/apps/{app_id}/tracks",
@@ -2148,7 +2400,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "list_app_tracks",
-    "line": 562
+    "line": 567
   },
   {
     "path": "/apps/{app_id}/tracks",
@@ -2157,7 +2409,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "add_track_to_app",
-    "line": 756
+    "line": 761
   },
   {
     "path": "/apps/{app_id}/tracks/order",
@@ -2166,7 +2418,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "reorder_app_tracks",
-    "line": 784
+    "line": 789
   },
   {
     "path": "/apps/{app_id}/tracks/{track_id}",
@@ -2175,7 +2427,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "remove_track_from_app",
-    "line": 867
+    "line": 872
   },
   {
     "path": "/apps/{app_id}/transfer-ownership",
@@ -2184,7 +2436,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "post_transfer_app_ownership",
-    "line": 1061
+    "line": 1066
   },
   {
     "path": "/apps/{app_id}/uninstall",
@@ -2193,7 +2445,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "uninstall_app_endpoint",
-    "line": 2254
+    "line": 2259
   },
   {
     "path": "/apps/{app_id}/uninstall-preflight",
@@ -2202,7 +2454,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "uninstall_preflight_endpoint",
-    "line": 2220
+    "line": 2225
   },
   {
     "path": "/apps/{app_id}/update-from-library",
@@ -2211,7 +2463,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "update_from_library_endpoint",
-    "line": 2130
+    "line": 2135
   },
   {
     "path": "/workspaces/{workspace_id}/apps/install",
@@ -2220,7 +2472,7 @@
     ],
     "source": "backend/app/api/apps.py",
     "handler": "install_app_endpoint",
-    "line": 1970
+    "line": 1975
   },
   {
     "path": "/apps/batch-install",
@@ -2346,7 +2598,7 @@
     ],
     "source": "backend/app/api/attachments.py",
     "handler": "delete_attachment",
-    "line": 1524
+    "line": 1417
   },
   {
     "path": "/attachments/{attachment_id}",
@@ -2355,7 +2607,7 @@
     ],
     "source": "backend/app/api/attachments.py",
     "handler": "download_attachment",
-    "line": 643
+    "line": 539
   },
   {
     "path": "/attachments/{attachment_id}/download",
@@ -2364,7 +2616,7 @@
     ],
     "source": "backend/app/api/attachments.py",
     "handler": "stream_attachment",
-    "line": 696
+    "line": 592
   },
   {
     "path": "/attachments/{attachment_id}/inline",
@@ -2373,7 +2625,7 @@
     ],
     "source": "backend/app/api/attachments.py",
     "handler": "stream_attachment_inline",
-    "line": 760
+    "line": 656
   },
   {
     "path": "/attachments/{attachment_id}/preview",
@@ -2382,7 +2634,7 @@
     ],
     "source": "backend/app/api/attachments.py",
     "handler": "stream_attachment_preview",
-    "line": 951
+    "line": 870
   },
   {
     "path": "/attachments/{attachment_id}/reprocess",
@@ -2391,7 +2643,7 @@
     ],
     "source": "backend/app/api/attachments.py",
     "handler": "reprocess_attachment_metadata",
-    "line": 832
+    "line": 728
   },
   {
     "path": "/attachments/{attachment_id}/thumb",
@@ -2400,7 +2652,7 @@
     ],
     "source": "backend/app/api/attachments.py",
     "handler": "stream_attachment_thumbnail",
-    "line": 890
+    "line": 809
   },
   {
     "path": "/chat/threads/{thread_id}/attachments",
@@ -2409,7 +2661,7 @@
     ],
     "source": "backend/app/api/attachments.py",
     "handler": "upload_chat_attachment",
-    "line": 465
+    "line": 360
   },
   {
     "path": "/entries/{entry_id}/attachments",
@@ -2418,7 +2670,7 @@
     ],
     "source": "backend/app/api/attachments.py",
     "handler": "list_entry_attachments",
-    "line": 581
+    "line": 477
   },
   {
     "path": "/entries/{entry_id}/attachments",
@@ -2427,7 +2679,7 @@
     ],
     "source": "backend/app/api/attachments.py",
     "handler": "upload_attachment",
-    "line": 307
+    "line": 205
   },
   {
     "path": "/entries/{entry_id}/attachments/batch",
@@ -2436,7 +2688,7 @@
     ],
     "source": "backend/app/api/attachments.py",
     "handler": "upload_attachments_batch",
-    "line": 353
+    "line": 251
   },
   {
     "path": "/entries/{entry_id}/attachments/download-all",
@@ -2445,7 +2697,7 @@
     ],
     "source": "backend/app/api/attachments.py",
     "handler": "download_entry_attachments_zip",
-    "line": 1439
+    "line": 1332
   },
   {
     "path": "/entries/{entry_id}/attachments/url",
@@ -2454,7 +2706,7 @@
     ],
     "source": "backend/app/api/attachments.py",
     "handler": "create_url_attachment",
-    "line": 505
+    "line": 400
   },
   {
     "path": "/entries/{entry_id}/uploads",
@@ -2463,7 +2715,7 @@
     ],
     "source": "backend/app/api/attachments.py",
     "handler": "start_chunked_upload",
-    "line": 1030
+    "line": 949
   },
   {
     "path": "/uploads/{session_id}",
@@ -2472,7 +2724,7 @@
     ],
     "source": "backend/app/api/attachments.py",
     "handler": "cancel_chunked_upload",
-    "line": 1223
+    "line": 1143
   },
   {
     "path": "/uploads/{session_id}",
@@ -2481,7 +2733,7 @@
     ],
     "source": "backend/app/api/attachments.py",
     "handler": "get_chunked_upload_session",
-    "line": 1079
+    "line": 999
   },
   {
     "path": "/uploads/{session_id}/chunks/{chunk_index}",
@@ -2490,7 +2742,7 @@
     ],
     "source": "backend/app/api/attachments.py",
     "handler": "append_chunked_upload_part",
-    "line": 1110
+    "line": 1030
   },
   {
     "path": "/uploads/{session_id}/complete",
@@ -2499,7 +2751,7 @@
     ],
     "source": "backend/app/api/attachments.py",
     "handler": "complete_chunked_upload",
-    "line": 1149
+    "line": 1069
   },
   {
     "path": "/audit-log",
@@ -2517,7 +2769,7 @@
     ],
     "source": "backend/app/api/auth.py",
     "handler": "activate_account",
-    "line": 878
+    "line": 869
   },
   {
     "path": "/auth/complete-assigned-form",
@@ -2526,16 +2778,7 @@
     ],
     "source": "backend/app/api/auth.py",
     "handler": "complete_assigned_form",
-    "line": 773
-  },
-  {
-    "path": "/auth/complete-onboarding-form",
-    "methods": [
-      "POST"
-    ],
-    "source": "backend/app/api/auth.py",
-    "handler": "complete_onboarding_form",
-    "line": 787
+    "line": 778
   },
   {
     "path": "/auth/credentials-delivery/resend",
@@ -2544,7 +2787,7 @@
     ],
     "source": "backend/app/api/auth.py",
     "handler": "resend_credentials_delivery",
-    "line": 629
+    "line": 634
   },
   {
     "path": "/auth/credentials-delivery/verify",
@@ -2553,7 +2796,7 @@
     ],
     "source": "backend/app/api/auth.py",
     "handler": "verify_credentials_delivery",
-    "line": 570
+    "line": 575
   },
   {
     "path": "/auth/forgot-password",
@@ -2562,7 +2805,7 @@
     ],
     "source": "backend/app/api/auth.py",
     "handler": "forgot_password",
-    "line": 801
+    "line": 792
   },
   {
     "path": "/auth/local-session",
@@ -2571,7 +2814,7 @@
     ],
     "source": "backend/app/api/auth.py",
     "handler": "local_owner_session",
-    "line": 942
+    "line": 933
   },
   {
     "path": "/auth/me",
@@ -2580,7 +2823,7 @@
     ],
     "source": "backend/app/api/auth.py",
     "handler": "get_current_user",
-    "line": 253
+    "line": 258
   },
   {
     "path": "/auth/resend-verification",
@@ -2589,7 +2832,7 @@
     ],
     "source": "backend/app/api/auth.py",
     "handler": "resend_verification",
-    "line": 645
+    "line": 650
   },
   {
     "path": "/auth/reset-password",
@@ -2598,7 +2841,7 @@
     ],
     "source": "backend/app/api/auth.py",
     "handler": "reset_password",
-    "line": 845
+    "line": 836
   },
   {
     "path": "/auth/signup",
@@ -2607,7 +2850,7 @@
     ],
     "source": "backend/app/api/auth.py",
     "handler": "register_user",
-    "line": 354
+    "line": 359
   },
   {
     "path": "/auth/update-password",
@@ -2616,7 +2859,7 @@
     ],
     "source": "backend/app/api/auth.py",
     "handler": "update_password",
-    "line": 674
+    "line": 679
   },
   {
     "path": "/auth/update-profile",
@@ -2625,7 +2868,7 @@
     ],
     "source": "backend/app/api/auth.py",
     "handler": "update_profile",
-    "line": 306
+    "line": 311
   },
   {
     "path": "/auth/verify-email",
@@ -2634,7 +2877,7 @@
     ],
     "source": "backend/app/api/auth.py",
     "handler": "verify_email",
-    "line": 521
+    "line": 526
   },
   {
     "path": "/auth/ws-ticket",
@@ -2643,7 +2886,7 @@
     ],
     "source": "backend/app/api/auth.py",
     "handler": "mint_websocket_ticket",
-    "line": 287
+    "line": 292
   },
   {
     "path": "/capabilities",
@@ -2688,7 +2931,7 @@
     ],
     "source": "backend/app/api/comments.py",
     "handler": "delete_comment",
-    "line": 208
+    "line": 207
   },
   {
     "path": "/comments/{comment_id}",
@@ -2697,7 +2940,7 @@
     ],
     "source": "backend/app/api/comments.py",
     "handler": "update_comment",
-    "line": 188
+    "line": 187
   },
   {
     "path": "/comments/{comment_id}/reactions",
@@ -2706,7 +2949,7 @@
     ],
     "source": "backend/app/api/comments.py",
     "handler": "toggle_comment_reaction",
-    "line": 244
+    "line": 243
   },
   {
     "path": "/comments/{comment_id}/reactions",
@@ -2715,7 +2958,7 @@
     ],
     "source": "backend/app/api/comments.py",
     "handler": "select_comment_reaction",
-    "line": 254
+    "line": 253
   },
   {
     "path": "/comments/{comment_id}/reactions/{emoji}",
@@ -2724,7 +2967,7 @@
     ],
     "source": "backend/app/api/comments.py",
     "handler": "remove_comment_reaction",
-    "line": 267
+    "line": 266
   },
   {
     "path": "/entries/{entry_id}/comments",
@@ -2733,7 +2976,7 @@
     ],
     "source": "backend/app/api/comments.py",
     "handler": "get_entry_comments",
-    "line": 32
+    "line": 31
   },
   {
     "path": "/entries/{entry_id}/comments",
@@ -2742,7 +2985,7 @@
     ],
     "source": "backend/app/api/comments.py",
     "handler": "create_comment",
-    "line": 96
+    "line": 95
   },
   {
     "path": "/conflicts",
@@ -2778,7 +3021,7 @@
     ],
     "source": "backend/app/api/connectors.py",
     "handler": "sync_connector",
-    "line": 40
+    "line": 37
   },
   {
     "path": "/entitlements",
@@ -2814,7 +3057,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "list_entries",
-    "line": 358
+    "line": 354
   },
   {
     "path": "/entries",
@@ -2823,7 +3066,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "create_entry",
-    "line": 435
+    "line": 431
   },
   {
     "path": "/entries/check",
@@ -2832,7 +3075,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "check_entry",
-    "line": 408
+    "line": 404
   },
   {
     "path": "/entries/{entry_id}",
@@ -2841,7 +3084,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "delete_entry",
-    "line": 965
+    "line": 988
   },
   {
     "path": "/entries/{entry_id}",
@@ -2850,7 +3093,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "get_entry",
-    "line": 545
+    "line": 554
   },
   {
     "path": "/entries/{entry_id}",
@@ -2859,7 +3102,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "update_entry",
-    "line": 787
+    "line": 797
   },
   {
     "path": "/entries/{entry_id}/reactions",
@@ -2868,7 +3111,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "add_reaction",
-    "line": 1094
+    "line": 1117
   },
   {
     "path": "/entries/{entry_id}/reactions",
@@ -2877,7 +3120,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "select_reaction",
-    "line": 1100
+    "line": 1123
   },
   {
     "path": "/entries/{entry_id}/reactions/{emoji}",
@@ -2886,7 +3129,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "remove_reaction",
-    "line": 1113
+    "line": 1136
   },
   {
     "path": "/entries/{entry_id}/resident-assignment",
@@ -2895,7 +3138,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "read_resident_assignment",
-    "line": 602
+    "line": 612
   },
   {
     "path": "/entries/{entry_id}/resident-assignment",
@@ -2904,7 +3147,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "update_resident_assignment",
-    "line": 625
+    "line": 635
   },
   {
     "path": "/entries/{entry_id}/resident-assignment/placement",
@@ -2913,7 +3156,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "propose_resident_assignment_placement",
-    "line": 757
+    "line": 767
   },
   {
     "path": "/entries/{entry_id}/resident-assignment/review",
@@ -2922,7 +3165,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "read_resident_assignment_review",
-    "line": 657
+    "line": 667
   },
   {
     "path": "/entries/{entry_id}/resident-assignment/review",
@@ -2931,7 +3174,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "request_entry_resident_assignment_review",
-    "line": 680
+    "line": 690
   },
   {
     "path": "/entries/{entry_id}/resident-assignment/review",
@@ -2940,7 +3183,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "decide_resident_assignment_review",
-    "line": 716
+    "line": 726
   },
   {
     "path": "/entries/{entry_id}/tags",
@@ -2949,7 +3192,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "add_tag_to_entry",
-    "line": 1061
+    "line": 1084
   },
   {
     "path": "/entries/{entry_id}/tags/{tag_id}",
@@ -2958,7 +3201,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "remove_tag_from_entry",
-    "line": 1071
+    "line": 1094
   },
   {
     "path": "/entries/{entry_id}/unwatch",
@@ -2967,7 +3210,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "unwatch_entry",
-    "line": 1199
+    "line": 1222
   },
   {
     "path": "/entries/{entry_id}/watch",
@@ -2976,7 +3219,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "watch_entry",
-    "line": 1169
+    "line": 1192
   },
   {
     "path": "/entries/{entry_id}/watchers",
@@ -2985,7 +3228,7 @@
     ],
     "source": "backend/app/api/entries.py",
     "handler": "get_entry_watchers",
-    "line": 1121
+    "line": 1144
   },
   {
     "path": "/entries/{entry_id}/precompute",
@@ -3498,7 +3741,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "detach_library_from_space_profile",
-    "line": 1370
+    "line": 1361
   },
   {
     "path": "/apps/{app_id}/operational-model/revert-customizations",
@@ -3507,7 +3750,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "revert_space_profile_customizations",
-    "line": 1456
+    "line": 1447
   },
   {
     "path": "/operational-model-substrate",
@@ -3516,7 +3759,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "get_operational_model_substrate",
-    "line": 2057
+    "line": 2048
   },
   {
     "path": "/operational-models",
@@ -3525,7 +3768,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "list_library_operational_models",
-    "line": 131
+    "line": 122
   },
   {
     "path": "/operational-models",
@@ -3534,7 +3777,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "publish_operational_model",
-    "line": 248
+    "line": 239
   },
   {
     "path": "/operational-models/author",
@@ -3543,7 +3786,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "author_operational_model",
-    "line": 2255
+    "line": 2249
   },
   {
     "path": "/operational-models/from-app/{app_id}",
@@ -3552,7 +3795,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "derive_library_profile_from_space",
-    "line": 1132
+    "line": 1123
   },
   {
     "path": "/operational-models/from-track/{track_id}",
@@ -3561,7 +3804,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "derive_library_profile_from_track",
-    "line": 1034
+    "line": 1025
   },
   {
     "path": "/operational-models/import",
@@ -3570,7 +3813,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "import_operational_model",
-    "line": 2572
+    "line": 2566
   },
   {
     "path": "/operational-models/validate",
@@ -3579,7 +3822,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "validate_operational_model_manifest",
-    "line": 457
+    "line": 448
   },
   {
     "path": "/operational-models/{operational_model_id}",
@@ -3588,7 +3831,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "deprecate_library_operational_model",
-    "line": 409
+    "line": 400
   },
   {
     "path": "/operational-models/{operational_model_id}",
@@ -3597,7 +3840,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "get_library_operational_model",
-    "line": 182
+    "line": 173
   },
   {
     "path": "/operational-models/{operational_model_id}",
@@ -3606,7 +3849,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "update_library_operational_model",
-    "line": 338
+    "line": 329
   },
   {
     "path": "/operational-models/{operational_model_id}/diff",
@@ -3615,7 +3858,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "diff_operational_model",
-    "line": 1860
+    "line": 1851
   },
   {
     "path": "/operational-models/{operational_model_id}/discard-draft",
@@ -3624,7 +3867,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "discard_operational_model_draft",
-    "line": 2029
+    "line": 2020
   },
   {
     "path": "/operational-models/{operational_model_id}/draft",
@@ -3633,7 +3876,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "fork_operational_model_draft",
-    "line": 1745
+    "line": 1736
   },
   {
     "path": "/operational-models/{operational_model_id}/migration-status",
@@ -3642,7 +3885,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "get_operational_model_migration_status",
-    "line": 1630
+    "line": 1621
   },
   {
     "path": "/operational-models/{operational_model_id}/modify",
@@ -3651,7 +3894,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "modify_operational_model",
-    "line": 2387
+    "line": 2381
   },
   {
     "path": "/operational-models/{operational_model_id}/preview-update",
@@ -3660,7 +3903,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "preview_update_operational_model",
-    "line": 2001
+    "line": 1992
   },
   {
     "path": "/operational-models/{operational_model_id}/publish",
@@ -3669,7 +3912,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "publish_operational_model_draft",
-    "line": 1777
+    "line": 1768
   },
   {
     "path": "/operational-models/{operational_model_id}/retry-migration",
@@ -3678,7 +3921,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "retry_operational_model_migration",
-    "line": 1654
+    "line": 1645
   },
   {
     "path": "/tracks/{track_id}/operational-model/detach-library",
@@ -3687,7 +3930,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "detach_library_from_track_profile",
-    "line": 808
+    "line": 799
   },
   {
     "path": "/tracks/{track_id}/operational-model/entry-types",
@@ -3696,7 +3939,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "add_entry_type_to_track_profile",
-    "line": 494
+    "line": 485
   },
   {
     "path": "/tracks/{track_id}/operational-model/entry-types/{entry_type_id}",
@@ -3705,7 +3948,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "remove_entry_type_from_track_profile",
-    "line": 583
+    "line": 574
   },
   {
     "path": "/tracks/{track_id}/operational-model/revert-customizations",
@@ -3714,7 +3957,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "revert_track_profile_customizations",
-    "line": 889
+    "line": 880
   },
   {
     "path": "/tracks/{track_id}/operational-model/views",
@@ -3723,7 +3966,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "add_view_to_track_profile",
-    "line": 646
+    "line": 637
   },
   {
     "path": "/tracks/{track_id}/operational-model/views/{view_id}",
@@ -3732,7 +3975,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "remove_view_from_track_profile",
-    "line": 745
+    "line": 736
   },
   {
     "path": "/workspaces/{workspace_id}/operational-models",
@@ -3741,7 +3984,7 @@
     ],
     "source": "backend/app/api/operational_models.py",
     "handler": "list_workspace_operational_models",
-    "line": 214
+    "line": 205
   },
   {
     "path": "/policies",
@@ -3804,7 +4047,7 @@
     ],
     "source": "backend/app/api/portable_transfer.py",
     "handler": "export_portable_resources",
-    "line": 43
+    "line": 44
   },
   {
     "path": "/portable/import",
@@ -3813,7 +4056,7 @@
     ],
     "source": "backend/app/api/portable_transfer.py",
     "handler": "import_portable_resources",
-    "line": 74
+    "line": 81
   },
   {
     "path": "/portable/preview",
@@ -3822,7 +4065,7 @@
     ],
     "source": "backend/app/api/portable_transfer.py",
     "handler": "preview_portable_resources",
-    "line": 66
+    "line": 72
   },
   {
     "path": "/query-spec",
@@ -4101,7 +4344,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "list_tracks",
-    "line": 69
+    "line": 62
   },
   {
     "path": "/tracks",
@@ -4110,7 +4353,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "create_track",
-    "line": 229
+    "line": 221
   },
   {
     "path": "/tracks/{target_track_id}/promote-scratch-entry",
@@ -4119,7 +4362,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "post_promote_scratch_entry",
-    "line": 1458
+    "line": 1450
   },
   {
     "path": "/tracks/{track_id}",
@@ -4128,7 +4371,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "delete_track",
-    "line": 627
+    "line": 619
   },
   {
     "path": "/tracks/{track_id}",
@@ -4137,7 +4380,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "get_track",
-    "line": 339
+    "line": 331
   },
   {
     "path": "/tracks/{track_id}",
@@ -4146,7 +4389,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "update_track",
-    "line": 598
+    "line": 590
   },
   {
     "path": "/tracks/{track_id}/collaborators",
@@ -4155,7 +4398,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "list_collaborators",
-    "line": 876
+    "line": 868
   },
   {
     "path": "/tracks/{track_id}/collaborators",
@@ -4164,7 +4407,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "add_collaborator",
-    "line": 850
+    "line": 842
   },
   {
     "path": "/tracks/{track_id}/collaborators/{collaborator_user_id}",
@@ -4173,7 +4416,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "remove_collaborator",
-    "line": 1288
+    "line": 1280
   },
   {
     "path": "/tracks/{track_id}/collaborators/{collaborator_user_id}",
@@ -4182,7 +4425,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "update_collaborator_role",
-    "line": 1313
+    "line": 1305
   },
   {
     "path": "/tracks/{track_id}/detail",
@@ -4191,7 +4434,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "get_track_detail_bundle",
-    "line": 379
+    "line": 371
   },
   {
     "path": "/tracks/{track_id}/entries",
@@ -4200,7 +4443,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "get_track_entries",
-    "line": 697
+    "line": 689
   },
   {
     "path": "/tracks/{track_id}/exclusions",
@@ -4209,7 +4452,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "add_exclusion",
-    "line": 1347
+    "line": 1339
   },
   {
     "path": "/tracks/{track_id}/exclusions/{user_id_to_restore}",
@@ -4218,7 +4461,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "remove_exclusion",
-    "line": 1382
+    "line": 1374
   },
   {
     "path": "/tracks/{track_id}/facets",
@@ -4227,7 +4470,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "get_track_facets",
-    "line": 794
+    "line": 786
   },
   {
     "path": "/tracks/{track_id}/mention-candidates",
@@ -4236,7 +4479,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "list_mention_candidates",
-    "line": 1119
+    "line": 1111
   },
   {
     "path": "/tracks/{track_id}/operational-model",
@@ -4245,7 +4488,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "get_track_operational_model",
-    "line": 435
+    "line": 427
   },
   {
     "path": "/tracks/{track_id}/operational-model",
@@ -4254,7 +4497,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "patch_track_operational_model",
-    "line": 469
+    "line": 461
   },
   {
     "path": "/tracks/{track_id}/operational-model/merge-library",
@@ -4263,7 +4506,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "merge_library_into_track_operational_model",
-    "line": 545
+    "line": 537
   },
   {
     "path": "/tracks/{track_id}/transfer-ownership",
@@ -4272,7 +4515,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "post_transfer_track_ownership",
-    "line": 1412
+    "line": 1404
   },
   {
     "path": "/tracks/{track_id}/unwatch",
@@ -4281,7 +4524,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "unwatch_track",
-    "line": 1577
+    "line": 1569
   },
   {
     "path": "/tracks/{track_id}/watch",
@@ -4290,7 +4533,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "watch_track",
-    "line": 1546
+    "line": 1538
   },
   {
     "path": "/tracks/{track_id}/watchers",
@@ -4299,7 +4542,7 @@
     ],
     "source": "backend/app/api/tracks.py",
     "handler": "get_track_watchers",
-    "line": 1495
+    "line": 1487
   },
   {
     "path": "/public-share/track/{token}",
@@ -4308,16 +4551,7 @@
     ],
     "source": "backend/app/api/tracks_public_share.py",
     "handler": "get_public_track",
-    "line": 449
-  },
-  {
-    "path": "/public-share/track/{token}/apply",
-    "methods": [
-      "GET"
-    ],
-    "source": "backend/app/api/tracks_public_share.py",
-    "handler": "get_public_track_apply_context",
-    "line": 538
+    "line": 486
   },
   {
     "path": "/public-share/track/{token}/entries",
@@ -4326,7 +4560,7 @@
     ],
     "source": "backend/app/api/tracks_public_share.py",
     "handler": "get_public_track_entries",
-    "line": 579
+    "line": 569
   },
   {
     "path": "/public-share/track/{token}/entries",
@@ -4335,7 +4569,7 @@
     ],
     "source": "backend/app/api/tracks_public_share.py",
     "handler": "create_public_track_entry",
-    "line": 745
+    "line": 743
   },
   {
     "path": "/public-share/track/{token}/entries/{entry_id}",
@@ -4344,7 +4578,7 @@
     ],
     "source": "backend/app/api/tracks_public_share.py",
     "handler": "get_public_track_entry",
-    "line": 831
+    "line": 869
   },
   {
     "path": "/public-share/track/{token}/entries/{entry_id}",
@@ -4353,7 +4587,7 @@
     ],
     "source": "backend/app/api/tracks_public_share.py",
     "handler": "update_public_track_entry",
-    "line": 940
+    "line": 992
   },
   {
     "path": "/public-share/track/{token}/entries/{entry_id}/attachments",
@@ -4362,7 +4596,7 @@
     ],
     "source": "backend/app/api/tracks_public_share.py",
     "handler": "upload_public_track_entry_attachment",
-    "line": 873
+    "line": 899
   },
   {
     "path": "/public-share/track/{token}/entries/{entry_id}/comments",
@@ -4371,7 +4605,7 @@
     ],
     "source": "backend/app/api/tracks_public_share.py",
     "handler": "get_public_track_entry_comments",
-    "line": 1160
+    "line": 1155
   },
   {
     "path": "/public-share/track/{token}/entries/{entry_id}/comments",
@@ -4380,7 +4614,7 @@
     ],
     "source": "backend/app/api/tracks_public_share.py",
     "handler": "create_public_track_entry_comment",
-    "line": 1193
+    "line": 1189
   },
   {
     "path": "/public-share/track/{token}/entries/{entry_id}/reactions",
@@ -4389,7 +4623,7 @@
     ],
     "source": "backend/app/api/tracks_public_share.py",
     "handler": "add_public_track_entry_reaction",
-    "line": 1255
+    "line": 1252
   },
   {
     "path": "/public-share/track/{token}/entries/{entry_id}/reactions/{emoji}",
@@ -4398,7 +4632,7 @@
     ],
     "source": "backend/app/api/tracks_public_share.py",
     "handler": "remove_public_track_entry_reaction",
-    "line": 1320
+    "line": 1318
   },
   {
     "path": "/public-share/track/{token}/relation-options",
@@ -4407,7 +4641,7 @@
     ],
     "source": "backend/app/api/tracks_public_share.py",
     "handler": "get_public_track_relation_options",
-    "line": 647
+    "line": 639
   },
   {
     "path": "/tracks/{track_id}/public-share",
@@ -4416,7 +4650,7 @@
     ],
     "source": "backend/app/api/tracks_public_share.py",
     "handler": "get_public_track_share_settings",
-    "line": 183
+    "line": 208
   },
   {
     "path": "/tracks/{track_id}/public-share",
@@ -4425,7 +4659,7 @@
     ],
     "source": "backend/app/api/tracks_public_share.py",
     "handler": "update_public_track_share_settings",
-    "line": 254
+    "line": 280
   },
   {
     "path": "/tracks/{track_id}/public-share/notify",
@@ -4434,7 +4668,7 @@
     ],
     "source": "backend/app/api/tracks_public_share.py",
     "handler": "notify_public_track_share",
-    "line": 383
+    "line": 420
   },
   {
     "path": "/me/signatures",
@@ -4443,7 +4677,7 @@
     ],
     "source": "backend/app/api/user_signatures.py",
     "handler": "api_list_my_signatures",
-    "line": 37
+    "line": 34
   },
   {
     "path": "/me/signatures",
@@ -4452,7 +4686,7 @@
     ],
     "source": "backend/app/api/user_signatures.py",
     "handler": "api_save_my_signature",
-    "line": 51
+    "line": 48
   },
   {
     "path": "/me/signatures/{attachment_id}",
@@ -4470,7 +4704,7 @@
     ],
     "source": "backend/app/api/user_signatures.py",
     "handler": "api_download_my_signature",
-    "line": 103
+    "line": 105
   },
   {
     "path": "/users/me/timezone",
@@ -4497,7 +4731,7 @@
     ],
     "source": "backend/app/api/users.py",
     "handler": "list_users",
-    "line": 45
+    "line": 60
   },
   {
     "path": "/users",
@@ -4506,7 +4740,7 @@
     ],
     "source": "backend/app/api/users.py",
     "handler": "create_user",
-    "line": 164
+    "line": 190
   },
   {
     "path": "/users/me/account-deletion-preview",
@@ -4515,7 +4749,7 @@
     ],
     "source": "backend/app/api/users.py",
     "handler": "get_account_deletion_preview_endpoint",
-    "line": 365
+    "line": 391
   },
   {
     "path": "/users/me/connected-agents",
@@ -4524,7 +4758,7 @@
     ],
     "source": "backend/app/api/users.py",
     "handler": "list_connected_agents",
-    "line": 958
+    "line": 984
   },
   {
     "path": "/users/me/connected-agents/{client_id}",
@@ -4533,7 +4767,7 @@
     ],
     "source": "backend/app/api/users.py",
     "handler": "revoke_connected_agent",
-    "line": 1027
+    "line": 1053
   },
   {
     "path": "/users/me/pinned",
@@ -4542,7 +4776,7 @@
     ],
     "source": "backend/app/api/users.py",
     "handler": "get_my_pinned",
-    "line": 776
+    "line": 802
   },
   {
     "path": "/users/me/pinned",
@@ -4551,7 +4785,7 @@
     ],
     "source": "backend/app/api/users.py",
     "handler": "toggle_my_pin",
-    "line": 788
+    "line": 814
   },
   {
     "path": "/users/me/scope",
@@ -4560,7 +4794,7 @@
     ],
     "source": "backend/app/api/users.py",
     "handler": "get_my_scope",
-    "line": 850
+    "line": 876
   },
   {
     "path": "/users/me/scope",
@@ -4569,7 +4803,7 @@
     ],
     "source": "backend/app/api/users.py",
     "handler": "set_my_scope",
-    "line": 896
+    "line": 922
   },
   {
     "path": "/users/{user_id}",
@@ -4578,7 +4812,7 @@
     ],
     "source": "backend/app/api/users.py",
     "handler": "delete_user",
-    "line": 378
+    "line": 404
   },
   {
     "path": "/users/{user_id}",
@@ -4587,7 +4821,7 @@
     ],
     "source": "backend/app/api/users.py",
     "handler": "get_user",
-    "line": 127
+    "line": 150
   },
   {
     "path": "/users/{user_id}",
@@ -4596,7 +4830,7 @@
     ],
     "source": "backend/app/api/users.py",
     "handler": "update_user",
-    "line": 254
+    "line": 280
   },
   {
     "path": "/users/{user_id}/avatar",
@@ -4605,7 +4839,7 @@
     ],
     "source": "backend/app/api/users.py",
     "handler": "get_avatar",
-    "line": 673
+    "line": 699
   },
   {
     "path": "/users/{user_id}/avatar",
@@ -4614,7 +4848,7 @@
     ],
     "source": "backend/app/api/users.py",
     "handler": "upload_avatar",
-    "line": 563
+    "line": 589
   },
   {
     "path": "/tracks/{track_id}/views",
@@ -4641,7 +4875,7 @@
     ],
     "source": "backend/app/api/views.py",
     "handler": "delete_view",
-    "line": 576
+    "line": 565
   },
   {
     "path": "/views/{view_id}",
@@ -4668,7 +4902,7 @@
     ],
     "source": "backend/app/api/views.py",
     "handler": "delete_kanban_column",
-    "line": 667
+    "line": 656
   },
   {
     "path": "/work-items",
@@ -4767,7 +5001,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "list_workspace_operational_models",
-    "line": 239
+    "line": 265
   },
   {
     "path": "/workspaces",
@@ -4776,7 +5010,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "list_workspaces",
-    "line": 217
+    "line": 218
   },
   {
     "path": "/workspaces",
@@ -4785,7 +5019,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "create_workspace",
-    "line": 277
+    "line": 303
   },
   {
     "path": "/workspaces/{workspace_id}",
@@ -4794,7 +5028,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "delete_workspace",
-    "line": 574
+    "line": 600
   },
   {
     "path": "/workspaces/{workspace_id}",
@@ -4803,7 +5037,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "get_workspace",
-    "line": 267
+    "line": 293
   },
   {
     "path": "/workspaces/{workspace_id}",
@@ -4812,7 +5046,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "update_workspace",
-    "line": 522
+    "line": 548
   },
   {
     "path": "/workspaces/{workspace_id}/apps",
@@ -4821,7 +5055,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "list_workspace_spaces",
-    "line": 634
+    "line": 660
   },
   {
     "path": "/workspaces/{workspace_id}/apps/order",
@@ -4830,7 +5064,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "reorder_workspace_apps",
-    "line": 1352
+    "line": 1383
   },
   {
     "path": "/workspaces/{workspace_id}/avatar",
@@ -4839,7 +5073,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "get_workspace_avatar",
-    "line": 1304
+    "line": 1335
   },
   {
     "path": "/workspaces/{workspace_id}/avatar",
@@ -4848,7 +5082,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "upload_workspace_avatar",
-    "line": 1189
+    "line": 1220
   },
   {
     "path": "/workspaces/{workspace_id}/members",
@@ -4857,7 +5091,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "list_workspace_members",
-    "line": 725
+    "line": 751
   },
   {
     "path": "/workspaces/{workspace_id}/members",
@@ -4866,7 +5100,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "add_workspace_member",
-    "line": 922
+    "line": 953
   },
   {
     "path": "/workspaces/{workspace_id}/members/provision",
@@ -4875,7 +5109,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "provision_workspace_member_route",
-    "line": 775
+    "line": 806
   },
   {
     "path": "/workspaces/{workspace_id}/members/{member_user_id}",
@@ -4884,7 +5118,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "remove_workspace_member",
-    "line": 986
+    "line": 1017
   },
   {
     "path": "/workspaces/{workspace_id}/members/{member_user_id}",
@@ -4893,7 +5127,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "patch_workspace_member",
-    "line": 955
+    "line": 986
   },
   {
     "path": "/workspaces/{workspace_id}/members/{member_user_id}/activation-delivery",
@@ -4902,7 +5136,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "get_member_activation_delivery_status",
-    "line": 838
+    "line": 869
   },
   {
     "path": "/workspaces/{workspace_id}/members/{member_user_id}/activation-delivery/retry",
@@ -4911,7 +5145,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "retry_member_activation_delivery",
-    "line": 869
+    "line": 900
   },
   {
     "path": "/workspaces/{workspace_id}/membership",
@@ -4920,7 +5154,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "leave_workspace",
-    "line": 1008
+    "line": 1039
   },
   {
     "path": "/workspaces/{workspace_id}/resident-assignment-settings",
@@ -4929,7 +5163,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "read_resident_assignment_settings",
-    "line": 479
+    "line": 505
   },
   {
     "path": "/workspaces/{workspace_id}/resident-assignment-settings",
@@ -4938,7 +5172,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "update_resident_assignment_settings",
-    "line": 499
+    "line": 525
   },
   {
     "path": "/workspaces/{workspace_id}/storage-usage",
@@ -4947,7 +5181,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "get_workspace_storage_usage",
-    "line": 1031
+    "line": 1062
   },
   {
     "path": "/workspaces/{workspace_id}/storage-usage/recalculate",
@@ -4956,7 +5190,7 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "recalculate_workspace_storage_usage",
-    "line": 1053
+    "line": 1084
   },
   {
     "path": "/workspaces/{workspace_id}/tracks",
@@ -4965,6 +5199,6 @@
     ],
     "source": "backend/app/api/workspaces.py",
     "handler": "list_workspace_tracks",
-    "line": 662
+    "line": 688
   }
 ]

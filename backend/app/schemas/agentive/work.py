@@ -131,7 +131,9 @@ class RetryPolicy(BaseModel):
 class ChatTurnHostControl(BaseModel):
     """Server-captured host event bound to an authoritative source revision."""
 
-    action: Literal["prompt_sheet_resume", "staging_follow_through"]
+    action: Literal[
+        "prompt_sheet_resume", "staging_follow_through", "voice_review_observation"
+    ]
     source_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
     read_only: bool = False
 
@@ -191,6 +193,7 @@ class ChatTurnExecutionContext(BaseModel):
             "pending_approvals",
             "pending_approvals_marker",
             "run_id",
+            "voice_delegate",
         }
         if set(value) - allowed:
             raise ValueError("execution context contains unsupported host fields")

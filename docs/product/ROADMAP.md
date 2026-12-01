@@ -4,7 +4,7 @@ Integral's next work should strengthen a coherent shared foundation rather than 
 
 ## Qualify the present foundation
 
-Close current provider, BYOK, approval, isolation, browser, artifact, and recovery matrices on identified candidates. Keep CI, local full tests, PostgreSQL contracts, packaged UI, and deployment acceptance separate. Address narrow-screen conversation usability and other observed experience defects with browser evidence.
+Close current provider, BYOK, approval, isolation, browser, artifact, and recovery matrices on identified candidates. Keep CI, local full tests, PostgreSQL contracts, packaged UI, and deployment acceptance separate. Address narrow-screen conversation usability and other observed experience defects with browser evidence. The [Core source checkpoint](../ops/RELEASE_QUALIFICATION.md) records the integrated `dev` qualification; the live voice and external delivery journeys, release artifact and supported-platform upgrade/recovery matrix remain separate acceptance work.
 
 ## Complete governed durable interaction
 

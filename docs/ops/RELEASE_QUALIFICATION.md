@@ -17,6 +17,76 @@ remains scoped to that feature's tested revision; it is not the current release
 record. Apply the [documentation acceptance checklist](../../RELEASING.md#documentation-acceptance-checklist)
 before promoting any candidate.
 
+## Core `dev` source checkpoint — 2026-11-30
+
+This checkpoint identifies the merged Core implementation, **not** a published
+release or a production deployment. Package metadata remained `0.1.1rc66`.
+Core source and release promotion are tracked independently; no downstream
+product acceptance is inferred from this record.
+
+- Source: [`b0312f3a67377da0c9f8ffb5c93b057ee47866c1`](https://github.com/V75inc/integral-core/commit/b0312f3a67377da0c9f8ffb5c93b057ee47866c1), merged [PR #294](https://github.com/V75inc/integral-core/pull/294). The merge tree was verified identical to reviewed candidate `0cf4fb7a010d5835c1df037f05c2b78465fe7d21`.
+- Base: `f9f0e51a4fd1b8c885065c2576dd5eaeb5458280`, which includes the README film link. The installed runtime dependencies remain locked (`jvspatial==0.2.10`, `pydantic-ai-harness[skills]==0.59.0`).
+- Lockfile SHA-256: backend `uv.lock` `960950860e42b0d95c8cdbc36c7e57f5452eac061b9459c5c252dce9b75a7407`; frontend `package-lock.json` `444baf254f7567b38174ae8c20ffc7df17d604744b09c3539fb5f74398b55b06`.
+- Local artifact: the reproducible Core wheel build/import gate passed on the candidate tree; SHA-256 `07db028c71a6ac5eb6d9e07cf5cac33638f2f45b7c057d3de1fb9226ac07eb43`. This is local artifact evidence, not package-index publication or a clean-platform dependency-resolution matrix.
+
+| Gate | Observed outcome |
+|---|---|
+| Local `make verify` | 12,245 backend cases reported, 1,491 skipped, zero failures/errors; 3,352 frontend tests passed. |
+| Exact-candidate `make verify-ci` | 3,032 reported, 34 skipped, zero failures/errors. |
+| Hosted [PR CI](https://github.com/V75inc/integral-core/actions/runs/46384562036) | Applicable guards, contracts, smoke, frontend, PostgreSQL and independent artifact checks passed; aggregate backend passed. Contributor attribution passed separately. Docker build verification skipped. |
+| PostgreSQL approval history | Ordinary approved operation and state-only recent-decision readback passed on disposable PostgreSQL. |
+| Post-merge source preview | Managed launcher on macOS, disposable PostgreSQL and Chrome, exact merged tree; browser sign-in, App/Track creation, record creation/edit/reload, dashboard, transfer/export preview, protected-package restore-readiness preview, connector library/filter, default approval mode, native chat shell, and authenticated Approved-history API passed. No browser, console or HTTP errors. |
+| Live providers and external delivery | Not qualified on this merged revision. Disposable browser had no provider credentials. Earlier configured-instance text chat and human-reviewed App/record/dashboard work passed on `942e89ff`; browser voice did not connect in that session. New startup lifecycle regressions passed, but real microphone/provider acceptance must be repeated. No live Web Chat visitor delivery or WhatsApp handset calls were performed. |
+
+The candidate addresses missing record titles in generated default tables,
+completion receipt correlation, bounded human-decision history, and browser
+voice startup diagnostics. The state-only decision history covers 24 hours
+and up to 50 recent decisions; it does not reconstruct older history. Protected
+App-owned state remains gated on its destination validation contract. This
+qualification did not reset or upgrade the configured user installation.
+
+### Later local voice candidate
+
+Local candidate `3ac4e41651dc317b55f6ebea840fb7bc923ecc95` builds on the
+merged checkpoint. It keeps the canonical approval decision and adds ordered
+composition of existing exact voice-review projections, per-child execution
+fences and result readback. The two- and three-task PostgreSQL regressions
+verified each proposed title and `Status = Open`, saved each result after
+independently simulated spoken confirmation, and checked unrelated state.
+The existing create and record-plus-reminder cases also passed.
+`make verify` reported 12,250 backend cases, 1,493 skipped, zero failures/errors;
+all 3,352 frontend tests passed. The packaged UI build passed. The configured
+macOS test installation was backed up and restarted on this candidate without
+resetting its home or provider configuration. **Actual live microphone/provider
+acceptance and external channel delivery remain unverified.** This local
+candidate is not a published Core version or a downstream acceptance result.
+
+### Inline review and conversational voice candidate
+
+The later local browser build (source tree `e5836524fd5c37b44cf381d5e705c17a8ef76a7d`,
+package metadata `0.1.1rc66`) qualified the short navigation and review flow
+using synthetic caller audio with the configured Realtime provider on macOS.
+Actual provider playback was captured and inspected. App and Track navigation,
+creation of a pending synthetic record proposal, conversational dismissal,
+and direct authenticated rejection were checked without creating the proposed
+record. Earlier local runs checked affirmative and negative observations,
+inline typed decisions, greeting completion and note receipt. The final
+local targeted gate reported 464 passing tests.
+
+These are local source-preview observations for the stated workflows. They
+do not establish hands-free approvals, real microphone reliability across
+devices, Live adapter acceptance, external connector delivery, a published
+artifact or downstream Integral One/Business qualification. The browser
+retains the direct inline review, including during voice calls. The exact
+candidate PR must run its own full qualification gates.
+
+**Remaining promotion requirements:** repeat provider/connector acceptance with
+authorized test destinations; qualify the exact installable release on each
+advertised platform, including backup/upgrade/restore; qualify required hosted
+and downstream environments separately; publish only through the versioned
+release process. A documentation-only change does not claim a new runtime
+qualification. Revalidate the affected gates when the source or lock changes.
+
 ## Promotion record
 
 Follow [qualification](QUALIFICATION.md) and [releasing](../../RELEASING.md).

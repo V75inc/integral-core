@@ -73,9 +73,14 @@ async def test_actual_approval_commits_one_effect_and_both_receipts(
         actor, ws, app, sc, calls = await proposal(monkeypatch)
         try:
             result = await staging_apply.bless_and_execute(
-                user_id=actor.id, token=sc.token
+                user_id=actor.id, token=sc.token, decision_source="card"
             )
             assert result["consumed"] is True, result
+            history = await staging_store.list_recent_human_decisions(
+                user_id=actor.id, workspace_id=ws.id, state="consumed"
+            )
+            assert len(history) == 1
+            assert history[0]["kind"] == sc.kind
             receipt = await postgres_raw_db.get(
                 "object", result["execute_result"]["operation_receipt"]["id"]
             )

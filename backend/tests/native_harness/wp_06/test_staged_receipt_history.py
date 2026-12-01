@@ -271,3 +271,83 @@ async def test_rollback_receipt_cannot_be_hidden_on_restart(monkeypatch, receipt
         )
         == {}
     )
+
+
+@pytest.mark.asyncio
+async def test_retired_proposal_has_scoped_state_only_history(
+    monkeypatch, receipt_scope
+):
+    """A normal terminal marker restores status, not the old execution preview."""
+    from app.agentive import staging_store
+
+    _thread(monkeypatch, envelope=_envelope(state="pending"))
+
+    async def get_token(_token):
+        return None
+
+    async def marker(token, user_id, *, workspace_id, conversation_id):
+        assert (token, user_id, workspace_id, conversation_id) == (
+            "token",
+            "user",
+            "workspace",
+            "thread",
+        )
+        return {"state": "revoked", "kind": "create_entry", "decision_state_only": True}
+
+    monkeypatch.setattr("app.agentive.staging.get_token", get_token)
+    monkeypatch.setattr(staging_store, "load_decision_state", marker)
+    history = [
+        ModelRequest(
+            parts=[
+                ToolReturnPart(
+                    "integral_create_entry",
+                    {**_envelope(state="pending"), "kind": "create_entry"},
+                    "call",
+                )
+            ]
+        )
+    ]
+    result = await _refresh_staged_history(
+        history, receipt_scope, conversation_id="thread"
+    )
+    content = result[0].parts[0].content
+    assert content["state"] == "revoked"
+    assert content["state_source"] == "current_core_decision_state"
+    assert content["decision_state_only"] is True
+    assert "execute_result" not in content
+    assert "consumed_nav" not in content
+    assert history[0].parts[0].content["state"] == "pending"
+
+
+@pytest.mark.asyncio
+async def test_unavailable_historical_receipt_is_not_live_pending(
+    monkeypatch, receipt_scope
+):
+    from app.agentive import staging_store
+
+    _thread(monkeypatch, envelope=_envelope(state="pending"))
+
+    async def absent(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr("app.agentive.staging.get_token", absent)
+    monkeypatch.setattr(staging_store, "load_decision_state", absent)
+    result = await _refresh_staged_history(
+        [
+            ModelRequest(
+                parts=[
+                    ToolReturnPart(
+                        "integral_create_entry", _envelope(state="pending"), "call"
+                    )
+                ]
+            )
+        ],
+        receipt_scope,
+        conversation_id="thread",
+    )
+    content = result[0].parts[0].content
+    assert content["error_code"] == "staging_state_unavailable"
+    assert "not evidence of a live pending approval" in content["message"]
+    assert "Do not replay" in content["message"]
+    assert "state" not in content
+    assert "execute_result" not in content

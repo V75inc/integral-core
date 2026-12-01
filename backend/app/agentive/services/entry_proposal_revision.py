@@ -12,7 +12,7 @@ import hashlib
 import json
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Literal
 
 from app.agentive import staging, staging_store
 from app.agentive.staging import StagedChange, StagingError
@@ -333,8 +333,86 @@ async def _replace_prompt(database: Any, old: StagedChange, new: StagedChange) -
     )
 
 
+async def revise_field_from_chat(
+    *, token, user_id, workspace_id, thread_id, label, value
+):
+    """Translate a single unambiguous literal into the ordinary versioned form edit."""
+    from app.schemas.agentive.staging import EntryProposalDraft
+
+    sc = _admit(await staging_store.load_current(token), user_id, workspace_id)
+    if sc.session_id != thread_id:
+        raise StagingError(
+            "proposal_changed", "Review this change in its original conversation."
+        )
+    operations = editable_operations(sc)
+    if not operations:
+        raise StagingError(
+            "review_details",
+            "This proposal has no editable record. Review its details or decline it and request a revised proposal.",
+        )
+    if len(operations) != 1:
+        raise StagingError(
+            "review_details",
+            "Open the change details to choose the record and field to edit.",
+        )
+    rows = await _contexts(sc)
+    row = rows[0]
+    entry = row["entry"]
+    field = label.casefold()
+    matches = [
+        spec
+        for spec in row["_fields"]
+        if field
+        in {str(spec.get(k) or "").casefold() for k in ("key", "name", "label")}
+    ]
+    draft = EntryProposalDraft(
+        title=entry["title"],
+        body=entry.get("body") or "",
+        fields=entry.get("custom_fields") or {},
+        tags=[tag["id"] for tag in entry.get("tags") or []],
+    )
+    if field in {"title", "description"} and not matches:
+        if field == "title":
+            draft.title = value
+        else:
+            draft.body = value
+    elif len(matches) == 1 and field not in {"title", "description"}:
+        spec = matches[0]
+        if (
+            spec.get("type") not in {"text", "select", "date"}
+            or spec.get("composite")
+            or spec.get("readonly")
+        ):
+            raise StagingError(
+                "review_details",
+                "Use the field editor in the inline details for this value.",
+            )
+        draft.fields[spec["key"]] = value
+    else:
+        raise StagingError(
+            "review_details",
+            "Which field would you like to change? You can inspect the fields in the inline details.",
+        )
+    return await revise_entry_proposal(
+        token=token,
+        user_id=user_id,
+        workspace_id=workspace_id,
+        request=ReviseEntryProposalRequest(
+            operation_index=row["operation_index"],
+            revision=row["revision"],
+            draft=draft,
+        ),
+        decision_source="chat",
+    )
+
+
 async def revise_entry_proposal(
-    *, token: str, user_id: str, workspace_id: str, request: ReviseEntryProposalRequest
+    *,
+    token: str,
+    user_id: str,
+    workspace_id: str,
+    request: ReviseEntryProposalRequest,
+    decision_source: Literal["card", "voice", "chat"] = "card",
 ) -> StagedChange:
     """One winner against approval/revision; publish no executable cache on rollback."""
     from app.agentive.services import work_approvals
@@ -566,7 +644,7 @@ async def revise_entry_proposal(
             updates={
                 "state": "revoked",
                 "resolved_at": now.isoformat(),
-                "decision_source": "card",
+                "decision_source": decision_source,
                 "superseded_by": new.token,
             },
             expires=sc.expires_at,

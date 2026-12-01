@@ -37,7 +37,7 @@ def _view_binding_error(
             and str(column.get("field") or "").startswith("custom_fields.")
             for column in columns
         ):
-            return "table views need config.columns using custom_fields.<field_key>"
+            return "table views need config.columns using title and/or custom_fields.<field_key>"
     if view_type == "kanban":
         group_by = str(config.get("group_by") or "")
         if not group_by.startswith("custom_fields."):

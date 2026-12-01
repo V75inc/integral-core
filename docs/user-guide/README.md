@@ -11,7 +11,7 @@ Sign in to your installation, or create an account if registration is available.
 
 The workspace selector tells you where you are working. Your personal workspace is your own starting place. An organizational workspace brings a team together, with membership and resource permissions determining access.
 
-An App groups related work. A Track collects records, and an Entry is one record. The App's Operational Model determines which record types, fields, and views are available. You may also encounter a standalone Track in a workspace.
+An App groups related work. A Track collects records, and an Entry is one record. Newly generated default table views include the record title when the schema enables it; secondary saved views can choose different columns. The App's Operational Model determines which record types, fields, and views are available. You may also encounter a standalone Track in a workspace.
 
 Breadcrumbs follow the resource you opened: App-owned Tracks appear under
 **Apps → App → Track**, while standalone Tracks appear under **Tracks**.
@@ -84,9 +84,11 @@ or more items and choose **Configuration only** to reuse their structure, or
 **Configuration and data** to include records and attached files. Select related
 items together so their record links can be restored.
 
-To import, choose the downloaded `.integral.zip` file, review its names and counts,
-then select **Import copies**. Copies are private and do not replace existing
-content. Track imports opened inside an App stay inside that App. Sharing,
+To import, choose the downloaded `.integral.zip` file and select **Preview import**.
+Review the names and counts. Leave **Include records and attachments** unchecked for
+an empty copy, or check it to bring the data along. This choice appears when the
+archive contains records. Confirm with **Import copies** or **Install and import**.
+Copies are private and do not replace existing content. Track imports opened inside an App stay inside that App. Sharing,
 credentials and activity history are not transferred. Some installed Apps require
 their original package's migration tools. See [portability details and limits](../platform/resource-portability.md).
 The separate **Import template** action still accepts existing YAML/JSON templates
@@ -99,6 +101,12 @@ Use titles people will recognize. The title is useful in lists, relations, links
 Use the body for explanatory content and typed fields for values you want to validate, filter, relate, or present consistently. A date belongs in an appropriate date field if it should appear in a calendar. A person reference belongs in a member field. A file belongs in a file field or attachment surface.
 
 When editing, check that the save completes. If another person or process changed the record, a revision conflict may require reloading and reconciling your changes. A stale tab is not authority to overwrite newer work.
+
+In App record views that support date editing, choose a date and select **Save**.
+Any date offset uses the saved field values from the revision you started
+editing. An unavailable live field appears blank, with a notice that its value
+is unknown. If the record could not be read back after saving, select
+**Refresh entry** to load it again.
 
 When a record is opened from a supported list, **Previous** and **Next** move
 through that list's current order and filters. Opening the next page happens
@@ -230,9 +238,58 @@ approve any change.
 
 The default resident uses Integral AI through Pydantic AI. A host can configure another supported binding. Provider availability, model choice, and credential policy affect the experience.
 
+### Use live voice
+
+In a workspace with a configured Realtime Voice model, select the waveform
+control on Home or in native chat and allow microphone access. The call uses
+that workspace and agent profile until you hang up. If local audio setup times out, bring the Integral tab to the foreground and allow microphone access before retrying. A provider connection timeout is separate from microphone setup. The workspace assistant can
+list Apps and Tracks, select saved views, look up records by title, and select from the numbered
+results. Ask it to repeat a list, hear the next page, or say where you are.
+
+Use **Open full chat** in the sidebar or **Move chat to sidebar** on the
+full chat page to change layouts during a call. The same conversation stays
+connected, including its current microphone mute setting. **End call** hangs up.
+
+Ask a complete question such as “Which high-priority tasks are due today?”
+or “Add a task called Check the delivery, due today.” The assistant checks the
+App’s fields and asks for any missing detail. With the default **Ask for
+approval** setting, the call offers to discuss eligible changes aloud. The inline review
+keeps their full details and decision controls. You can also say “Put this note in our chat” or “Read
+the last reply back to me.” A standalone note can be saved after active work
+and any pending review in that conversation have settled.
+
+For a supported change, Integral asks a short question about the proposal, such
+as “Would you like to add Site inspection to Tasks?” Ask for the full details
+if needed. Speak naturally, including a wish to defer or move on. The call
+acknowledges your intention; an actual approval or rejection is recorded by
+your direct reply to the inline review or its controls. The proposal remains
+available if you end the call. No separate dictation model is needed to hear
+or discuss the proposal. Hands-free approval is still an acceptance target.
+
+For a correction, describe what should change. An editable proposal can be
+revised for a fresh decision; use **View details** and **Edit records** for
+structured changes or batches. If a proposal expires or changes, review its
+current state before deciding.
+
+You can ask to cancel the current accepted task, hear its status, or continue
+reading a saved reply. Interrupting speech does not cancel work. Published agent
+profiles use their declared capabilities. See the
+[voice conversation contract](../backend/voice-chat-conversation-contract.md)
+for current coverage.
+
 ## 11. Review proposed changes
 
+In the workspace assistant, open **Permissions**. **Ask for approval** reviews each proposed change and is the default. **Approve for me** allows simple edits in private lists you own, including ordinary text, choice, numeric, boolean and date fields. Complex fields and save hooks may still require review. Choose **Custom** to select lists and Home/dashboard configurations across eligible private apps you own, then **Use Custom** to activate your selection. Selecting an app includes its currently eligible lists and presentation configuration; you can select either separately. Existing list-only grants stay unchanged until you explicitly include Home and dashboards. Switching modes keeps those choices. **Full access** allows the assistant to create or edit records across all apps where you can make that change. Separate actions such as deleting records, sharing or calling a connector still follow their review rules. These modes apply to both typed and spoken requests in this workspace.
+
 Read the proposed scope and change before approving it. Confirm the target resource, important values, and any dependent steps. Human-friendly names should let you understand the proposal without interpreting opaque graph IDs.
+
+The **Approved** and **Rejected** filters also show recent explicitly reviewed proposed changes in the selected workspace. This state-only history covers the past 24 hours (up to 50 decisions); it is not a permanent audit log. Earlier decisions without history metadata remain visible in their original chat receipts.
+
+In native chat, the proposed change appears at the end of the conversation with a highlighted question. Use the usual message box. **Yes, go ahead** approves the single proposal you were reviewing when you began typing. **No** declines it, and **Not yet** leaves it pending. You can ask a question before deciding.
+
+For a proposal with one editable record, a reply such as `Change the Title to "Team follow-up"` prepares a revision for a fresh decision. **View details** expands the full change in the conversation. Use **Edit records** there to choose a record in a batch or edit a structured field. High-impact changes have an additional explicit confirmation beside the details.
+
+When you call Integral, you’re continuing the same conversation you use in chat. Ask a follow-up aloud, or ask for an answer in writing if you want to keep it handy. During a Realtime browser call, Integral can read an eligible change aloud and interpret your reply in context. Use your own words to agree, decline, put the decision off, or drop the question and move on. Dropping the question keeps the proposal available in chat. Integral asks one short question about the staged change. You can ask for the full details. A spoken agreement or refusal gets a short on-screen instruction when a direct decision is needed. A direct chat reply or the inline review controls record the decision; a spoken interpretation alone leaves the proposal pending. The proposal remains available during the call and after hangup.
 
 Approval authorizes its execution path. Completion still depends on current permissions, record revisions, dependencies, and provider outcomes. Check the resulting status and open the affected records after application.
 
@@ -262,6 +319,15 @@ If a running request appears stuck, inspect the supported status and cancellatio
 Your host may provide a model key, permit your own key, or use a hybrid policy. Use the model-credential settings offered by the installation. Server-side storage and provider validation apply; never paste a secret into an ordinary record or shared conversation as a configuration shortcut.
 
 Where speech input is enabled, transcription turns speech into editable text. Inspect the text before submitting important instructions. Streaming and upload transcription have provider and configuration requirements; speech input is not a promise of an autonomous voice operator.
+
+### Connect external channels
+
+Open **Settings → Connectors → Connector Library** in the intended workspace. Web Chat and WhatsApp (JV Connect) are workspace-scoped channels: switch from personal Home into a collaborative workspace you administer to see their eligible definitions. The available definitions depend on the installed packages, host readiness and your role. Choose **Add** for a new connection or **Configure** for an existing one. Saving settings is not the same as enabling the connection. A disabled connection retains its configuration; enabling requires the current prerequisites.
+
+- **Web Chat**: choose an eligible published public assistant profile. A management-only installation allows configuration but does not admit visitor traffic; the serving host must be approved and ready before public sharing. Private model testing is separate from publishing a visitor link or embed.
+- **WhatsApp (JV Connect)**: configure the workspace line using the supported JV Connect service. Verified personal-number pairing and the workspace line are separate. Calling requires its specific approved configuration and provider readiness. Saving a public profile does not enable the line.
+
+If a channel is missing or unavailable, have the operator check installed packages and host readiness rather than entering credentials in chat. Use [connector setup](../backend/connectors.md) and [package discovery](../platform/connector-extension-v1.md). Only test delivery with a designated test recipient or host. Live provider calls and delivery must be accepted separately from successful UI configuration.
 
 Usage information can include provider-reported values, calculated estimates, or unavailable cost. These should remain distinguishable. An unavailable price does not mean a request was free.
 

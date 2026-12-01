@@ -72,6 +72,64 @@ class StagingDecisionRecord(Object):
     # Private immutable-intent proof; never included in public decision readback.
     intent_fingerprint: str = ""
     superseded_by: Optional[str] = None
+    workspace_id: str = ""
+    conversation_id: str = ""
+    history_workspace_id: str = ""
+    human_decision: bool = False
+    conversation_proof: Dict[str, Any] = Field(default_factory=dict)
+
+
+def decision_history_fields(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Minimal history metadata for explicitly human-reviewed decisions."""
+    return {
+        "history_workspace_id": data.get("workspace_id") or "",
+        "human_decision": data.get("decision_source")
+        in {"card", "chat", "channel", "inbox", "voice"}
+        and not data.get("autonomy_grant_used"),
+    }
+
+
+def decision_conversation_fields(data):
+    """Retain private correlation with the existing terminal receipt."""
+    origin = data.get("origin_proof") or {}
+    if (
+        any(
+            not isinstance(data.get(key), str) or not data[key]
+            for key in ("user_id", "workspace_id", "session_id")
+        )
+        or origin.get("version") != "work-proposal-v1"
+        or origin.get("principal_id") != data.get("user_id")
+        or origin.get("workspace_id") != data.get("workspace_id")
+        or origin.get("thread_id") != data.get("session_id")
+        or not origin.get("work_item_id")
+        or not origin.get("run_id")
+    ):
+        return {}
+    proof = {
+        "kind": data["kind"],
+        "intent": decision_intent_fingerprint(data),
+        "request_hash": hashlib.sha256(
+            json.dumps(
+                data["payload"], sort_keys=True, separators=(",", ":"), allow_nan=False
+            ).encode()
+        ).hexdigest(),
+        "origin": {
+            key: origin[key]
+            for key in (
+                "version",
+                "principal_id",
+                "workspace_id",
+                "thread_id",
+                "work_item_id",
+                "run_id",
+            )
+        },
+    }
+    return {
+        "workspace_id": data["workspace_id"],
+        "conversation_id": data["session_id"],
+        "conversation_proof": proof,
+    }
 
 
 def _decision_record_id(token: str) -> str:
@@ -143,6 +201,8 @@ async def persist_decision(sc: "StagedChange") -> None:
             user_id=sc.user_id,
             state=sc.state,
             kind=sc.kind,
+            **decision_conversation_fields(_sc_to_fields(sc)),
+            **decision_history_fields(_sc_to_fields(sc)),
             intent_fingerprint=decision_intent_fingerprint(_sc_to_fields(sc)),
             superseded_by=sc.superseded_by,
             created_at=sc.created_at.isoformat(),
@@ -156,8 +216,56 @@ async def persist_decision(sc: "StagedChange") -> None:
         logger.warning("staging_store.decision_persist_failed", exc_info=True)
 
 
-async def load_decision_state(token: str, user_id: str) -> Optional[Dict[str, Any]]:
-    """Read a principal's terminal state; never hydrate executable staging."""
+async def list_recent_human_decisions(
+    *, user_id: str, workspace_id: str, state: str
+) -> List[Dict[str, Any]]:
+    """Return bounded, state-only receipts in the caller's resolved workspace."""
+    from jvspatial.core.context import get_default_context
+
+    if not user_id or not workspace_id or state not in {"consumed", "revoked"}:
+        return []
+    rows = await get_default_context().database.find(
+        "object",
+        {
+            "entity": StagingDecisionRecord._entity_name(),
+            "context.user_id": user_id,
+            "context.history_workspace_id": workspace_id,
+            "context.human_decision": True,
+            "context.state": state,
+            "context.retained_until": {"$gt": _now().isoformat()},
+            "context.resolved_at": {
+                "$gte": (_now() - _DECISION_READBACK_TTL).isoformat()
+            },
+        },
+        sort=[("context.resolved_at", -1), ("id", -1)],
+        limit=50,
+    )
+    return [
+        {
+            "id": row["id"],
+            "state": state,
+            "kind": row["context"]["kind"],
+            "resolved_at": row["context"]["resolved_at"],
+        }
+        for row in rows
+    ]
+
+
+async def load_decision_state(
+    token: str,
+    user_id: str,
+    *,
+    workspace_id: str | None = None,
+    conversation_id: str | None = None,
+) -> Optional[Dict[str, Any]]:
+    """Read a terminal state, optionally requiring its exact conversation scope.
+
+    The state-only receipt cannot hydrate executable staging or prove the saved
+    result. Legacy principal-only receipts cannot establish conversation scope.
+    """
+    scoped = workspace_id is not None or conversation_id is not None
+    if scoped and (not workspace_id or not conversation_id):
+        return None
     try:
         from jvspatial.core.context import get_default_context
 
@@ -182,6 +290,11 @@ async def load_decision_state(token: str, user_id: str) -> Optional[Dict[str, An
         else:
             record = await StagingDecisionRecord.get(_decision_record_id(token))
         if record is None or record.user_id != user_id:
+            return None
+        if scoped and (
+            record.workspace_id != workspace_id
+            or record.conversation_id != conversation_id
+        ):
             return None
         until = _parse_iso(record.retained_until)
         if until is None or until <= _now():

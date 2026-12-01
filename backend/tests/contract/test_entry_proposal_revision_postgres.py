@@ -557,3 +557,53 @@ async def test_changed_schema_cannot_apply_edited_proposal(
         result = await bless_and_execute(token=new.token, user_id=auth.id)
         assert not result["consumed"], result
         assert await Entry.find({"track_id": track.id}) == []
+
+
+@pytest.mark.parametrize(
+    ("key", "label", "value"),
+    [("venue", "Event venue", "East Hall"), ("tier", "Service tier", "Priority")],
+)
+async def test_conversational_revision_uses_the_apps_declared_field(
+    postgres_raw_db, key, label, value
+):
+    from app.models.nodes import EntryType
+    from app.services.chat_threads import create_thread
+    from app.services.prompt_queue import enqueue_staged_write
+
+    async with scoped_default_context_async(GraphContext(database=postgres_raw_db)):
+        auth, workspace, track, template, _ = await fixture()
+        (row,) = await revisions._contexts(template)
+        entry_type = await EntryType.get(row["fence"]["type_id"])
+        entry_type.form_schema = {
+            **entry_type.form_schema,
+            "fields": [{"key": key, "name": label, "type": "text"}],
+        }
+        await entry_type.save()
+        thread = await create_thread(
+            user_id=auth.id, provider_id="integral_native", workspace_id=workspace.id
+        )
+        staged = await staging.create_staged_change(
+            user_id=auth.id,
+            workspace_id=workspace.id,
+            session_id=thread.id,
+            kind=template.kind,
+            payload=template.payload,
+            summary=template.summary,
+            diff_human=template.diff_human,
+            diff_machine=template.diff_machine,
+        )
+        await enqueue_staged_write(
+            user_id=auth.id, session_id=thread.id, staged=staged.to_dict()
+        )
+        new = await revisions.revise_field_from_chat(
+            token=staged.token,
+            thread_id=thread.id,
+            user_id=auth.id,
+            workspace_id=workspace.id,
+            label=label,
+            value=value,
+        )
+        assert new.state == "pending" and new.token != staged.token
+        assert new.payload["fields"][key] == value
+        assert new.payload["title"] == template.payload["title"]
+        assert await Entry.find({"track_id": track.id}) == []

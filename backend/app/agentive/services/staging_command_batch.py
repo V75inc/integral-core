@@ -220,13 +220,20 @@ async def apply_command_batch_once(*, sc: StagedChange, request: Any) -> dict[st
                     "A completed batch step lacks its saved receipt",
                 )
 
-            async def execute_child(child: StagedChange = child) -> dict[str, Any]:
-                return await dispatch_under_scope(
-                    user_id=sc.user_id,
-                    kind=child.kind,
-                    payload=child.payload,
-                    workspace_id=identity["workspace_id"],
-                )
+            async def execute_child(
+                child: StagedChange = child, child_index: int = index
+            ) -> dict[str, Any]:
+                from app.services.native_voice_batch import confirmed_batch_child
+
+                with confirmed_batch_child(
+                    sc.token, child_index, child.kind, child.payload
+                ):
+                    return await dispatch_under_scope(
+                        user_id=sc.user_id,
+                        kind=child.kind,
+                        payload=child.payload,
+                        workspace_id=identity["workspace_id"],
+                    )
 
             result = await apply_staged_command_once(
                 sc=child,

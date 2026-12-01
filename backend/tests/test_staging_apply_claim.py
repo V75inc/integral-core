@@ -314,10 +314,10 @@ async def test_text_approve_records_a_refusal_on_the_change(monkeypatch):
 
 @pytest.mark.smoke
 @pytest.mark.asyncio
-async def test_native_model_tool_approval_uses_only_this_workspace_pending_write(
+async def test_resident_requests_direct_user_action_for_a_pending_write(
     monkeypatch: pytest.MonkeyPatch,
 ):
-    """The native model tool resolves and executes the scoped pending write."""
+    """A review identified by a resident tool still awaits the direct user decision."""
     import hashlib
 
     from app.agentive.harness.broker_tools import build_brokered_tools
@@ -360,14 +360,10 @@ async def test_native_model_tool_approval_uses_only_this_workspace_pending_write
         SimpleNamespace(tool_call_id="approval-1"),
     )
 
-    assert outcome == {
-        "ok": True,
-        "decision": "approve",
-        "state": "consumed",
-        "applied": True,
-    }
-    assert marked == [sc.token]
-    assert len(calls) == 1
+    assert outcome["error_code"] == "direct_review_reply_required"
+    assert not outcome["applied"]
+    assert marked == [] and calls == []
+    assert (await get_token(sc.token)).state == "pending"
 
 
 @pytest.mark.smoke
@@ -402,7 +398,7 @@ async def test_native_model_tool_approval_cannot_cross_workspace(monkeypatch):
         SimpleNamespace(tool_call_id="approval-cross-workspace"),
     )
 
-    assert outcome == {"ok": False, "error_code": "pending_item_changed"}
+    assert outcome["error_code"] == "direct_review_reply_required"
     assert (await get_token(sc.token)).state == "pending"
 
 

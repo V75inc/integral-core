@@ -18,4 +18,4 @@ The backend supplies the graph substrate, resource authority, App lifecycle, and
 | Account timing | [Time zones and reminders](user-timezone.md) |
 | Authority and writes | [Credentials](model-credentials-byok.md), [service layer](service-layer.md) |
 
-The [architecture decision index](adr/README.md) explains preserved boundaries. ADRs describe decisions, not release acceptance. Dated results live in [qualification records](../ops/QUALIFICATION.md); operational configuration belongs in the [operations guides](../ops/DEPLOY.md).
+The [architecture decision index](adr/README.md) explains preserved boundaries. ADRs describe decisions, not release acceptance. Use the [qualification guide](../ops/QUALIFICATION.md) for the gates and the [source checkpoint](../ops/RELEASE_QUALIFICATION.md) for dated evidence; operational configuration belongs in the [operations guides](../ops/DEPLOY.md).

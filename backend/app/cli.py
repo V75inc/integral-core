@@ -72,7 +72,7 @@ def _package_version() -> str:
     try:
         return version("integral-core")
     except PackageNotFoundError:
-        return "0.1.1rc66"
+        return "0.1.1rc67"
 
 
 def _readme(slug: str | None, name: str, core_version: str) -> str:
@@ -100,7 +100,11 @@ With a launcher-enabled Core wheel:
 integral up --apps ./integral-apps
 ```
 
-Run from this distro directory, or provide its absolute App path. Core
+Run from this distro directory, or provide its absolute App path. With either
+form, Core discovers declarative packages in the sibling `integral-connectors/`
+directory. Create a starter with `integral connectors new --kind actions acme_crm`
+from this distro directory, validate it, then use Settings → Connectors → Rescan.
+Core
 manages its own private PostgreSQL and web interface; no separate services
 are needed. Operator settings for this managed installation live in its
 `settings.env`, independently of the distro `.env` below.
@@ -219,6 +223,7 @@ POSTGRES_HOST=localhost
 POSTGRES_PORT=5433
 POSTGRES_DB=integral
 INTEGRAL_PACKAGE_PATHS={apps_dir}
+INTEGRAL_CONNECTOR_PATHS={apps_dir.parent / "integral-connectors"}
 INTEGRAL_CORE_ONLY=0
 DEBUG=true
 # JVSPATIAL_PORT=4010
@@ -283,6 +288,11 @@ def init_distro(
         raise FileExistsError(f"refusing to overwrite {listed} (pass --force)")
 
     apps.mkdir(parents=True, exist_ok=True)
+    connectors = dest / "integral-connectors"
+    connectors.mkdir(exist_ok=True)
+    keep = connectors / ".gitkeep"
+    if not keep.exists():
+        keep.touch()
     if bundle is None:
         keep = apps / ".gitkeep"
         if not keep.exists():
@@ -297,6 +307,40 @@ def init_distro(
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(body, encoding="utf-8")
     return dest
+
+
+def _runtime_result_lines(command: str, result: dict) -> list[str]:
+    """Render public maintenance receipts without dumping authority inventories."""
+    fields = {
+        "checkpoint": (
+            "checkpoint created",
+            ("generation", "digest", "file"),
+        ),
+        "recovery-review": (
+            "recovery review",
+            ("mode", "complete", "review_digest"),
+        ),
+        "recovery-apply": (
+            "recovery receipt",
+            ("status", "mode", "review_digest", "receipt_id", "reviewed_at"),
+        ),
+    }
+    if command in fields:
+        heading, keys = fields[command]
+        lines = [f"Integral: {heading}"]
+        for key in keys:
+            if key in result and result[key] is not None:
+                lines.append(f"{key.replace('_', ' ').capitalize()}: {result[key]}")
+        if command == "recovery-review":
+            lines.append(
+                "Use --json to inspect the complete review before applying it."
+            )
+        return lines
+    lines = [f"Integral: {result['state']}"]
+    for key in ("web_url", "home", "backup"):
+        if result.get(key):
+            lines.append(f"{key.replace('_', ' ').capitalize()}: {result[key]}")
+    return lines
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -340,7 +384,20 @@ def main(argv: list[str] | None = None) -> int:
             )
             lifecycle.add_argument("--no-open", action="store_true")
             lifecycle.add_argument(
-                "--apps", type=Path, help="External App discovery directory"
+                "--apps",
+                type=Path,
+                help="App discovery directory; Core also discovers its sibling integral-connectors/",
+            )
+            admin = lifecycle.add_mutually_exclusive_group()
+            admin.add_argument(
+                "--admin-env",
+                type=Path,
+                help="Read ADMIN_EMAIL/ADMIN_PASSWORD/ADMIN_NAME for first-run admin seed",
+            )
+            admin.add_argument(
+                "--no-admin",
+                action="store_true",
+                help="Skip importing admin credentials on first run",
             )
         elif command == "logs":
             lifecycle.add_argument(
@@ -384,7 +441,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     export.add_argument("--output", type=Path, required=True)
     init = sub.add_parser(
-        "init", help="Write an App distro (.env, README, integral-apps/)"
+        "init",
+        help="Write a distro (.env, README, integral-apps/, integral-connectors/)",
     )
     init.add_argument(
         "dest",
@@ -402,6 +460,44 @@ def main(argv: list[str] | None = None) -> int:
         "--name", default="", help="Display name for --slug (default: from the slug)"
     )
     init.add_argument("--force", action="store_true", help="Overwrite generated files")
+    portable = sub.add_parser(
+        "portable-package-review",
+        help="Prepare packaged App artifacts from a ZIP for offline operator review",
+    )
+    portable.add_argument("archive", type=Path)
+    portable.add_argument("--output", type=Path, required=True)
+    connectors = sub.add_parser(
+        "connectors", help="Validate, scaffold, or migrate connector packages"
+    )
+    connector_commands = connectors.add_subparsers(dest="connector_cmd", required=True)
+    validate = connector_commands.add_parser(
+        "validate", help="Check a connector package against the manifest contract"
+    )
+    validate.add_argument("directory", type=Path)
+    migrate_credentials_parser = connector_commands.add_parser(
+        "migrate-credentials",
+        help="Rewrite connector credentials in a stopped deployment",
+    )
+    migrate_credentials_parser.add_argument("--dry-run", action="store_true")
+    migrate_credentials_parser.add_argument("--reverse", action="store_true")
+    migrate_catalog_parser = connector_commands.add_parser(
+        "migrate-catalog",
+        help="Adopt existing catalog connectors in a stopped deployment",
+    )
+    migrate_catalog_parser.add_argument("--dry-run", action="store_true")
+    migrate_catalog_parser.add_argument("--reverse", action="store_true")
+    create = connector_commands.add_parser(
+        "new", help="Write a declarative connector package scaffold"
+    )
+    create.add_argument("package_id")
+    create.add_argument(
+        "--kind", required=True, choices=["actions", "mcp", "sync", "channel"]
+    )
+    create.add_argument(
+        "--directory",
+        type=Path,
+        help="Parent directory for the package (default: ./integral-connectors).",
+    )
     web = sub.add_parser("web", help="Serve the built React workspace")
     web.add_argument(
         "dest",
@@ -477,6 +573,63 @@ def main(argv: list[str] | None = None) -> int:
         )
     )
     args = parser.parse_args(argv)
+    if args.cmd == "portable-package-review":
+        from app.api.errors import BadRequestError
+        from app.services.portable_package_review import prepare_package_review
+
+        try:
+            result = prepare_package_review(args.archive, args.output)
+        except (BadRequestError, OSError) as exc:
+            print(f"integral portable-package-review: {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps(result, indent=2))
+        return 0
+    if args.cmd == "connectors":
+        from app.connectors.package_discovery import (
+            scaffold_package,
+            validate_package_dir,
+        )
+
+        if args.connector_cmd == "new":
+            parent = (args.directory or Path("integral-connectors")).resolve()
+            reason = scaffold_package(
+                parent / args.package_id, args.package_id, args.kind
+            )
+            if reason:
+                print(reason, file=sys.stderr)
+                return 1
+            print(f"Created {args.package_id}")
+            return 0
+        if args.connector_cmd in {"migrate-credentials", "migrate-catalog"}:
+            import asyncio
+
+            from app.services.connectors import catalog_migration, credential_migration
+            from app.services.db_init import init_prime_db
+
+            migration = (
+                catalog_migration
+                if args.connector_cmd == "migrate-catalog"
+                else credential_migration
+            )
+
+            init_prime_db()
+            try:
+                changed = asyncio.run(
+                    migration.migrate(reverse=args.reverse, dry_run=args.dry_run)
+                )
+            except RuntimeError as exc:
+                print(str(exc), file=sys.stderr)
+                return 1
+            verb = "would change" if args.dry_run else "changed"
+            print(f"Connectors {verb} {changed}")
+            return 0
+        directory = args.directory.resolve()
+        reason = validate_package_dir(directory)
+        if reason:
+            print(reason, file=sys.stderr)
+            return 1
+        print(f"{directory.name}: ok")
+        return 0
     if args.cmd == "storage-upgrade":
         return native_upgrade.run_cli(args)
     if args.cmd == "indexes":
@@ -565,6 +718,8 @@ def main(argv: list[str] | None = None) -> int:
                     port=args.port,
                     open_browser=not args.no_open,
                     apps=args.apps,
+                    admin_env=args.admin_env,
+                    no_admin=args.no_admin,
                     on_progress=(
                         setup_progress
                         if os.environ.get("INTEGRAL_SETUP_PROGRESS") == "1"
@@ -657,10 +812,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.json:
             print(json.dumps(result))
         else:
-            print(f"Integral: {result['state']}")
-            for key in ("web_url", "home", "backup"):
-                if result.get(key):
-                    print(f"{key.replace('_', ' ').capitalize()}: {result[key]}")
+            print("\n".join(_runtime_result_lines(args.cmd, result)))
         return 0
     if args.cmd == "web":
         from app.web.server import serve_web

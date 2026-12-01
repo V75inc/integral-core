@@ -10,13 +10,15 @@ The result is software that can grow around the work it serves.
 
 ## Start here
 
+- [Watch Integral in action](https://onintegral.ai/#launch-film) (1 min 36 sec). See project folders become applications and a team use connected records to choose its next projects.
 - [Meet Integral](docs/product/INTRODUCTION.md): a plain-language introduction to the experience and its possibilities.
 - [The Integral white paper](docs/product/WHITE_PAPER.md): the extended guide to the concept, substrate, layers, and architecture of generative software.
 - [Use Integral](docs/user-guide/README.md): workspaces, Apps, records, views, sharing, AI, and approvals.
 - [Build an App](docs/developer/quickstart.md): from a package manifest to an installed application.
 - [App settings UI contract](docs/platform/app-settings-ui.md): all App-specific settings controls use the standard App settings dialog.
 - [Explore the architecture](docs/product/ARCHITECTURE.md): implementation boundaries and current contracts.
-- [Run Integral](docs/ops/DEPLOY.md): configuration, deployment, and qualification.
+- [Run Integral locally](docs/ops/LOCAL_INSTALLATION.md): the managed launcher, model setup, backups and upgrades.
+- [Deploy Integral](docs/ops/DEPLOY.md): configuration, deployment and qualification.
 
 ## What you can do
 
@@ -24,7 +26,7 @@ The result is software that can grow around the work it serves.
 
 **Shape the application.** Operational Models describe record types, fields, relationships, tags, views, and reusable composition. App packages can add declared queries, operations, skills, tools, extensions, and an App Home.
 
-**Work with a resident AI.** Ask questions grounded in accessible information, prepare changes, and review proposed actions. The default resident uses Integral's Pydantic AI harness. Core governs identity, access, execution, approvals, transcripts, and receipts around that harness.
+**Work with a resident AI.** Ask questions grounded in accessible information, prepare changes, and review proposed actions. The default resident uses Integral's Pydantic AI harness. Core governs identity, access, execution, approvals, transcripts, and receipts around that harness. Continue the same conversation by voice or text; review proposed changes inline and record decisions through the authenticated review. See the [user guide](docs/user-guide/README.md#11-review-proposed-changes).
 
 **Find relevant knowledge.** PostgreSQL deployments can index selected record fields and retrieve short, cited passages through semantic and keyword search. Current access rules apply to every result. See [indexing and retrieval](docs/backend/semantic-indexing.md) for setup, coverage and limits.
 
@@ -46,7 +48,7 @@ It starts a private PostgreSQL database, the API and the web interface, then ope
 
 Integral is pre-1.0. Read the source version from `backend/pyproject.toml`; a repository version does not establish that a matching package has been published. Use the frozen lock for source development.
 
-Prerequisites: Python 3.11.5 or later, [uv](https://docs.astral.sh/uv/), and a Node.js version supported by the checked-in Vite release. Use the project lockfiles.
+Prerequisites: Python 3.11.5 or later, [uv](https://docs.astral.sh/uv/), and Node.js 22.12+ in the 22.x line (or Node 20.19+ in the 20.x line, or 24+), compatible with both the locked Vite and Vitest versions. Use the project lockfiles. Python 3.12 is used for managed PostgreSQL provisioning.
 
 ```bash
 uv sync --directory backend --frozen --extra dev --extra test
@@ -64,6 +66,13 @@ For a local container stack:
 ./scripts/bootstrap_env.sh .env .env.example
 docker compose up --build -d
 ```
+
+The local Compose configuration provisions the
+[reviewed storage catalog](docs/backend/governed-indexes.md#fresh-installs-and-recovery)
+in a separate maintenance container and launches the API with a restricted
+serving role and automatic index creation disabled. An existing database
+without a catalog needs a reviewed migration before the API starts. See the
+deployment runbook for preserving its volume.
 
 The bootstrap generates private keys including `JVSPATIAL_JWT_SECRET_KEY`. Keep `.env` private and retain those keys across upgrades. Review configuration before exposing the installation; the [deployment runbook](docs/ops/DEPLOY.md) covers containers and hosted environments.
 
@@ -91,7 +100,7 @@ make verify-core-only
 
 `make verify` is the broad local gate. PR CI runs a narrower smoke suite with testing enabled and no developer `.env`; green local tests do not establish green CI. Read the [contributor guide](docs/developer/CONTRIBUTING.md) and [invariants](docs/INVARIANTS.md) before changing Core.
 
-The [qualification record](docs/ops/QUALIFICATION.md) separates implementation from deployment evidence and remaining release work. Native durable chat is configuration-gated. Bounded work mandates are not a qualified public path to unattended execution.
+The [qualification guide](docs/ops/QUALIFICATION.md) describes the gates; the [current source qualification record](docs/ops/RELEASE_QUALIFICATION.md) records exact `dev` evidence and remaining release work. Live voice, connector delivery, platform-specific installation and release publication require separate acceptance. Native durable chat is configuration-gated. Bounded work mandates are not a qualified public path to unattended execution.
 
 ## License
 

@@ -26,6 +26,16 @@ backend/.venv/bin/integral up
 
 Use `Scripts/integral.exe` on Windows. The web interface prefers port 9006 and the API prefers 4000. The selected ports are retained across restarts when available. Occupied ports are handled automatically; `integral status` shows the actual addresses. Services bind to this computer's loopback interface. The API uses real authentication, PostgreSQL transactions and indexes, active rate limits, and `DEBUG=false`.
 
+### Optional first-run administrator
+
+On a **new** managed installation, an operator can provide a private file containing `ADMIN_EMAIL`, `ADMIN_PASSWORD` (at least 12 characters), and optional `ADMIN_NAME`:
+
+```bash
+integral up --home /absolute/path/to/new-home --admin-env /private/path/admin.env
+```
+
+Use literal values and protect the file. The launcher preserves an existing administrator; this is not a password-reset or data migration mechanism. See [configuration](CONFIGURATION.md#managed-local-installations).
+
 ## Everyday commands
 
 | Command | What happens |
@@ -43,7 +53,7 @@ Run `integral --help` for the command list and `integral COMMAND --help` for opt
 
 Every lifecycle command accepts `--home`. `INTEGRAL_HOME` also selects a data directory. Defaults are `~/Library/Application Support/Integral/Core` on macOS, `%LOCALAPPDATA%/Integral/Core` on Windows, and `$XDG_DATA_HOME/integral` (or `~/.local/share/integral`) on Linux. Data lives independently of uv's disposable tool environments. Repeated launches retain the same identity and encryption keys.
 
-Use `integral up --apps /absolute/path/integral-apps` to discover external Apps. Core remembers this path for later launches. App discovery does not grant commercial entitlements or install Apps into a workspace. `integral init` remains the package-authoring command, and `integral web` remains available for connecting a packaged UI to an independently managed API.
+Use `integral up --apps /absolute/path/integral-apps` to discover external Apps. Core remembers this path for later launches. App discovery does not grant commercial entitlements or install Apps into a workspace. When an App path is selected, the launcher also includes its sibling `integral-connectors/` directory; additional reviewed connector directories can be configured in private `settings.env` using comma-separated `INTEGRAL_CONNECTOR_PATHS`. See [connector packages](../platform/connector-extension-v1.md) for discovery and admission. A catalogue definition does not start or publish a channel. `integral init` remains the package-authoring command, and `integral web` remains available for connecting a packaged UI to an independently managed API.
 
 Private operator settings may be placed in the installation's `settings.env`. The launcher keeps storage, signing keys, loopback addresses, real auth, and production-mode flags authoritative. It loads this file explicitly rather than importing a source checkout's `.env`. Keep this directory private. Malformed or duplicate assignments in `settings.env` are rejected with their line number before startup; existing keys are preserved. Use one `NAME=value` assignment per setting.
 
@@ -115,6 +125,12 @@ fresh directory, rather than running old writers against the upgraded store.
 The CLI's JSON descriptor has `contract_version: 1`, installation identity, state, home, API and web URLs, version, supervisor PID and process creation time, database kind, `default_harness_provider_id: integral_native`, and `harness_provider_id` for the running supervisor. It contains no tokens or encryption keys. `up` also returns `started`, determined while holding the installation lock. Clients wait for `state: ready`, consume `web_url`, and claim shutdown ownership only when `started` is true. Pass both `--if-pid` and `--if-created` to `stop` to avoid shutting down a replacement supervisor.
 
 Core owns the database helper, API, durable event worker, workspace and their supervisor. Lifecycle operations are locked per installation. PID checks include process creation time. A private authenticated readiness handshake verifies the served installation rather than trusting any process listening on a port.
+
+Voice review uses an installed local browser voice where available. A macOS
+host can synthesize the exact readback offline using its system speech tools.
+For Linux wheel installations, install the system eSpeak NG package if the
+browser lacks local voices. The Core runtime container includes that package.
+No additional cloud text-to-speech credential is needed.
 
 The PostgreSQL helper is pinned to pgserver 0.1.4 in a separate Python 3.12 environment. The helper has native wheels for macOS Intel/Apple Silicon, Linux x86-64, and Windows x86-64; that is not proof that the complete Core dependency set or client installer supports each platform. In particular, the pinned ONNX runtime dependency must be independently resolved and exercised on Intel macOS before advertising that target. Linux ARM and other architectures are not qualified by this launcher. First-launch provisioning and native installers must be tested on each advertised platform before release.
 

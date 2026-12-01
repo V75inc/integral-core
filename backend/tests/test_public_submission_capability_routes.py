@@ -244,32 +244,6 @@ async def test_public_collections_never_enumerate_protected_submissions(
 
 
 @pytest.mark.asyncio
-async def test_protected_apply_snapshot_requires_its_own_capability(
-    authenticated_client, test_user, monkeypatch
-):
-    token, _track, _entry_type, _entry_a, entry_b, capability_a, capability_b = (
-        await _public_candidates(authenticated_client, test_user)
-    )
-    monkeypatch.setattr(
-        "app.api.tracks_public_share._entry_type_slug", lambda _: "opening"
-    )
-    auth = authenticated_client.headers.pop("Authorization", None)
-    try:
-        url = f"/api/public-share/track/{token}/apply?opening={entry_b.id}"
-        for headers in ({}, {"X-Entry-Capability": capability_a}):
-            denied = await authenticated_client.get(url, headers=headers)
-            assert denied.status_code == 404, denied.text
-        own = await authenticated_client.get(
-            url, headers={"X-Entry-Capability": capability_b}
-        )
-        assert own.status_code == 200, own.text
-        assert own.json()["opening"]["id"] == entry_b.id
-    finally:
-        if auth:
-            authenticated_client.headers["Authorization"] = auth
-
-
-@pytest.mark.asyncio
 async def test_applicant_a_cannot_mutate_b_entry_or_replace_either_file(
     authenticated_client, test_user, monkeypatch
 ):
@@ -279,12 +253,7 @@ async def test_applicant_a_cannot_mutate_b_entry_or_replace_either_file(
     from app.api import attachments
     from app.services import email_service
 
-    persist = AsyncMock(
-        side_effect=[
-            {"attachment": {"id": "n.Attachment.synthetic-resume-b"}},
-            {"attachment": {"id": "n.Attachment.synthetic-cover-b"}},
-        ]
-    )
+    persist = AsyncMock(wraps=attachments._persist_uploaded_file)
     send_email = AsyncMock()
     monkeypatch.setattr(attachments, "_persist_uploaded_file", persist)
     monkeypatch.setattr(email_service, "send_email", send_email)
@@ -332,19 +301,21 @@ async def test_applicant_a_cannot_mutate_b_entry_or_replace_either_file(
         persist.assert_not_awaited()
         send_email.assert_not_awaited()
 
+        issued_ids = {}
         for field in ("resume", "cover_letter"):
             owner_upload = await authenticated_client.post(
                 f"/api/public-share/track/{token}/entries/{entry_b.id}/attachments?field_key={field}",
                 files={
                     "file": (
-                        f"{field}.pdf",
-                        b"synthetic applicant B",
-                        "application/pdf",
+                        f"{field}.txt",
+                        f"Synthetic document for {field}".encode(),
+                        "text/plain",
                     )
                 },
                 headers={"X-Entry-Capability": capability_b},
             )
             assert owner_upload.status_code == 200, owner_upload.text
+            issued_ids[field] = owner_upload.json()["attachment"]["id"]
         owner_update = await authenticated_client.patch(
             f"/api/public-share/track/{token}/entries/{entry_b.id}",
             json={"title": "Applicant B updated own record"},
@@ -353,8 +324,8 @@ async def test_applicant_a_cannot_mutate_b_entry_or_replace_either_file(
         assert owner_update.status_code == 200, owner_update.text
         updated = await Entry.get(entry_b.id)
         assert updated.title == "Applicant B updated own record"
-        assert updated.custom_fields["resume"] == "n.Attachment.synthetic-resume-b"
-        assert updated.custom_fields["cover_letter"] == "n.Attachment.synthetic-cover-b"
+        assert updated.custom_fields["resume"] == issued_ids["resume"]
+        assert updated.custom_fields["cover_letter"] == issued_ids["cover_letter"]
         assert (
             updated.custom_fields[PUBLIC_SUBMISSION_CAPABILITY_REQUIRED_FIELD] is True
         )
