@@ -36,6 +36,7 @@ PHASE_FIELDS = frozenset(
         "dispatchReceipt",
         "providerStart",
         "routingDiscovery",
+        "readGrounding",
         "workspaceProfile",
         "skillMaterialization",
         "runtimeBuild",
