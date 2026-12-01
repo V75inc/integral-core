@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, type ReactNode } from 'react';
-import { Phone, Link2, CheckCircle2, XCircle, Loader2, Trash2 } from 'lucide-react';
+import { Phone, Link2, Loader2, Trash2 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { useAgentive } from '../../context/AgentiveContext';
 import {
@@ -15,10 +15,10 @@ import {
   type WhatsAppChannelBinding,
 } from '../../api/agentive';
 import { Field } from '../../patterns';
-import { StatusPill, ToggleRow } from '../../features/settings/components/Field';
+import { ToggleRow } from '../../features/settings/components/Field';
 import { Button, IconWell, LINE_ICON_STROKE } from '../ui';
 import { WHATSAPP_CONNECTOR } from '../../features/settings/connectors/connectorDefinitions';
-import { Input, Text } from '../../ui';
+import { Input, StatusBadge, Surface, Text } from '../../ui';
 import { FormDialog } from '../../templates';
 
 function responseMessage(error: unknown, fallback: string): string {
@@ -191,6 +191,12 @@ export function WhatsAppSettings({ onChange, onBindingChange, canManageLine = tr
     try {
       const saved = await reregisterWhatsAppWebhook();
       if (saved?.binding) setBinding(withoutSecrets(saved.binding));
+      const failure = saved?.binding?.last_error?.trim();
+      if (failure) {
+        setChannelError(failure);
+        showToast(failure, 'error');
+        return;
+      }
       showToast('Webhook reregistered', 'success');
       onBindingChange?.();
       await loadBinding();
@@ -351,46 +357,37 @@ export function WhatsAppSettings({ onChange, onBindingChange, canManageLine = tr
   ) : null;
 
   const personalSettings = (
-    <section className="space-y-3" aria-label="Personal WhatsApp number">
-      <Text as="h4" variant="heading-sm">Personal WhatsApp number</Text>
-      <Text as="p" variant="body-sm" tone="muted">Link your number to chat with Integral on WhatsApp.</Text>
+    <section className="flex flex-col gap-3" aria-label="Personal WhatsApp number">
+      <Text as="h3" variant="heading-sm">Your number</Text>
+      <Text as="p" variant="body-sm" tone="muted">
+        Link the phone you message from. Integral treats messages from that number as you. This does not change the workspace number.
+      </Text>
 
-      {/* Linked numbers */}
       {whatsappIdentities.length > 0 && (
-        <div className="space-y-2 mb-4">
-          <h3 className="text-sm font-medium text-[var(--text)]">Linked numbers</h3>
+        <div className="flex flex-col gap-2">
+          <Text as="h4" variant="body-sm" weight="medium">Linked numbers</Text>
           {whatsappIdentities.map((ci) => (
-            <div
-              key={ci.id}
-              className="flex items-center justify-between bg-[var(--panel-2)] rounded-[var(--radius-input)] px-3 py-2"
-            >
-              <div className="flex items-center gap-2">
-                <Phone size={14} className="text-[var(--text-muted)]" />
-                <span className="text-sm font-mono">{ci.channel_user_id}</span>
-                {ci.verified ? (
-                  <span className="inline-flex items-center gap-1 text-xs text-[var(--success-fg)]">
-                    <CheckCircle2 size={12} /> Verified
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 text-xs text-[var(--warn-fg)]">
-                    <XCircle size={12} /> Unverified
-                  </span>
-                )}
+            <Surface key={ci.id} tone="panel-2" border="subtle" radius="input" padding="sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <Phone size={14} aria-hidden />
+                  <Text as="span" variant="body-sm">{ci.channel_user_id}</Text>
+                  <StatusBadge tone={ci.verified ? 'success' : 'warn'}>{ci.verified ? 'Verified' : 'Unverified'}</StatusBadge>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<Trash2 size={13} strokeWidth={LINE_ICON_STROKE} />}
+                  onClick={() => handleUnlink(ci.id)}
+                >
+                  Unlink
+                </Button>
               </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={<Trash2 size={13} strokeWidth={LINE_ICON_STROKE} />}
-                onClick={() => handleUnlink(ci.id)}
-              >
-                Unlink
-              </Button>
-            </div>
+            </Surface>
           ))}
         </div>
       )}
 
-      {/* Add new number */}
       {step === 'idle' && (
         <Button
           variant="outline"
@@ -403,17 +400,16 @@ export function WhatsAppSettings({ onChange, onBindingChange, canManageLine = tr
       )}
 
       {step === 'enter_phone' && (
-        <div className="space-y-3">
-          <label className="block">
-            <span className="text-sm font-medium text-[var(--text)]">WhatsApp phone number</span>
-            <input
+        <div className="flex flex-col gap-3">
+          <Field label="WhatsApp phone number" hint="Use the international form, such as +15556767191.">
+            <Input
               type="tel"
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              autoComplete="tel"
               placeholder="+15556767191"
-              className="mt-1 block w-full rounded-[var(--radius-input)] border border-[var(--panel-border)] bg-[var(--panel-2)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
+              onChange={(event) => setPhone(event.target.value)}
             />
-          </label>
+          </Field>
           <div className="flex gap-2">
             <Button variant="primary" size="sm" onClick={handleInitiate} loading={submitting}>
               Link this number
@@ -426,9 +422,12 @@ export function WhatsAppSettings({ onChange, onBindingChange, canManageLine = tr
       )}
 
       {step === 'await_message' && (
-        <div className="space-y-3">
-          <Text variant="body" tone="muted" as="p">{linkHint}</Text>
-          <Button variant="ghost" size="sm" onClick={() => void finishPairing()}>
+        <div className="flex flex-col gap-3">
+          <Text variant="body" as="p">{linkHint}</Text>
+          <Text variant="body-sm" tone="muted" as="p">
+            Send that message from the phone you entered, then choose Done.
+          </Text>
+          <Button variant="secondary" size="sm" onClick={() => void finishPairing()}>
             Done
           </Button>
         </div>
@@ -468,11 +467,11 @@ export function WhatsAppSettings({ onChange, onBindingChange, canManageLine = tr
               <div className="flex flex-wrap items-center gap-2">
                 <Text as="h5" variant="heading-sm">Voice service</Text>
                 {binding.jvconnect_calling_status === 'ENABLED' ? (
-                  <StatusPill state="ok">JV Connect calling on</StatusPill>
+                  <StatusBadge tone="success">JV Connect calling on</StatusBadge>
                 ) : binding.jvconnect_calling_status === 'DISABLED' ? (
-                  <StatusPill state="warn">JV Connect calling off</StatusPill>
+                  <StatusBadge tone="warn">JV Connect calling off</StatusBadge>
                 ) : binding.jvconnect_calling_error ? (
-                  <StatusPill state="warn">JV Connect calling settings unavailable</StatusPill>
+                  <StatusBadge tone="warn">JV Connect calling settings unavailable</StatusBadge>
                 ) : null}
               </div>
               <Text as="p" variant="body-sm" tone="muted">

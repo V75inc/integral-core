@@ -110,7 +110,12 @@ key is at least four characters. An incomplete URL and key pair does not fall
 back to the deployment `JVVOICE_*` settings. Changing the URL requires the
 API key again. Hangup uses the same line host. Settings → Connectors shows
 the voice service URL, the key, calling, and the public caller profile on
-the WhatsApp line.
+the WhatsApp line. Two compact checks sit under the setup tabs.
+`GET /agentive/channels/whatsapp/binding/reachability` reads JV Connect
+`GET /api/v1/meta/whatsapp/webhook/register` and marks the webhook green when
+`forward.callback_url` is this server's public callback, yellow when a
+different address is stored, and red when JV Connect does not return one.
+A saved jvvoice URL is green, yellow, or red from `GET /health` on that host.
 
 Configure can assign one published public profile on the workspace grant. The
 profile must have audience public and no tools. Saving it does not enable the

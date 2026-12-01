@@ -6,9 +6,22 @@ import json
 import pytest
 
 from app.agentive.clients.jvconnect_whatsapp import JvconnectResult
-from app.agentive.services.whatsapp_channel_binding import voice_key_last4
+from app.agentive.services.whatsapp_channel_binding import (
+    voice_key_last4,
+    webhook_pointer_state,
+)
 from app.config import settings
 from app.services.credential_crypto import decrypt_secret_from_storage
+
+
+@pytest.mark.unit
+def test_webhook_pointer_is_green_only_for_this_callback():
+    """A matching callback is ok, another address is warn, and none is error."""
+    expected = "https://integral.example/api/agentive/channels/whatsapp/webhook"
+    assert webhook_pointer_state(expected + "/", expected) == "ok"
+    assert webhook_pointer_state("https://other.example/hook", expected) == "warn"
+    assert webhook_pointer_state("", expected) == "error"
+    assert webhook_pointer_state(expected, "") == "warn"
 
 
 @pytest.mark.unit
@@ -426,6 +439,105 @@ async def test_post_reregisters_the_webhook(enc_key, authenticated_client, monke
         "https://integral.example/api/agentive/channels/whatsapp/webhook",
         "https://integral.example/api/agentive/channels/whatsapp/webhook",
     ]
+
+
+@pytest.mark.asyncio
+async def test_reregister_reports_a_locked_callback_domain(
+    enc_key, authenticated_client, monkeypatch
+):
+    """A locked JV Connect domain fails the reregister and leaves the line enabled."""
+    _stub_jvconnect_registration(monkeypatch)
+    monkeypatch.setattr(settings, "PUBLIC_API_BASE_URL", "https://integral.example")
+    saved = await authenticated_client.put(
+        "/api/agentive/channels/whatsapp/binding",
+        json={
+            "jvconnect_base_url": "https://connect.example",
+            "api_key": "jvk_test_secret_value",
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    locked = (
+        "Callback domain is locked for this phone. Unlock it in "
+        "JVConnect (My Webhooks), then re-register with the new host."
+    )
+
+    async def register_webhook(*args: object, **kwargs: object):
+        return JvconnectResult(
+            ok=False,
+            status_code=403,
+            data={"code": "callback_domain_locked"},
+            error=locked,
+        )
+
+    monkeypatch.setattr(
+        "app.agentive.clients.jvconnect_whatsapp.register_webhook",
+        register_webhook,
+    )
+    failed = await authenticated_client.post(
+        "/api/agentive/channels/whatsapp/binding/webhook"
+    )
+    assert failed.status_code == 400, failed.text
+    assert locked in failed.json()["message"]
+    stored = (
+        await authenticated_client.get("/api/agentive/channels/whatsapp/binding")
+    ).json()["binding"]
+    assert stored["enabled"] is True
+    assert stored["last_error"] == locked
+
+
+@pytest.mark.asyncio
+async def test_reachability_compares_the_stored_callback_and_voice_health(
+    enc_key, authenticated_client, monkeypatch
+):
+    """Green when the forward matches, yellow when voice answers unexpectedly."""
+    _stub_jvconnect_registration(monkeypatch)
+    monkeypatch.setattr(settings, "PUBLIC_API_BASE_URL", "https://integral.example")
+    saved = await authenticated_client.put(
+        "/api/agentive/channels/whatsapp/binding",
+        json={
+            "jvconnect_base_url": "https://connect.example",
+            "api_key": "jvk_test_secret_value",
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    expected = "https://integral.example/api/agentive/channels/whatsapp/webhook"
+
+    async def fetch_webhook_status(*args: object, **kwargs: object):
+        return JvconnectResult(
+            ok=True,
+            status_code=200,
+            data={"forward": {"callback_url": expected}},
+            error="",
+        )
+
+    async def probe_jvvoice_health(base_url: str, *, client: object = None) -> str:
+        assert base_url == "https://voice.example"
+        return "warn"
+
+    monkeypatch.setattr(
+        "app.agentive.clients.jvconnect_whatsapp.fetch_webhook_status",
+        fetch_webhook_status,
+    )
+    monkeypatch.setattr(
+        "app.agentive.services.whatsapp_call_control.probe_jvvoice_health",
+        probe_jvvoice_health,
+    )
+    from app.agentive.services.whatsapp_channel_binding import binding_for_workspace
+
+    binding = await binding_for_workspace(saved.json()["binding"]["workspace_id"])
+    assert binding is not None
+    binding.jvvoice_base_url = "https://voice.example"
+    await binding.save()
+
+    checked = await authenticated_client.get(
+        "/api/agentive/channels/whatsapp/binding/reachability"
+    )
+    assert checked.status_code == 200, checked.text
+    assert checked.json() == {
+        "webhook": {"state": "ok"},
+        "voice": {"state": "warn"},
+    }
+    assert "jvk_test_secret_value" not in checked.text
 
 
 @pytest.mark.asyncio

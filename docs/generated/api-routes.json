@@ -168,7 +168,7 @@
     ],
     "source": "backend/app/agentive/api/channels.py",
     "handler": "save_whatsapp_channel_binding_endpoint",
-    "line": 514
+    "line": 539
   },
   {
     "path": "/agentive/channels/whatsapp/binding/calling",
@@ -177,7 +177,7 @@
     ],
     "source": "backend/app/agentive/api/channels.py",
     "handler": "set_whatsapp_calling_endpoint",
-    "line": 583
+    "line": 608
   },
   {
     "path": "/agentive/channels/whatsapp/binding/calling/service",
@@ -186,7 +186,16 @@
     ],
     "source": "backend/app/agentive/api/channels.py",
     "handler": "set_whatsapp_voice_service_endpoint",
-    "line": 639
+    "line": 664
+  },
+  {
+    "path": "/agentive/channels/whatsapp/binding/reachability",
+    "methods": [
+      "GET"
+    ],
+    "source": "backend/app/agentive/api/channels.py",
+    "handler": "get_whatsapp_line_reachability_endpoint",
+    "line": 514
   },
   {
     "path": "/agentive/channels/whatsapp/binding/webhook",
@@ -195,7 +204,7 @@
     ],
     "source": "backend/app/agentive/api/channels.py",
     "handler": "reregister_whatsapp_webhook_endpoint",
-    "line": 708
+    "line": 733
   },
   {
     "path": "/agentive/channels/whatsapp/binding/{binding_id}",
@@ -204,7 +213,7 @@
     ],
     "source": "backend/app/agentive/api/channels.py",
     "handler": "disable_whatsapp_channel_binding_endpoint",
-    "line": 748
+    "line": 773
   },
   {
     "path": "/agentive/channels/whatsapp/verify-initiate",
@@ -231,7 +240,7 @@
     ],
     "source": "backend/app/agentive/api/channels.py",
     "handler": "whatsapp_channel_webhook",
-    "line": 795
+    "line": 820
   },
   {
     "path": "/agentive/chat/message",

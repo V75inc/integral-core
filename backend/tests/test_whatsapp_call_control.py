@@ -22,6 +22,7 @@ from app.agentive.services.whatsapp_call_control import (
     disconnect_jvvoice_call,
     handle_whatsapp_call,
     parse_whatsapp_call,
+    probe_jvvoice_health,
 )
 from app.agentive.services.whatsapp_ingress import (
     parse_whatsapp_envelope,
@@ -30,6 +31,36 @@ from app.agentive.services.whatsapp_ingress import (
 from app.api.errors import MissingAuthenticationError
 from app.config import Settings, settings
 from app.schemas.agentive.whatsapp_call import JvvoiceAcceptCallRequest
+
+
+@pytest.mark.asyncio
+async def test_voice_health_is_green_yellow_or_red():
+    """A healthy body is ok, an unexpected body is warn, and failure is error."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/health"
+        assert "authorization" not in request.headers
+        host = request.url.host
+        if host == "voice-ok.example":
+            return httpx.Response(200, json={"status": "ok", "service": "jvvoice"})
+        if host == "voice-odd.example":
+            return httpx.Response(200, json={"status": "starting"})
+        return httpx.Response(503, json={"status": "down"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        assert (
+            await probe_jvvoice_health("https://voice-ok.example", client=client)
+            == "ok"
+        )
+        assert (
+            await probe_jvvoice_health("https://voice-odd.example", client=client)
+            == "warn"
+        )
+        assert (
+            await probe_jvvoice_health("https://voice-down.example", client=client)
+            == "error"
+        )
+    assert await probe_jvvoice_health("") == "error"
 
 
 def _calls_payload(

@@ -414,6 +414,16 @@ export async function saveWhatsAppVoiceService(body: {
   return res.data;
 }
 
+export type LineCheckState = 'ok' | 'warn' | 'error' | 'unset';
+
+export async function getWhatsAppLineReachability(): Promise<{
+  webhook: { state: LineCheckState };
+  voice: { state: LineCheckState };
+}> {
+  const res = await api.get('/agentive/channels/whatsapp/binding/reachability');
+  return res.data;
+}
+
 export async function reregisterWhatsAppWebhook(): Promise<{ binding: WhatsAppChannelBinding }> {
   const res = await api.post('/agentive/channels/whatsapp/binding/webhook');
   return res.data;

@@ -254,6 +254,26 @@ async def fetch_calling_credentials(
     )
 
 
+async def fetch_webhook_status(
+    base_url: str,
+    api_key: str,
+    *,
+    client: Optional[httpx.AsyncClient] = None,
+) -> JvconnectResult:
+    """GET the stored agent callback for the key-bound phone.
+
+    The payload can include Meta subscription snapshots. Callers keep the
+    callback URL and drop the rest.
+    """
+    return await _call(
+        "GET",
+        _endpoint(base_url, "webhook/register"),
+        api_key,
+        client=client,
+        operation="webhook status",
+    )
+
+
 async def register_webhook(
     base_url: str,
     api_key: str,
