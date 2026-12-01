@@ -55,6 +55,7 @@ async def discover_workspace_resources(
     limit: int = 6,
     offset: int = 0,
     ranking_mode: str = "lexical",
+    source_contracts_only: bool = False,
 ) -> dict[str, Any]:
     """Use incremental candidates when ready, otherwise the canonical inventory."""
     # Reuse the same validation before any index intent or primary reads.
@@ -62,13 +63,17 @@ async def discover_workspace_resources(
     from app.models.nodes import App
     from app.services.resource_metadata_index import indexed_inventory
 
-    indexed = await indexed_inventory(
-        user_id=user_id,
-        workspace_id=workspace_id,
-        query=query,
-        offset=offset,
-        limit=limit,
-        ranking_mode=ranking_mode,
+    indexed = (
+        None
+        if source_contracts_only
+        else await indexed_inventory(
+            user_id=user_id,
+            workspace_id=workspace_id,
+            query=query,
+            offset=offset,
+            limit=limit,
+            ranking_mode=ranking_mode,
+        )
     )
     if indexed is None:
         result = await _discover_workspace_resources(
@@ -78,10 +83,13 @@ async def discover_workspace_resources(
             limit=limit,
             offset=offset,
             ranking_mode=ranking_mode,
+            source_contracts_only=source_contracts_only,
         )
         result["index_coverage"] = {
-            "kind": "canonical_fallback",
-            "projection_pending": True,
+            "kind": (
+                "canonical_compact" if source_contracts_only else "canonical_fallback"
+            ),
+            "projection_pending": not source_contracts_only,
         }
         return result
     app_ids = {item.id for item in indexed["resources"] if isinstance(item, App)}
@@ -177,6 +185,113 @@ def _shared_read_bindings(contracts: list[dict]) -> tuple[dict, list[dict]]:
     return shared, compact
 
 
+def _compact_source_contracts(
+    candidates, child_tracks, read_contracts, *, query, offset, total, mode
+):
+    """Reserve addresses for several sources before expanding a single App.
+
+    The candidates and child directory have already passed live read policy.
+    Never truncate an input schema; a missing contract remains discoverable.
+    """
+    from app.agentive.harness.capability_search import _rank
+    from app.services.operational_model_compile import _slug
+
+    rows = []
+    used = 0
+    for source in candidates:
+        item = {key: source[key] for key in ("kind", "id", "name", "url")}
+        item["description"] = source.get("description", "")[:160]
+        if source["kind"] == "app":
+            tracks = child_tracks.get(source["id"], [])
+            rank = {
+                key: i
+                for i, (key, _) in enumerate(
+                    _rank(
+                        query,
+                        [
+                            (row["id"], row["name"] + " " + row.get("description", ""))
+                            for row in tracks
+                        ],
+                    )
+                )
+            }
+            title_counts = {}
+            for track in tracks:
+                normalized = _slug(track["name"])
+                title_counts[normalized] = title_counts.get(normalized, 0) + 1
+            item["tracks"] = [
+                {
+                    **{key: row[key] for key in ("id", "name")},
+                    "unique_title": title_counts[_slug(row["name"])] == 1,
+                }
+                for row in sorted(
+                    tracks,
+                    key=lambda row: (rank.get(row["id"], len(rank)), row["name"]),
+                )[:5]
+            ]
+            item["tracks_incomplete"] = len(tracks) > 5
+            contracts = read_contracts.get(source["id"], [])
+            ranked = {
+                key: i
+                for i, (key, _) in enumerate(
+                    _rank(
+                        query,
+                        [
+                            (
+                                row["capability_key"],
+                                row["name"] + " " + row["description"],
+                            )
+                            for row in contracts
+                        ],
+                    )
+                )
+            }
+            # The general declared record contract is reusable for record-level
+            # questions. Specialized contracts remain discoverable by key.
+            choices = sorted(
+                contracts,
+                key=lambda row: (
+                    not _structured_read_contract(row),
+                    ranked.get(row["capability_key"], len(ranked)),
+                    row["capability_key"],
+                ),
+            )
+            item["read_queries"] = []
+            for contract in choices:
+                complete = dict(contract)
+                if complete.pop("output_schema", None):
+                    complete["output_schema_omitted"] = True
+                complete["input_schema_complete"] = True
+                if len(json.dumps(complete, default=str).encode()) <= 2600:
+                    shared, compact = _shared_read_bindings([complete])
+                    item["read_queries"] = compact
+                    if shared:
+                        item["query_invoke_args"] = shared
+                    break
+            item["queries_incomplete"] = len(item["read_queries"]) != len(contracts)
+        size = len(json.dumps(item, default=str).encode()) + 2
+        if rows and used + size > 6800:
+            # Preserve the address and directory of remaining admitted Apps,
+            # rather than allowing the first detailed result to hide them.
+            item.pop("read_queries", None)
+            item.pop("query_invoke_args", None)
+            item["queries_incomplete"] = True
+            size = len(json.dumps(item, default=str).encode()) + 2
+        if used + size > 7000:
+            break
+        rows.append(item)
+        used += size
+    more = offset + len(rows) < total
+    return {
+        "results": rows,
+        "mode": mode,
+        "degraded": False,
+        "has_more": more,
+        "next_offset": offset + len(rows) if more else None,
+        "guidance": "Compact current source directory. Whole input schemas are included where they fit; expand missing contracts through normal discovery by source name. Addresses and declarations are not record evidence.",
+    }
+
+
 async def _discover_workspace_resources(
     *,
     user_id: str,
@@ -186,6 +301,7 @@ async def _discover_workspace_resources(
     offset: int = 0,
     ranking_mode: str = "lexical",
     inventory: dict | None = None,
+    source_contracts_only: bool = False,
 ) -> dict[str, Any]:
     """Rank Apps and Tracks, then disclose only currently authorized metadata."""
     _validate_search(workspace_id, query, limit, offset, ranking_mode)
@@ -363,6 +479,16 @@ async def _discover_workspace_resources(
         workspace_id=workspace_id,
         app_ids=[item["id"] for item in candidates if item["kind"] == "app"],
     )
+    if source_contracts_only:
+        return _compact_source_contracts(
+            candidates,
+            child_tracks,
+            read_contracts,
+            query=query,
+            offset=offset,
+            total=len(ordered),
+            mode=mode,
+        )
     selected: list[dict[str, Any]] = []
     used_bytes = 0
     for item in candidates:

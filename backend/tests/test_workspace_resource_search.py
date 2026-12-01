@@ -547,3 +547,106 @@ async def test_shared_bindings_accept_live_contract_bridge_shape(monkeypatch):
         assert projected["input_schema"] == schema
         assert "arguments" not in projected
         assert original["arguments"]["app_id"] == "app"
+
+
+@pytest.mark.asyncio
+async def test_compact_read_grounding_preserves_multiple_current_sources(monkeypatch):
+    """A detailed report cannot crowd out another admitted source-record contract."""
+    from app.services import agent_capabilities
+
+    apps = [
+        SimpleNamespace(id=k, name=n, description="records", lifecycle_state="active")
+        for k, n in [("a", "Workshop"), ("b", "Library"), ("foreign", "Foreign")]
+    ]
+    tracks = [
+        SimpleNamespace(id="t1", title="Inspections", purpose="inspection status"),
+        SimpleNamespace(id="t2", title="Loans", purpose="loan status"),
+        SimpleNamespace(id="secret", title="Hidden", purpose="secret"),
+    ]
+    monkeypatch.setattr(search, "callable_apps_for_scope", AsyncMock(return_value=apps))
+    monkeypatch.setattr(
+        search, "accessible_tracks_for_scope", AsyncMock(return_value=tracks)
+    )
+
+    async def locations(kind, ids, **kwargs):
+        if kind == "app":
+            return {
+                k: SimpleNamespace(workspace_id="elsewhere" if k == "foreign" else "ws")
+                for k in ids
+            }
+        return {
+            "t1": SimpleNamespace(workspace_id="ws", app_id="a"),
+            "t2": SimpleNamespace(workspace_id="ws", app_id="b"),
+            "secret": SimpleNamespace(workspace_id="ws", app_id="a"),
+        }
+
+    monkeypatch.setattr(search, "locate_resources", locations)
+    monkeypatch.setattr(
+        search,
+        "evaluate",
+        AsyncMock(
+            side_effect=lambda **kw: SimpleNamespace(
+                allowed=kw["resource"].id != "secret"
+            )
+        ),
+    )
+
+    def contract(app, key, schema):
+        return {
+            "capability_key": key,
+            "name": key,
+            "description": "status report",
+            "input_schema": schema,
+            "output_schema": {"type": "object", "description": "v" * 5000},
+            "arguments": {
+                "app_id": app,
+                "mode": "declared_capability",
+                "catalogue_generation": "g",
+                "capability_key": key,
+            },
+        }
+
+    schema = {
+        "type": "object",
+        "properties": {
+            "track": {"type": "string"},
+            "filters": {"type": "object"},
+            "count_only": {"type": "boolean"},
+            "group_by": {"type": "string"},
+        },
+        "description": "read records",
+    }
+    query = AsyncMock(
+        return_value={
+            k: [
+                contract(k, "summary", {"type": "object"}),
+                contract(k, "records", schema),
+            ]
+            for k in ("a", "b")
+        }
+    )
+    monkeypatch.setattr(agent_capabilities, "app_read_contracts", query)
+    tool_list = AsyncMock(
+        side_effect=AssertionError(
+            "compact source grounding must not expand tool catalogue"
+        )
+    )
+    monkeypatch.setattr(search, "list_workspace_tools", tool_list)
+    result = await search.discover_workspace_resources(
+        user_id="u",
+        workspace_id="ws",
+        query="inspection and loan status",
+        source_contracts_only=True,
+    )
+    rows = {x["id"]: x for x in result["results"]}
+    assert set(rows) == {"a", "b"}
+    assert rows["a"]["tracks"] == [
+        {"id": "t1", "name": "Inspections", "unique_title": True}
+    ]
+    assert rows["b"]["tracks"] == [{"id": "t2", "name": "Loans", "unique_title": True}]
+    for k, row in rows.items():
+        assert row["read_queries"][0]["capability_key"] == "records"
+        assert row["read_queries"][0]["input_schema"] == schema
+        assert row["query_invoke_args"]["app_id"] == k
+    assert len(json.dumps(result).encode()) < 7680
+    tool_list.assert_not_awaited()
