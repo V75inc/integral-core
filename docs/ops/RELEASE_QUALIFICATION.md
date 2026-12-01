@@ -128,6 +128,30 @@ The matching Integral One candidate requires separate native qualification;
 publication and source CI do not establish downstream signing or live provider
 acceptance.
 
+### Post-rc68 dev source checkpoint
+
+PR #304 reconciled the previously local source-read grounding work into dev
+commit `5e0709fd2126ead028f1b38cd6b2ae355288138a` (tree
+`b6014864112e26d307a717fe6d58cc7f1dfd4159`). The new authenticated-resident
+read preparation retains current policy filtering, the ordinary governed-query
+broker and durable execution authority checks. It is not in the published rc68
+wheel or the One rc68 installers.
+
+The exact dev tree passed the full local gate (12,291 backend cases, 1,495
+skipped, zero failures/errors; 3,361 frontend tests), Core-only and extension
+contracts, 1,738 PostgreSQL cases with seven skips and zero failures, and all
+applicable hosted PR checks. An independently built local source-preview wheel
+passed ordinary managed browser sign-in, App/Track/record creation and edit,
+persisted readback, and dashboard creation with zero browser errors. Its
+unpublished metadata version is not a new package-index release. Exact live
+model behavior and external connector acceptance are not established by that
+browser fixture.
+
+The proposed final release now includes this source checkpoint. Requalify the
+exact versioned artifact and downstream consumer before promotion. Do not reuse
+rc68's published version or assume the currently signed One candidate contains
+these changes.
+
 The final-version policy routes pre-releases to TestPyPI and final versions to
 PyPI. The final Core artifact needs independent verification of its own
 identity, and signed downstream release approval remains separate.

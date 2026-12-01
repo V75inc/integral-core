@@ -2239,6 +2239,7 @@ class PydanticAIProvider:
                     if result.output.skill_id in {item["id"] for item in candidates}
                     else None
                 ),
+                source_read=result.output.source_read,
             )
         if isinstance(result.output, SimpleReminderRequest):
             from app.services.simple_reminders import stage_simple_reminder
@@ -2714,6 +2715,41 @@ class PydanticAIProvider:
         from app.services.user_timezone import user_time_context
 
         time_context = await user_time_context(scope.principal_id)
+        from app.agentive.harness.read_grounding import (
+            GroundedRead,
+            build_grounded_read_tools,
+            prepare_read_grounding,
+            selected_declared_read,
+        )
+
+        selected_key = light.skill_id if isinstance(light, EscalatedTurn) else None
+        selected_doc = next(
+            (
+                doc
+                for doc in skill_profile.overlay_skill_docs
+                if doc.name == selected_key
+            ),
+            None,
+        )
+        declared_read = selected_declared_read(selected_doc, capability_snapshot)
+        grounding = GroundedRead()
+        if isinstance(light, EscalatedTurn) and (light.source_read or declared_read):
+            # Initial source discovery is a private read for the authenticated
+            # resident only; published profiles use their separate earlier path.
+            # Revalidate durable run authority on both sides of metadata loading.
+            await _assert_work_output_authority_current(work_execution_context)
+            with measure_latency_phase("readGrounding"):
+                grounding = await prepare_read_grounding(
+                    principal_id=scope.principal_id,
+                    workspace_id=scope.workspace_id,
+                    question=ctx.text,
+                )
+            await _assert_work_output_authority_current(work_execution_context)
+            if grounding.context and selected_doc is not None:
+                # The nominated App workflow is a hint, not a conclusion about
+                # the source. Native Skills can still load it if appropriate.
+                selected_key = None
+        read_grounding = grounding.context
         instructions = (
             "You are Integral's resident intelligence. Use public web research "
             "for an explicit online lookup. Use workspace material when the "
@@ -2847,6 +2883,7 @@ class PydanticAIProvider:
                 else ""
             )
             + (ctx.system_context or "")
+            + read_grounding
             + "\n\n"
             + time_context
             + receipt_instructions
@@ -2958,9 +2995,9 @@ class PydanticAIProvider:
                 ),
                 design_only=bool((ctx.extra_data or {}).get("design_only")),
             )
+            tools.extend(build_grounded_read_tools(grounding, tools))
             from app.agentive.harness.skill_sources import load_selected_workflow
 
-            selected_key = light.skill_id if isinstance(light, EscalatedTurn) else None
             initial_skill = await load_selected_workflow(
                 selected_key=selected_key,
                 skill_sources=skill_sources,
@@ -2984,7 +3021,8 @@ class PydanticAIProvider:
                     .replace(current_file_instructions, "")
                     .replace(approval_instructions, "")
                     .replace(persona_instructions, "")
-                    .replace(time_context, ""),
+                    .replace(time_context, "")
+                    .replace(read_grounding, ""),
                     tools=tools,
                     scope=scope,
                     agent_name="integral_core",
