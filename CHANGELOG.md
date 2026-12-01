@@ -6,7 +6,11 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
-## 0.1.1rc68 — candidate (unpublished)
+## 0.1.1rc69 — candidate (unpublished)
+
+- Improve authenticated conversational information handoffs through bounded, current source discovery and declared read contracts. Keep reads within the existing governed broker and preserve ordinary discovery when source metadata is unavailable.
+
+## 0.1.1rc68 — TestPyPI pre-release
 
 - Update React Router and the ESLint subprocess dependency to patched releases after the fresh release audit identified new blocking frontend advisories.
 

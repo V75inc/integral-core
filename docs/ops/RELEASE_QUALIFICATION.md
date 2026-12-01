@@ -103,8 +103,54 @@ unsigned development artifacts, not public release candidates.
 
 A fresh audit after rc67 publication identified newly listed blocking frontend
 dependency advisories. Treat rc67 and its matching installers as development
-candidates. The rc68 preparation updates the affected packages; its artifact must be
-qualified independently before publication or downstream pinning.
+candidates. The repaired rc68 candidate updates the affected packages and passed the full
+local gate, independent artifacts, fresh dependency audit, local PostgreSQL
+serial rerun (1,738 cases, seven skipped, zero failures), and hosted source
+qualification including Docker. The earlier parallel local run had one
+recovery test failure; the complete serial rerun and both hosted PR PostgreSQL
+lanes passed without a code or policy change.
+
+### Published rc68 candidate
+
+Core `0.1.1rc68` is published on
+[TestPyPI](https://test.pypi.org/project/integral-core/0.1.1rc68/).
+The release tag identifies main commit
+`db3a3103cf61c446bb22814316fe835c19664118`.
+The published wheel SHA-256 is
+`8425c63ce73c3d84733e52f513ee516944d438241347393601966ab0f5e03bdf`.
+The production package index does not contain this prerelease.
+The exact published wheel passed an independent fresh macOS managed install
+with disposable PostgreSQL, browser sign-in, App and Track creation, record
+creation/edit/reload and dashboard creation with no browser errors. A
+checkpoint, backup, restore, explicit recovery review and apply, and restart
+retained the original sign-in, App, Track, edited record, and dashboard.
+The matching Integral One candidate requires separate native qualification;
+publication and source CI do not establish downstream signing or live provider
+acceptance.
+
+### Post-rc68 dev source checkpoint
+
+PR #304 reconciled the previously local source-read grounding work into dev
+commit `5e0709fd2126ead028f1b38cd6b2ae355288138a` (tree
+`b6014864112e26d307a717fe6d58cc7f1dfd4159`). The new authenticated-resident
+read preparation retains current policy filtering, the ordinary governed-query
+broker and durable execution authority checks. It is not in the published rc68
+wheel or the One rc68 installers.
+
+The exact dev tree passed the full local gate (12,291 backend cases, 1,495
+skipped, zero failures/errors; 3,361 frontend tests), Core-only and extension
+contracts, 1,738 PostgreSQL cases with seven skips and zero failures, and all
+applicable hosted PR checks. An independently built local source-preview wheel
+passed ordinary managed browser sign-in, App/Track/record creation and edit,
+persisted readback, and dashboard creation with zero browser errors. Its
+unpublished metadata version is not a new package-index release. Exact live
+model behavior and external connector acceptance are not established by that
+browser fixture.
+
+The next prerelease preparation (`0.1.1rc69`) includes this source checkpoint.
+Requalify the exact versioned artifact and downstream consumer before promotion.
+Do not reuse rc68's published version or assume the currently signed One
+candidate contains these changes.
 
 The final-version policy routes pre-releases to TestPyPI and final versions to
 PyPI. The final Core artifact needs independent verification of its own
