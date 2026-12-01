@@ -15,10 +15,10 @@ import {
   type WhatsAppChannelBinding,
 } from '../../api/agentive';
 import { Field } from '../../patterns';
-import { StatusPill, ToggleRow } from '../../features/settings/components/Field';
+import { ToggleRow } from '../../features/settings/components/Field';
 import { Button, IconWell, LINE_ICON_STROKE } from '../ui';
 import { WHATSAPP_CONNECTOR } from '../../features/settings/connectors/connectorDefinitions';
-import { Input, Surface, Text } from '../../ui';
+import { Input, StatusBadge, Surface, Text } from '../../ui';
 import { FormDialog } from '../../templates';
 
 function responseMessage(error: unknown, fallback: string): string {
@@ -191,6 +191,12 @@ export function WhatsAppSettings({ onChange, onBindingChange, canManageLine = tr
     try {
       const saved = await reregisterWhatsAppWebhook();
       if (saved?.binding) setBinding(withoutSecrets(saved.binding));
+      const failure = saved?.binding?.last_error?.trim();
+      if (failure) {
+        setChannelError(failure);
+        showToast(failure, 'error');
+        return;
+      }
       showToast('Webhook reregistered', 'success');
       onBindingChange?.();
       await loadBinding();
@@ -366,7 +372,7 @@ export function WhatsAppSettings({ onChange, onBindingChange, canManageLine = tr
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <Phone size={14} aria-hidden />
                   <Text as="span" variant="body-sm">{ci.channel_user_id}</Text>
-                  <StatusPill state={ci.verified ? 'ok' : 'warn'}>{ci.verified ? 'Verified' : 'Unverified'}</StatusPill>
+                  <StatusBadge tone={ci.verified ? 'success' : 'warn'}>{ci.verified ? 'Verified' : 'Unverified'}</StatusBadge>
                 </div>
                 <Button
                   variant="ghost"
@@ -461,11 +467,11 @@ export function WhatsAppSettings({ onChange, onBindingChange, canManageLine = tr
               <div className="flex flex-wrap items-center gap-2">
                 <Text as="h5" variant="heading-sm">Voice service</Text>
                 {binding.jvconnect_calling_status === 'ENABLED' ? (
-                  <StatusPill state="ok">JV Connect calling on</StatusPill>
+                  <StatusBadge tone="success">JV Connect calling on</StatusBadge>
                 ) : binding.jvconnect_calling_status === 'DISABLED' ? (
-                  <StatusPill state="warn">JV Connect calling off</StatusPill>
+                  <StatusBadge tone="warn">JV Connect calling off</StatusBadge>
                 ) : binding.jvconnect_calling_error ? (
-                  <StatusPill state="warn">JV Connect calling settings unavailable</StatusPill>
+                  <StatusBadge tone="warn">JV Connect calling settings unavailable</StatusBadge>
                 ) : null}
               </div>
               <Text as="p" variant="body-sm" tone="muted">

@@ -493,6 +493,7 @@ async def reregister_workspace_whatsapp_webhook(
         binding,
         workspace_id=workspace_id,
         request_base_url=request_base_url,
+        keep_enabled_on_failure=True,
     )
 
 
@@ -840,8 +841,13 @@ async def register_saved_whatsapp_channel(
     request_base_url: str,
     client: Optional[Any] = None,
     expected_grant: tuple[str, str] | None = None,
+    keep_enabled_on_failure: bool = False,
 ) -> WhatsAppChannelBinding:
-    """Register the webhook outside the transaction and guard the result write."""
+    """Register the webhook outside the transaction and guard the result write.
+
+    A failed reregister leaves the line's enabled flag as it was. The first
+    save still stays disabled until registration succeeds.
+    """
     from app.agentive.clients.jvconnect_whatsapp import fetch_account, register_webhook
 
     async def register() -> tuple[str, str, str, str]:
@@ -895,12 +901,14 @@ async def register_saved_whatsapp_channel(
                 raise ResourceConflictError(
                     "WhatsApp grant changed during registration"
                 )
-        current.enabled = not error
         current.last_error = error
         if error:
+            if not keep_enabled_on_failure:
+                current.enabled = False
             current.updated_at = utc_now_iso()
             await current.save()
         else:
+            current.enabled = True
             current.phone_number_id = phone
             current.display_phone = display
             await store_webhook_secret(current, secret)

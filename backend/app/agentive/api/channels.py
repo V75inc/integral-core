@@ -745,6 +745,9 @@ async def reregister_whatsapp_webhook_endpoint(request: Request) -> Dict[str, An
     binding = await reregister_workspace_whatsapp_webhook(
         user_id, workspace_id, str(request.base_url)
     )
+    failure = (binding.last_error or "").strip()
+    if failure:
+        raise BadRequestError(message=failure)
     grant = await workspace_line_grant(workspace_id, binding.id)
     view = workspace_calling_view(binding, grant)
     view = await attach_jvconnect_calling_status(binding, view)

@@ -123,8 +123,7 @@ export function WhatsAppLineSetup({
 
   const busy = voice.isPending || calling.isPending || assign.isPending;
   const showCalls = panel === 'all' || panel === 'calls';
-  const showProfile = panel === 'all' || panel === 'connect';
-  const showNumber = panel === 'all' || panel === 'number';
+  const showPeople = panel === 'all' || panel === 'number';
 
   return (
     <div className={panel === 'all'
@@ -148,19 +147,23 @@ export function WhatsAppLineSetup({
           onRetry={() => void line.refetch()}
         />
       ) : null}
-      {showProfile ? (
-        <PublicProfile
-          channel={channel}
-          loading={channels.isPending || profile.isFetching}
-          failed={channels.isError || profile.isError}
-          locked={profile.data ? !profile.data.editable : false}
-          configuration={profile.data}
-          busy={busy}
-          onSave={key => { setNotice(''); assign.mutate(key); }}
-          onRetry={() => void refresh()}
-        />
+      {showPeople ? (
+        <section className="flex flex-col gap-5" aria-label="People">
+          <WhatsAppSettings personalOnly />
+          <Surface tone="panel-2" border="subtle" radius="card" padding="md">
+            <PublicProfile
+              channel={channel}
+              loading={channels.isPending || profile.isFetching}
+              failed={channels.isError || profile.isError}
+              locked={profile.data ? !profile.data.editable : false}
+              configuration={profile.data}
+              busy={busy}
+              onSave={key => { setNotice(''); assign.mutate(key); }}
+              onRetry={() => void refresh()}
+            />
+          </Surface>
+        </section>
       ) : null}
-      {showNumber ? <WhatsAppSettings personalOnly /> : null}
     </div>
   );
 }

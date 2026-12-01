@@ -312,7 +312,8 @@ describe('ConnectorPackageDetail', () => {
       </ConfirmProvider></QueryClientProvider>,
     );
     expect(await screen.findByRole('dialog', { name: 'Configure WhatsApp' })).toBeInTheDocument();
-    expect(screen.getByText(/workspace WhatsApp number/)).toBeInTheDocument();
+    expect(screen.getByText(/Disconnect stops this workspace from using the number/)).toBeInTheDocument();
+    expect(screen.queryByText(/Linking your own phone does not change it/)).not.toBeInTheDocument();
     expect(screen.queryByText(/USES_WHATSAPP_LINE/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
     await waitFor(() => expect(disableWhatsAppChannelBinding).toHaveBeenCalledWith('b1'));
@@ -405,6 +406,32 @@ describe('ConnectorPackageDetail', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reregister webhook' }));
     await waitFor(() => expect(reregisterWhatsAppWebhook).toHaveBeenCalledTimes(1));
     expect(await screen.findByText('Webhook reregistered.')).toBeInTheDocument();
+  });
+
+  it('shows a locked webhook reregister as a failure', async () => {
+    const { reregisterWhatsAppWebhook } = await import('../../../api/agentive');
+    const locked = 'Callback domain is locked for this phone. Unlock it in JV Connect, then try again.';
+    vi.mocked(reregisterWhatsAppWebhook).mockRejectedValue({
+      response: { data: { message: locked } },
+    });
+    list.mockResolvedValue({
+      packages: [{
+        id: 'whatsapp', name: 'WhatsApp', description: 'Workspace line.',
+        version: '1.0.0', capabilities: ['channel'], host_managed: true, configuration: [],
+        grant: { edge: 'USES_WHATSAPP_LINE', present: true, id: 'b1', enabled: true },
+      }],
+      rejected: [],
+      installations: [],
+    });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ConfirmProvider><PackageDetailFixture id="whatsapp" /></ConfirmProvider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Reregister webhook' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(locked);
+    expect(screen.queryByText('Webhook reregistered.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Reregister sends this server/)).not.toBeInTheDocument();
   });
 
   it('saves managed line credentials through the package lifecycle', async () => {
@@ -541,12 +568,13 @@ describe('ConnectorPackageDetail', () => {
     );
 
     expect(await screen.findByRole('tab', { name: 'Messaging' })).toHaveAttribute('aria-selected', 'true');
-    expect(await screen.findByText('Webhook here')).toBeInTheDocument();
-    expect(screen.getByText('Voice unexpected')).toBeInTheDocument();
+    expect(await screen.findByText('JV Connect - Healthy')).toBeInTheDocument();
+    expect(screen.getByText('JV Voice - Unexpected')).toBeInTheDocument();
+    expect(screen.queryByText(/Linking your own phone does not change it/)).not.toBeInTheDocument();
     expect(await screen.findByText(/key ending 7Vxt is saved/)).toBeInTheDocument();
     expect(screen.queryByLabelText('jvvoice base URL')).not.toBeInTheDocument();
-    expect(await screen.findByRole('combobox', { name: 'Published agent profile' })).toBeDisabled();
-    expect(screen.getByText(/answers their calls when calling is on/)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Published agent profile' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/answers their calls when calling is on/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Calling' }));
     expect(await screen.findByLabelText('jvvoice base URL')).toHaveValue('https://voice.example');
     expect(screen.getByText(/jvvoice key ending sFOk/)).toBeInTheDocument();
@@ -559,8 +587,12 @@ describe('ConnectorPackageDetail', () => {
       jvvoice_base_url: 'https://voice.example', api_key: '',
     }));
     expect(managedChannelsApi.change).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('tab', { name: 'Your number' }));
-    expect(await screen.findByRole('region', { name: 'Personal WhatsApp number' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'People' }));
+    expect(await screen.findByRole('region', { name: 'People' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Personal WhatsApp number' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Unknown contacts' })).toBeInTheDocument();
+    expect(screen.getByText(/answers their calls when calling is on/)).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Published agent profile' })).toBeDisabled();
     expect(screen.queryByLabelText('jvvoice base URL')).not.toBeInTheDocument();
   });
 

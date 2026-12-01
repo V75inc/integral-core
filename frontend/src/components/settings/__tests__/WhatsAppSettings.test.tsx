@@ -299,6 +299,22 @@ describe('WhatsApp notification setup', () => {
     expect(showToast).toHaveBeenCalledWith('Webhook reregistered', 'success');
   });
 
+  it('reports a locked webhook reregister as a failure', async () => {
+    const binding = {
+      id: 'bind-9', jvconnect_base_url: 'https://jvconnect.example', phone_number_id: 'pn-9',
+      display_phone: '+15551234567', enabled: true, last_error: '', api_key_last4: 'wxyz', webhook_registered: true,
+    };
+    const locked = 'Callback domain is locked for this phone. Unlock it in JV Connect, then try again.';
+    vi.mocked(getWhatsAppChannelBinding).mockResolvedValue({ binding });
+    vi.mocked(reregisterWhatsAppWebhook).mockRejectedValue({
+      response: { data: { message: locked } },
+    });
+    render(<WhatsAppSettings />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Reregister webhook' }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith(locked, 'error'));
+    expect(showToast).not.toHaveBeenCalledWith('Webhook reregistered', 'success');
+  });
+
   it('shows when JV Connect calling settings are unavailable', async () => {
     vi.mocked(getWhatsAppChannelBinding).mockResolvedValue({
       binding: {

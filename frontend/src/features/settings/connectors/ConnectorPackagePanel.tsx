@@ -25,9 +25,8 @@ import { AppSettingsForm } from '../../../components/apps/AppSettingsForm';
 import { ConnectorBindingsPanel } from '../sections/ConnectorBindingsPanel';
 import type { JsonSchema } from '../../../components/apps/widgets';
 import { Button } from '../../../components/ui/Button';
-import { StatusPill } from '../components/Field';
 import { Field } from '../../../patterns';
-import { Input, Select, Surface, Tabs, Text } from '../../../ui';
+import { Input, Select, StatusBadge, Surface, Tabs, Text, type StatusBadgeTone } from '../../../ui';
 import { Modal } from '../../../components/ui/Modal';
 import { WhatsAppLineSetup } from './WhatsAppLineSetup';
 
@@ -149,21 +148,31 @@ export function configurationSchema(
   return { type: 'object', properties, required };
 }
 
-function reachabilityPill(kind: 'webhook' | 'voice', state: LineCheckState | undefined) {
+const REACHABILITY_TONE: Record<'ok' | 'warn' | 'error', StatusBadgeTone> = {
+  ok: 'success',
+  warn: 'warn',
+  error: 'danger',
+};
+
+function reachabilityBadge(kind: 'webhook' | 'voice', state: LineCheckState | undefined) {
   const copy = kind === 'webhook'
     ? {
-        ok: ['Webhook here', 'JV Connect forwards to this Integral server.'],
-        warn: ['Webhook elsewhere', 'JV Connect forwards to a different address.'],
-        error: ['Webhook down', 'JV Connect did not return a webhook address.'],
+        ok: ['JV Connect - Healthy', 'JV Connect forwards to this Integral server.'],
+        warn: ['JV Connect - Elsewhere', 'JV Connect forwards to a different address.'],
+        error: ['JV Connect - Down', 'JV Connect did not return a webhook address.'],
       }
     : {
-        ok: ['Voice up', 'jvvoice health check succeeded.'],
-        warn: ['Voice unexpected', 'jvvoice answered without a healthy status.'],
-        error: ['Voice down', 'jvvoice health check failed.'],
+        ok: ['JV Voice - Healthy', 'JV Voice health check succeeded.'],
+        warn: ['JV Voice - Unexpected', 'JV Voice answered without a healthy status.'],
+        error: ['JV Voice - Down', 'JV Voice health check failed.'],
       };
   if (state !== 'ok' && state !== 'warn' && state !== 'error') return null;
   const [label, detail] = copy[state];
-  return <StatusPill state={state} title={detail}>{label}</StatusPill>;
+  return (
+    <span title={detail}>
+      <StatusBadge tone={REACHABILITY_TONE[state]}>{label}</StatusBadge>
+    </span>
+  );
 }
 
 function HostManagedCard({
@@ -241,9 +250,15 @@ function HostManagedCard({
   });
   const reregister = useMutation({
     mutationFn: () => reregisterWhatsAppWebhook(),
-    onSuccess: () => {
-      setError('');
-      setNotice('Webhook reregistered.');
+    onSuccess: (saved) => {
+      const failure = saved.binding.last_error?.trim();
+      if (failure) {
+        setNotice('');
+        setError(failure);
+      } else {
+        setError('');
+        setNotice('Webhook reregistered.');
+      }
       onChanged();
       void reachability.refetch();
     },
@@ -255,27 +270,28 @@ function HostManagedCard({
   const canDisconnect = canDisconnectFromCard && Boolean(grant?.present && grant?.id);
   const busy = saveLine.isPending || disconnect.isPending || reregister.isPending;
   const tabbed = pkg.id === 'whatsapp' && Boolean(grant?.present);
+  const lineError = line?.last_error?.trim() ?? '';
+  const showLineFacts = Boolean(line?.display_phone || line?.webhook_registered !== undefined || lineError);
+  const showConnectedNote = Boolean(grant?.present) && pkg.id !== 'whatsapp';
   const [panel, setPanel] = useState<'connect' | 'calls' | 'number'>('connect');
   const showConnect = !tabbed || panel === 'connect';
   return (
     <Surface border="subtle" radius="card" padding="md" className="mt-3 flex flex-col gap-4">
-      {grant?.present ? (
+      {grant?.present && (showLineFacts || showConnectedNote) ? (
         <div className="flex flex-col gap-2">
           {line?.display_phone || line?.webhook_registered !== undefined ? (
             <div className="flex flex-wrap items-center gap-2">
               {line?.display_phone ? <Text as="p" variant="body-sm">{line.display_phone}</Text> : null}
-              {line?.webhook_registered === true ? <StatusPill state="ok">Receiving messages</StatusPill> : null}
-              {line?.webhook_registered === false ? <StatusPill state="warn">Not receiving messages</StatusPill> : null}
+              {line?.webhook_registered === true ? <StatusBadge tone="success">Receiving messages</StatusBadge> : null}
+              {line?.webhook_registered === false ? <StatusBadge tone="warn">Not receiving messages</StatusBadge> : null}
             </div>
           ) : null}
-          <Text as="p" variant="body-sm" tone="muted">
-            {pkg.id === 'whatsapp'
-              ? 'This is the workspace WhatsApp number. Linking your own phone does not change it.'
-              : 'This line is connected to the workspace.'}
-          </Text>
-          {line?.last_error?.trim() ? <Text as="p" variant="body-sm" tone="danger" role="alert">{line.last_error}</Text> : null}
+          {showConnectedNote ? (
+            <Text as="p" variant="body-sm" tone="muted">This line is connected to the workspace.</Text>
+          ) : null}
+          {lineError ? <Text as="p" variant="body-sm" tone="danger" role="alert">{lineError}</Text> : null}
         </div>
-      ) : (
+      ) : grant?.present ? null : (
         <Text as="p" variant="body-sm" tone="muted">
           {pkg.id === 'whatsapp'
             ? 'No WhatsApp number is connected yet. Add the JV Connect address and key to connect one.'
@@ -292,18 +308,20 @@ function HostManagedCard({
           options={[
             { value: 'connect', label: 'Messaging' },
             { value: 'calls', label: 'Calling' },
-            { value: 'number', label: 'Your number' },
+            { value: 'number', label: 'People' },
           ]}
         />
       ) : null}
       {tabbed ? (
         <div className="flex flex-wrap items-center gap-2">
           {reachability.isError ? (
-            <StatusPill state="idle" title="The check could not be loaded.">Status unavailable</StatusPill>
+            <span title="The check could not be loaded.">
+              <StatusBadge>Status unavailable</StatusBadge>
+            </span>
           ) : (
             <>
-              {reachabilityPill('webhook', reachability.data?.webhook.state)}
-              {reachabilityPill('voice', reachability.data?.voice.state)}
+              {reachabilityBadge('webhook', reachability.data?.webhook.state)}
+              {reachabilityBadge('voice', reachability.data?.voice.state)}
             </>
           )}
         </div>
@@ -357,11 +375,6 @@ function HostManagedCard({
               </Button>
             ) : null}
           </div>
-          {tabbed ? (
-            <Text as="p" variant="body-sm" tone="muted">
-              Reregister sends this server&apos;s public webhook address to JV Connect again. Saving the line already does that.
-            </Text>
-          ) : null}
           {notice ? <Text as="p" variant="body-sm" role="status">{notice}</Text> : null}
           {error ? <Text as="p" variant="body-sm" tone="danger" role="alert">{error}</Text> : null}
           {canDisconnect ? (

@@ -442,6 +442,50 @@ async def test_post_reregisters_the_webhook(enc_key, authenticated_client, monke
 
 
 @pytest.mark.asyncio
+async def test_reregister_reports_a_locked_callback_domain(
+    enc_key, authenticated_client, monkeypatch
+):
+    """A locked JV Connect domain fails the reregister and leaves the line enabled."""
+    _stub_jvconnect_registration(monkeypatch)
+    monkeypatch.setattr(settings, "PUBLIC_API_BASE_URL", "https://integral.example")
+    saved = await authenticated_client.put(
+        "/api/agentive/channels/whatsapp/binding",
+        json={
+            "jvconnect_base_url": "https://connect.example",
+            "api_key": "jvk_test_secret_value",
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    locked = (
+        "Callback domain is locked for this phone. Unlock it in "
+        "JVConnect (My Webhooks), then re-register with the new host."
+    )
+
+    async def register_webhook(*args: object, **kwargs: object):
+        return JvconnectResult(
+            ok=False,
+            status_code=403,
+            data={"code": "callback_domain_locked"},
+            error=locked,
+        )
+
+    monkeypatch.setattr(
+        "app.agentive.clients.jvconnect_whatsapp.register_webhook",
+        register_webhook,
+    )
+    failed = await authenticated_client.post(
+        "/api/agentive/channels/whatsapp/binding/webhook"
+    )
+    assert failed.status_code == 400, failed.text
+    assert locked in failed.json()["message"]
+    stored = (
+        await authenticated_client.get("/api/agentive/channels/whatsapp/binding")
+    ).json()["binding"]
+    assert stored["enabled"] is True
+    assert stored["last_error"] == locked
+
+
+@pytest.mark.asyncio
 async def test_reachability_compares_the_stored_callback_and_voice_health(
     enc_key, authenticated_client, monkeypatch
 ):
