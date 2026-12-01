@@ -738,11 +738,14 @@ path. An explicit single-proposal approval uses the shared approval decision
 service; delivery sends committed assistant text. Non-text messages receive a
 text-only notice. API keys and webhook secrets remain server-side.
 
-This integration is text-only. It does not provide public catalogue access,
-public CRM access, staff authorization inferred from phone numbers, or realtime
-voice. The separate connection-profile pilot is not registered on this webhook.
-Local qualification uses mocked transports and synthetic identities; operational
-activation still requires delivery/retry and durable ingress qualification.
+This section describes the personal text path, not the separately configured
+calling and public-profile capabilities of the workspace line. See
+[WhatsApp connector setup and calling](connectors.md#whatsapp-jv-connect).
+The text path does not grant public catalogue or CRM access, or staff
+authority inferred from phone numbers. Calling and public profiles require
+their own current grants, provider readiness and admission checks. Automated
+qualification uses mocked transports and synthetic identities; live delivery
+and handset calling require separate designated-provider acceptance.
 
 Native voice barge-in interrupts audio delivery, not an accepted durable
 workspace chat turn. Hanging up or reaching the call's bounded wait detaches

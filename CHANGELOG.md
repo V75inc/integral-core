@@ -8,7 +8,10 @@ bump does not establish that a release is available on a package index.
 
 ## 0.1.1 — proposed final release (unpublished)
 
-- Prepare final package identity following the repaired rc68 prerelease. Publication and exact-artifact qualification remain separate gates.
+- Prepare final package identity after qualification of the rc69 prerelease. Publication and exact-artifact qualification remain separate gates.
+
+## 0.1.1rc69 — prerelease candidate
+
 - Improve authenticated conversational information handoffs through bounded, current source discovery and declared read contracts. Keep reads within the existing governed broker and preserve ordinary discovery when source metadata is unavailable.
 
 ## 0.1.1rc68 — TestPyPI pre-release
