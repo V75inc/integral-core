@@ -176,6 +176,13 @@ export const aiChatApi = {
     return { blob: response.data as Blob, filename };
   },
 
+  async replyToReview(threadId: string, proposalId: string, text: string) {
+    const { data } = await apiClient.post<{ handled: boolean; message?: string; state?: string; error_code?: string }>(
+      `/chat/threads/${encodeURIComponent(threadId)}/review-reply`, { proposal_id: proposalId, text },
+    );
+    return data;
+  },
+
   async queueFollowUp(threadId: string, input: ChatFollowUpInput) {
     const { data } = await apiClient.post<ChatFollowUpReceipt>(
       `/chat/threads/${encodeURIComponent(threadId)}/follow-ups`, input,

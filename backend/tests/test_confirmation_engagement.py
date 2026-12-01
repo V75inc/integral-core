@@ -118,3 +118,42 @@ def test_next_offer_is_derived_from_fresh_canonical_queue_after_receipt():
     updated = plan_confirmation_engagement(queue)
     assert updated.current_offer.proposal_id == "b"
     assert initial.current_offer.proposal_id == "a"
+
+
+def test_complete_direct_reply_distinguishes_decisions_and_deferrals():
+    from app.contracts.confirmation import typed_review_intent
+
+    for text, expected in [
+        ("Yes, go ahead.", "approve"),
+        ("Please approve this change.", "approve"),
+        ("No, thanks.", "reject"),
+        ("Reject the proposal.", "reject"),
+        ("Not yet.", "defer"),
+        ("Maybe later", "defer"),
+        ("Yes?", "unclear"),
+        ("Yes, after I speak with Sam", "unclear"),
+        ("Could you explain?", "unclear"),
+    ]:
+        assert typed_review_intent(text) == expected
+
+
+def test_conversational_correction_preserves_a_literal_and_is_never_approval():
+    from app.contracts.confirmation import requested_field_change, typed_review_intent
+
+    for label, value in [
+        ("Title", "Test Task Two"),
+        ("Priority", "High"),
+        ("Venue", "East Hall"),
+    ]:
+        reply = f'Please change the {label} to "{value}".'
+        assert requested_field_change(reply) == (label, value)
+        assert typed_review_intent(reply) == "unclear"
+    assert requested_field_change("Yes, but set Status to Open") == ("Status", "Open")
+    assert typed_review_intent("Yes, but set Status to Open") == "unclear"
+    for discussion in (
+        "Yes, but change the title first.",
+        "Could we change it?",
+        "Set Title to North and Status to Open",
+    ):
+        assert requested_field_change(discussion) is None
+        assert typed_review_intent(discussion) == "unclear"

@@ -35,6 +35,45 @@ async def capture_chat_host_control(
         read_only = not any(
             item.get("status") == "approved" for item in source["items"]
         )
+    elif action == "voice_review_observation":
+        from app.agentive.staging_store import load_current
+        from app.contracts.confirmation import sole_staged_offer
+        from app.services.native_voice_review import read_entry_review
+        from app.services.prompt_queue import get_queue
+
+        offer = sole_staged_offer(get_queue(thread))
+        staged = await load_current(offer.proposal_id) if offer else None
+        if (
+            not staged
+            or staged.state != "pending"
+            or staged.is_expired()
+            or thread.archived
+            or thread.pending_question
+            or thread.agent_profile_key
+            or (thread.provider_session_id or "").startswith("wa:")
+            or (staged.user_id, staged.workspace_id, staged.session_id)
+            != (principal_id, thread.workspace_id, thread.id)
+        ):
+            raise WorkError("work.policy_denied", "spoken review is no longer current")
+        proof = staged.origin_proof or {}
+        review = (
+            await read_entry_review(
+                principal=principal_id,
+                workspace=thread.workspace_id,
+                thread=thread.id,
+                work_id=proof.get("work_item_id"),
+                run_id=proof.get("run_id"),
+                allow_description_update=True,
+                allow_deletion=True,
+            )
+            if proof.get("work_item_id") and proof.get("run_id")
+            else None
+        )
+        if not review or review.proposal_id != offer.proposal_id:
+            raise WorkError("work.policy_denied", "spoken review is unavailable")
+        return ChatTurnHostControl(
+            action=action, source_digest=review.observation_digest, read_only=True
+        )
     elif action == "staging_follow_through":
         from app.agentive.staging_store import StagedChangeRecord
 

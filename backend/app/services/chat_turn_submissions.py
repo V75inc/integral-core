@@ -357,6 +357,36 @@ async def submit_chat_turn(
         from app.services.chat_turn_attachments import assert_chat_attachment_bindings
         from app.services.chat_turn_host_controls import assert_chat_host_control
 
+        control = (
+            request.execution_context.host_control
+            if request.execution_context
+            else None
+        )
+        if control and control.action == "voice_review_observation":
+            from app.services.chat_turn_streaming import find_parked_chat_stream_id
+
+            # This advisory turn must never move the revision of a parked continuation.
+            if not await transaction.find_one_and_update(
+                "node", {"id": thread.id}, {"$set": {}}
+            ):
+                raise WorkError(
+                    "work.policy_denied", "spoken review thread is unavailable"
+                )
+            thread = await ChatThread.find_one({"id": request.thread_id})
+            if (
+                thread is None
+                or thread.active_work_item_id
+                or await find_parked_chat_stream_id(
+                    principal_id=request.principal_id,
+                    workspace_id=request.workspace_id,
+                    thread_id=thread.id,
+                    thread_revision=thread.updated_at,
+                )
+            ):
+                raise ResourceConflictError(
+                    message="Conversation is awaiting another turn",
+                    details={"reason": "thread_busy"},
+                )
         await assert_chat_host_control(
             thread=thread,
             principal_id=request.principal_id,

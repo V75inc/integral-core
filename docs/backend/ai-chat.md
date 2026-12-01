@@ -263,6 +263,14 @@ selection and aggregates; semantic evidence does not establish exact totals.
 
 Streaming deltas, tool results, review state, final answer, and cancellation have distinct meanings. Reloading a page must not be presented as cancellation. Product readback establishes the final transcript; work and effect receipts establish execution outcomes.
 
+The inline review offers the single current proposal alongside the conversation
+composer. Direct typed responses are scoped to the proposal under review;
+explicit rejection, deferral, revision and verified application remain distinct.
+The optional details panel exposes the full review and any stronger decision
+requirements. Voice shares the same pending review and transcript. Spoken
+interpretations are advisory, while direct authenticated decisions use the
+canonical approval resolver. See the [confirmation engagement contract](voice-approval-coverage.md#confirmation-engagement-abstraction).
+
 Restored model history reconciles old proposals against the live scoped staging
 record, the owned transcript's terminal receipt, or a scope-bound, state-only
 terminal decision marker. A state-only marker reports the proposal lifecycle,

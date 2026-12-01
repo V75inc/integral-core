@@ -1036,40 +1036,23 @@ def build_brokered_tools(
                 token = call_state["pending_staged_tokens"].get(item_reference)
                 if token is None:
                     return {"ok": False, "error_code": "pending_item_not_found"}
-                from app.agentive.services.approval_decisions import decide_staged_write
-                from app.agentive.staging import StagingError
-
-                try:
-                    result = await decide_staged_write(
-                        principal_id=scope.principal_id,
-                        proposal_id=token,
-                        decision=decision,
-                        source="chat",
-                        workspace_id=scope.workspace_id,
-                        conversation_id=conversation_id or scope.session_id,
-                        thread_id=scope.thread_id,
-                    )
-                    return {
-                        "ok": result["ok"],
-                        "decision": result["decision"],
-                        "state": result["state"],
-                        "applied": result["state"] == "consumed",
-                    }
-                except StagingError as exc:
-                    return {"ok": False, "error_code": exc.code}
+                # A resident tool invocation identifies the model as the speaker.
+                # The authenticated human reply is handled directly at the review surface.
+                return {
+                    "ok": False,
+                    "applied": False,
+                    "error_code": "direct_review_reply_required",
+                    "message": "The proposal still needs a direct decision from its reviewer. Ask them to reply to the displayed review or use its controls.",
+                }
 
             tools.append(
                 build_integral_json_schema_tool(
                     function=resolve_pending_write,
                     name="integral_resolve_pending_write",
                     description=(
-                        "Resolve one staged write in this conversation after the "
-                        "user clearly approves or rejects it. Use its item_reference "
-                        "from pending approval context. Interpret the latest user reply: "
-                        "approve only clear consent to that exact proposal, reject clear "
-                        "refusal, and no_decision for questions, ambiguity, or unrelated "
-                        "requests. no_decision performs no write. A consumed state confirms "
-                        "application; blessed means approved but not yet applied."
+                        "Check whether a staged item still needs the user’s direct review. "
+                        "A question or deferral leaves it pending. Only the authenticated review "
+                        "surface can record an approval or rejection. Report its verified receipt."
                     ),
                     json_schema={
                         "type": "object",

@@ -1,7 +1,8 @@
 # Channel-neutral approval review coverage
 
-Status: working migration plan. The common approval decision service remains the
-authority. This is not a claim of complete verbal approval coverage.
+Status: implemented inline engagement and bounded spoken presentation, with
+hands-free decision acceptance outstanding. The canonical decision service
+remains the authority.
 
 ## Invariant
 
@@ -87,10 +88,10 @@ flowchart TD
     W[Canonical work and staged proposal] --> Q[Confirmation engagement queue]
     Q --> C[Canonical review descriptor]
     C --> M{Active modality}
-    M -->|Chat| V[Review modal]
-    M -->|Voice| S[Spoken review and independent confirmation]
+    M -->|Chat| V[Inline review and direct response]
+    M -->|Voice| S[Spoken review and advisory response]
+    S --> V
     V --> D[Existing canonical decision service]
-    S --> D
     D --> R[Authoritative receipt and saved-state readback]
     R --> Q
 ```
@@ -106,9 +107,9 @@ not evidence that multi-proposal voice confirmation is complete.
 
 The target coordinator owns one **active offer** at a time, including an
 immutable canonical descriptor digest, the current work/run, expiry, and
-presentation state. Both adapters receive the same current offer. Chat presents
-the exact details in a modal and captures an explicit choice; voice reads the
-same material details aloud and captures a separate verified spoken reply. The
+presentation state. Both adapters receive the same current offer. Chat presents an inline review with expandable details and captures an explicit
+choice. Browser voice presents a concise question and a read-only interpretation
+of the caller’s reply. Independently verified spoken decisions remain a target. The
 host advances only after the canonical receipt resolves the exact offer, or if
 the user explicitly leaves it pending. An interruption, changed proposal,
 replacement, expiry or failed readback stops that offer; it does not authorize
@@ -140,15 +141,9 @@ explicit human reply. A missing capability leaves the offer pending and
 reports a clear readiness limitation rather than silently substituting a
 model or weakening confirmation requirements.
 
-The current implementation uses the separately assigned Speech to Text role
-for bounded independent capture. This is a transitional dependency, not
-acceptance of the desired architecture. Replace it with a qualified verification
-adapter attached to the active live call. A live provider may furnish a
-separate input-recognition result, but qualify the provider capability and
-its evidence boundary; a generated response or an unqualified transcript
-alone cannot authorize effects. Do not auto-assign a dictation model or change
-provider routing without the operator's explicit choice. Until this integration
-is qualified, live voice approval coverage remains incomplete.
+Native chat and browser calls share an inline proposal and an optional **View details** panel. Hanging up keeps the proposal inline. Eligible Realtime readouts recheck the authorized proposal at audio delivery. The alternate Live adapter directs callers to the inline review when it cannot deliver the exact protected readout. OpenAI Realtime identifies the committed caller audio item. Its function arguments come from the model. The Live adapter receives speaker-labelled transcript fragments. Neither event supplies a caller-issued action for the reviewed revision. Browser review therefore uses the shared controls without loading the dictation role. The legacy capture tests qualify their fixture transport only.
+
+For an eligible offered review, the browser relay submits the voice model’s interpretation as a read-only host turn on the existing resident conversation. Admission and the resident worker recheck the sole pending proposal and its fingerprint. Integral acknowledges the interpretation in the shared transcript, without describing internal handoffs. Consecutive identical observations of the same reviewed revision are acknowledged once. A refusal or affirmative intent receives a short direction to the direct inline decision; defer and dismissal leave the proposal available. Only direct decisions enter the approval resolver. A parked continuation keeps its existing review surface.
 
 **Observed gap (30 November):** the live request for two minimal Task records
 produced two separate `create_entry` proposals, not the canonical `batch` used
@@ -174,7 +169,9 @@ uses the same authored effect and its existing exact leaf projection, then
 composes those projections in canonical operation order. The parent batch is
 still one approval. Every child must have a complete independently qualified
 projection; unprojectable children leave the whole proposal in visual review.
-The spoken question includes every material title, destination and field value.
+The full exact review includes every material fact. For browser discussion, a short
+initial question may name the title or count and destination; full details remain
+available on request. Direct review retains all material facts and safeguards.
 The current composition is bounded to eight literal effects and the existing
 readout length budget; it does not resolve dependent batch references or
 implicitly admit new effect kinds.
@@ -198,7 +195,6 @@ For each admitted kind and variant verify chat-only card compatibility; live
 voice exact review, independent affirmative and negative capture, no effects
 before consent; identity/scope/revision/expiry freshness; stale, interrupted,
 ambiguous or replayed decisions denied; no hidden permission expansion; and
-verified persisted readback. Ensure no automatic card expansion during a call,
-and normal access to the original review once the call ends. Manifest drift
+verified persisted readback. Ensure no automatic expansion of the review in either modality, and access to the same inline proposal throughout the call and after hangup. Manifest drift
 must not silently admit new operations. Test actual provider and browser audio
 separately from simulated transport, with synthetic fixtures only.

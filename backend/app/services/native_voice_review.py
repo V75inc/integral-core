@@ -111,6 +111,11 @@ class VoiceReviewReadout:
     speech_action: str = field(default="", repr=False)
     routine: dict | None = field(default=None, repr=False)
 
+    @property
+    def observation_digest(self) -> str:
+        binding = (self.proposal_id, self.fingerprint, self.work_id, self.run_id)
+        return hashlib.sha256(json.dumps(binding).encode()).hexdigest()
+
     def _question(self, action: str) -> str:
         if self.routine:
             return f"I propose to {action} Do you approve this schedule?"
@@ -125,6 +130,21 @@ class VoiceReviewReadout:
     @property
     def speech_text(self) -> str:
         return self._question(self.speech_action or self.action)
+
+    @property
+    def conversational_question(self) -> str:
+        """An opening question for a read-only conversation about a staged change."""
+        records = self.children or (self,)
+        if all(
+            row.creation and row.creation.get("title") and row.destination_label
+            for row in records
+        ) and all(row.target_id == records[0].target_id for row in records):
+            titles = [str(row.creation["title"]) for row in records]
+            subject = (
+                " and ".join(titles) if len(titles) <= 2 else f"{len(titles)} records"
+            )
+            return f"Would you like to add {subject} to {records[0].destination_label}?"
+        return self.speech_text
 
     def matches_focus(self, focus):
         if self.children:

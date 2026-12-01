@@ -203,14 +203,6 @@ def build_native_runtime(
                     if tool.name == "integral_build_approved_design"
                     and not tool.defer_loading
                 ),
-                pending_decision_tool=next(
-                    (
-                        tool.name
-                        for tool in tools
-                        if tool.name == "integral_resolve_pending_write"
-                    ),
-                    None,
-                ),
             )
             if any(tool.name == "search_capabilities" for tool in tools)
             else ToolSearch(strategy=pydantic_tool_search_strategy, max_results=8)

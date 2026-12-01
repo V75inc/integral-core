@@ -969,7 +969,7 @@ proposal and the relevant Home or dashboard revision are rechecked at the
 canonical writer. This grant does not authorize visibility, schema, deletion,
 sharing or security changes. Complex presentation effects without an explicit
 standing grant retain their review requirements; literal bounded presentation
-label/layout edits can be described and independently confirmed in voice. A single unambiguous leaf Entry deletion may use an independent, deliberate spoken confirmation of the exact permanent removal, with current authority, record revision, and absence of anchored Tracks rechecked at the canonical effect. This is explicit strong review, not a standing grant; ambiguous speech, changed proposals, batch, App or Track deletion and other high-impact effects retain their existing gates.
+label/layout edits can be described in voice. Independent spoken decisions require a qualified transport; the browser currently retains direct authenticated review. A single unambiguous leaf Entry deletion may use an independent, deliberate spoken confirmation of the exact permanent removal, with current authority, record revision, and absence of anchored Tracks rechecked at the canonical effect. This is explicit strong review, not a standing grant; ambiguous speech, changed proposals, batch, App or Track deletion and other high-impact effects retain their existing gates.
 
 For legacy staged workspace tools, an explicit dictionary result `ok: false`
 is a refused outcome, even when dispatch returned normally. The approval must

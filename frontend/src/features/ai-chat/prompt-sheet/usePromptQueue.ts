@@ -11,7 +11,7 @@ import {
   resolvePromptQuestion,
   revokeStagingToken,
 } from '../../../api/agentive';
-import { useConfirm } from '../../../context/ConfirmContext';
+import { aiChatApi } from '../../../api/aiChat';
 import { invalidateAfterAgentWrite } from '../../../services/graphMutationInvalidation';
 import { useChatActivity } from '../AIChatSurface';
 import type { PromptItem, PromptQueue } from './types';
@@ -51,7 +51,7 @@ export function usePromptQueue() {
   const { activeThreadId, appendAssistantNote, isThreadStreaming } =
     useChatActivity();
   const threadRuntime = useThreadRuntime();
-  const confirm = useConfirm();
+  const [strongReviewToken, setStrongReviewToken] = useState<string>();
   const queryClient = useQueryClient();
   const [queue, setQueue] = useState<PromptQueue | null>(null);
   const [open, setOpen] = useState(false);
@@ -244,6 +244,31 @@ export function usePromptQueue() {
   const items = scopeCurrent ? queue?.items ?? [] : [];
   const current: PromptItem | null = items[index] ?? null;
 
+  useEffect(() => { setStrongReviewToken(undefined); }, [activeThreadId, current?.id]);
+
+  const replyToReview = useCallback(async (token: string, text: string) => {
+    if (!activeThreadId || !scopeCurrent || current?.kind !== 'staged_write' || current.token !== token) {
+      return { handled: true, error_code: 'pending_item_changed', message: 'The review changed. Read the current proposal before deciding.' };
+    }
+    const result = await aiChatApi.replyToReview(activeThreadId, token, text);
+    if (result.handled) {
+      if (result.error_code === 'strong_confirmation_required' && live.current.activeThreadId === activeThreadId) {
+        setStrongReviewToken(token);
+      }
+      window.dispatchEvent(new CustomEvent('integral:staging-state-changed', {
+        detail: { token, state: result.state },
+      }));
+      if (result.state === 'consumed') {
+        await invalidateAfterAgentWrite(queryClient, { staged: {
+          kind: current.write_kind ?? '',
+          diff_machine: current.diff_machine && typeof current.diff_machine === 'object' && !Array.isArray(current.diff_machine)
+            ? current.diff_machine as Record<string, unknown> : {},
+        } });
+      }
+    }
+    return result;
+  }, [activeThreadId, scopeCurrent, current, queryClient]);
+
   const applyQueueResult = useCallback(
     (res: {
       queue?: PromptQueue;
@@ -310,7 +335,7 @@ export function usePromptQueue() {
   }, [activeThreadId, applyQueueResult, busy, current]);
 
   const approveWrite = useCallback(
-    async () => {
+    async (confirmedToken?: string) => {
       if (!activeThreadId || !current || current.kind !== 'staged_write' || busy)
         return;
       setBusy(true);
@@ -325,17 +350,15 @@ export function usePromptQueue() {
         }
         const requiresStrongConfirmation =
           staged.requires_strong_confirmation;
-        const strongConfirmation = requiresStrongConfirmation
-          ? await confirm({
-              title: 'Confirm high-impact change',
-              message:
-                'Review the affected records, access, or structure, then confirm this exact action: ' +
-                (current.summary || 'Staged change'),
-              confirmLabel: 'Confirm change',
-              variant: 'danger',
-            })
-          : false;
-        if (requiresStrongConfirmation && !strongConfirmation) return;
+        const currentOffer = live.current.queue?.items.find(item => item.id === current.id);
+        if (live.current.activeThreadId !== activeThreadId || currentOffer?.kind !== 'staged_write' ||
+            currentOffer.token !== current.token || currentOffer.status !== 'pending') return;
+        const strongConfirmation = requiresStrongConfirmation && confirmedToken === current.token && strongReviewToken === current.token;
+        if (requiresStrongConfirmation && !strongConfirmation) {
+          setStrongReviewToken(current.token);
+          return;
+        }
+        setStrongReviewToken(undefined);
         const blessRes = await blessStagingToken(current.token, {
           strongConfirmation,
         });
@@ -417,7 +440,7 @@ export function usePromptQueue() {
         setBusy(false);
       }
     },
-    [activeThreadId, applyQueueResult, busy, confirm, current, queryClient],
+    [activeThreadId, applyQueueResult, busy, strongReviewToken, current, queryClient],
   );
 
   const rejectWrite = useCallback(async () => {
@@ -481,6 +504,9 @@ export function usePromptQueue() {
     answerQuestion,
     skipQuestion,
     approveWrite,
+    strongReviewToken,
+    cancelStrongReview: () => setStrongReviewToken(undefined),
+    replyToReview,
     rejectWrite,
     cancelAll,
   };

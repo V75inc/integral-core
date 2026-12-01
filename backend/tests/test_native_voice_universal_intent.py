@@ -543,7 +543,8 @@ async def test_open_page_only_voiced_once_before_navigation(already_spoken, part
         await relay._completed_response(turn)
         if not already_spoken or partial:
             response = (await event(provider.outbox))["response"]
-            assert cue in response["instructions"]
+            assert "I’ll pull that up." in response["instructions"]
+            assert "read it verbatim" in response["instructions"]
             execute.assert_not_awaited()
             await provider.inbox.put(
                 {
@@ -750,10 +751,19 @@ async def test_directory_uses_its_already_delivered_natural_acknowledgment():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("after_review", "spoken_preface"), [(False, False), (True, False), (False, True)]
+)
 async def test_speculative_ordinary_prefix_never_reaches_browser_when_tool_follows(
     monkeypatch,
+    after_review,
+    spoken_preface,
 ):
-    monkeypatch.setattr(voice, "ORDINARY_AUDIO_PREROLL_SECONDS", 0.1)
+    monkeypatch.setattr(
+        voice,
+        "ORDINARY_AUDIO_PREROLL_SECONDS",
+        0.01 if after_review or spoken_preface else 0.1,
+    )
     browser, provider = Browser(), Provider(manual_intent=True)
     relay = voice.VoiceRelay(
         browser,
@@ -761,6 +771,7 @@ async def test_speculative_ordinary_prefix_never_reaches_browser_when_tool_follo
         voice.VoiceScope("caller", "workspace", "", "thread"),
         check=AsyncMock(),
     )
+    relay.expect_review_reply = after_review
     relay.ready = True
     relay._open_page = AsyncMock()
     reader = asyncio.create_task(relay._read_provider())
@@ -768,6 +779,14 @@ async def test_speculative_ordinary_prefix_never_reaches_browser_when_tool_follo
         await provider.inbox.put(
             {"type": "response.created", "response": {"id": "turn"}}
         )
+        if spoken_preface:
+            await provider.inbox.put(
+                {
+                    "type": "response.output_audio_transcript.delta",
+                    "response_id": "turn",
+                    "delta": "I’ll open the requested page.",
+                }
+            )
         await provider.inbox.put(
             {
                 "type": "response.output_audio.delta",
@@ -777,7 +796,7 @@ async def test_speculative_ordinary_prefix_never_reaches_browser_when_tool_follo
                 "delta": "AAE=",
             }
         )
-        await asyncio.sleep(0.01)
+        await asyncio.sleep(0.06 if after_review or spoken_preface else 0.01)
         assert browser.outbox.empty()
         await provider.inbox.put(
             {

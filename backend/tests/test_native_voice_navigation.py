@@ -146,7 +146,10 @@ async def test_open_voice_page_uses_bound_browser_and_last_spoken_choices(
         # Even a model that collapses the destination to its parent must not
         # discard the original qualified directive or bind the parent ID.
         arguments["request"] = "Open the Book Notes track in Reading Room."
-        assert native_voice._direct_intent(native_voice.OPEN_PAGE, arguments) == ""
+        assert (
+            native_voice._direct_intent(native_voice.OPEN_PAGE, arguments)
+            == "I’ll pull that up."
+        )
     frame["response"]["output"][0].update(
         name=native_voice.OPEN_PAGE, arguments=json.dumps(arguments)
     )

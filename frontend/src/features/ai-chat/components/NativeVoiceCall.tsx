@@ -544,7 +544,7 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
           return;
         }
         if (event.type === "review_confirmation_ended") {
-          if (acceptedThreadId && !opening.profile_key) presentCallReview(reviewOwner, acceptedThreadId);
+          if (acceptedThreadId) presentCallReview(reviewOwner, acceptedThreadId);
           interruptReview = undefined;
           reviewAudioActive = false;
           if (reviewAudioSource) {
@@ -579,7 +579,7 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
           acceptedThreadId = event.thread_id || thread_id;
           updateVoiceSessionThread(callOwner, acceptedThreadId);
           if (acceptedThreadId) {
-            if (!opening.profile_key) presentCallReview(reviewOwner, acceptedThreadId);
+            presentCallReview(reviewOwner, acceptedThreadId);
             void onThreadReady?.(acceptedThreadId, opening);
             if (onThreadRefresh) {
               refreshTimer = window.setInterval(() => {

@@ -82,6 +82,7 @@ from app.services.harness_sessions import (
     ensure_harness_session,
 )
 from app.services.user_identity import user_identity_context
+from app.services.voice_conversation import VOICE_CONVERSATION
 
 logger = logging.getLogger(__name__)
 
@@ -2696,13 +2697,18 @@ class PydanticAIProvider:
                         "state": change.state,
                     }
                 )
+        voice_turn = (ctx.extra_data or {}).get("voice_delegate") is True
         approval_instructions = (
             "\n\nCurrent conversation approvals (server state): "
             + json.dumps(approval_snapshot, ensure_ascii=False)
-            + ". Clear approval or rejection of a listed change in the latest user message "
-            "is a decision: use integral_resolve_pending_write with that item_reference. "
-            "Ask only when the intended change or decision is ambiguous. Do not restage "
-            "a pending change or require a button for an ordinary verbal decision. "
+            + ". The authenticated review surface handles the user's decision. "
+            "A relayed request or your interpretation cannot approve a write. "
+            + (
+                "When you stage a change, summarize only what is pending. The call presents the review once. "
+                if voice_turn
+                else "If a decision is missing, ask for a direct reply to the displayed review or its controls. "
+            )
+            + "Use the canonical result to report what happened. Do not restage the change. "
             "If this list is empty, older pending cards in history are not current authority."
         )
         from app.services.user_timezone import user_time_context
@@ -2831,12 +2837,13 @@ class PydanticAIProvider:
             "text extraction is not required to see an image. Do not infer details "
             "from its filename. Preserve ordinary permission and approval rules.\n\n"
             + (
-                "The caller is using live voice. Give the useful answer or the decision needed in language that works aloud. When staging a proposal, map an unambiguous everyday description to its unique matching declared option and present that choice in the proposal. If multiple options fit, ask a short clarifying question. Keep identifiers and explicitly dictated text exact. For freeform requests, give the record a concise actionable title, dropping conversational filler while preserving the work and its qualifiers. Keep explicitly dictated titles verbatim. Use earlier reports or commitments only when verified and relevant. Never add a review, flag or notification the caller did not request. Omit optional fields the caller did not mention. For a requested new record with a date and time, if the schema only stores dates but permits notes, stage the date and preserve the requested time verbatim in the notes. Disclose this in the review without requiring a separate planning turn. Never imply that a note schedules a notification. If the caller needs an actual timed action, or the data cannot be preserved, clarify the missing capability. Respect a previously agreed representation in this conversation. Acknowledging an either-or question selects neither option. Never infer an edit to an existing record from a request to create one. "
+                VOICE_CONVERSATION
+                + "The caller is using live voice. Give the useful answer or the decision needed in language that works aloud. When staging a proposal, map an unambiguous everyday description to its unique matching declared option and present that choice in the proposal. If multiple options fit, ask a short clarifying question. Keep identifiers and explicitly dictated text exact. For freeform requests, give the record a concise actionable title, dropping conversational filler while preserving the work and its qualifiers. Keep explicitly dictated titles verbatim. Use earlier reports or commitments only when verified and relevant. Never add a review, flag or notification the caller did not request. Omit optional fields the caller did not mention. For a requested new record with a date and time, if the schema only stores dates but permits notes, stage the date and preserve the requested time verbatim in the notes. Disclose this in the review without requiring a separate planning turn. Never imply that a note schedules a notification. If the caller needs an actual timed action, or the data cannot be preserved, clarify the missing capability. Respect a previously agreed representation in this conversation. Acknowledging an either-or question selects neither option. Never infer an edit to an existing record from a request to create one. "
                 "A typed correction, file, or review decision belongs to this conversation. Use its verified outcome. "
                 "For staged changes, identify what is pending and stop. The call host asks for the decision "
                 "and chooses the appropriate review surface. Do not tell the caller to click or approve a card. "
                 "Provide requested written detail and leave spoken presentation to the call. "
-                if (ctx.extra_data or {}).get("voice_delegate") is True
+                if voice_turn
                 else ""
             )
             + (ctx.system_context or "")
@@ -3250,6 +3257,11 @@ class PydanticAIProvider:
                 thread = await ChatThread.get(ctx.thread_id)
                 if getattr(thread, "agent_profile_key", ""):
                     public_response = None
+            observation = (ctx.extra_data or {}).get("voice_observation_receipt")
+            if observation and not ctx.text and ctx.deferred_resume is None:
+                # The native resident acknowledges the verified, attributed text
+                # through the ordinary durable stream, without dispatching tools.
+                public_response = observation
             if public_response is not None:
                 # Host support is persisted by the ordinary chat event consumer.
                 # No model, workspace tool, private context, or resume-pointer write.

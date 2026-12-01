@@ -788,7 +788,15 @@ async def _execute_chat_turn(
             execution.attachment_bindings and not worker_input.text.strip()
         )
         if execution.host_control is not None:
-            extra_data["staging_outcome_continuation"] = True
+            if execution.host_control.action == "voice_review_observation":
+                from app.contracts.confirmation import voice_observation_receipt
+
+                (part,) = worker_input.message.parts
+                extra_data["voice_observation_receipt"] = voice_observation_receipt(
+                    part["text"]
+                )
+            else:
+                extra_data["staging_outcome_continuation"] = True
         # Durable input intentionally excludes bearer-like staging tokens.
         # Reconstruct the decision tool's scoped authority after claiming work.
         extra_data["pending_approval_tokens"] = (

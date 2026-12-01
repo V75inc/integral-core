@@ -15,10 +15,11 @@ vi.mock('../../../../components/entries/relations/RelationValue', () => ({
 
 const approveWrite = vi.fn(async () => undefined);
 
-function renderPendingWrite(failed = false, extra: Partial<PromptStagedWriteItem> = {}, busy = false, error: string | null = null) {
+function renderPendingWrite(failed = false, extra: Partial<PromptStagedWriteItem> = {}, busy = false, error: string | null = null, openDetails = true, strongReviewToken?: string) {
   vi.mocked(usePromptQueue).mockReturnValue({
     threadId: "thread-1",
     open: true,
+    items: [{ id: "write-1", kind: "staged_write", status: "pending", token: "token-1" }],
     current: {
       id: 'write-1',
       kind: 'staged_write',
@@ -39,6 +40,8 @@ function renderPendingWrite(failed = false, extra: Partial<PromptStagedWriteItem
     },
     busy,
     error,
+    strongReviewToken,
+    cancelStrongReview: vi.fn(),
     approveWrite,
     rejectWrite: vi.fn(async () => undefined),
     cancelAll: vi.fn(async () => undefined),
@@ -49,6 +52,7 @@ function renderPendingWrite(failed = false, extra: Partial<PromptStagedWriteItem
       {({ sheet }) => <>{sheet}</>}
     </PromptSheetHost></ToastProvider>,
   );
+  if (openDetails) fireEvent.click(screen.getByRole("button", { name: "View details" }));
 }
 
 afterEach(() => {
@@ -170,34 +174,37 @@ it('keeps a local failure visible before a durable failure arrives', () => {
   expect(screen.queryByText('Allow this change?')).toBeNull();
 });
 
-it("keeps a same-thread spoken review compact, allowing optional details and ordinary review after hangup", () => {
+it("keeps approval inline before, during and after calls and opens details only on request", () => {
   const owner = Symbol();
-  renderPendingWrite();
-  try {
-    act(() => presentCallReview(owner, "other", "token-1"));
-    expect(screen.getByRole("dialog", { name: "Approve a change" })).toBeVisible();
-    act(() => presentCallReview(owner, "thread-1", "token-1"));
+  renderPendingWrite(false, {}, false, null, false);
+  const toggle = () => fireEvent.click(screen.getByRole("button", { name: "View details" }));
+  const collapsed = () => {
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("status")).toHaveTextContent("Awaiting your voice decision");
-    fireEvent.click(screen.getByRole("button", { name: "Review details" }));
-    expect(screen.getByRole("dialog", { name: "Approve a change" })).toBeVisible();
+    expect(screen.queryByRole("button", {name: "Approve"})).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Would you like to proceed with this change?");
+  };
+  try {
+    collapsed();
+    toggle();
+    expect(screen.getByRole("button", {name: "Approve"})).toBeVisible();
+    act(() => presentCallReview(owner, "thread-1", "token-1", true));
+    collapsed();
+    toggle();
+    fireEvent.click(screen.getByRole("button", {name: "Hide details"}));
+    collapsed();
+    act(() => clearCallReview(owner));
+    collapsed();
     expect(approveWrite).not.toHaveBeenCalled();
   } finally {
     act(() => clearCallReview(owner));
   }
 });
 
-it("keeps visual-only safety fallback compact during a call until explicitly opened", () => {
-  const owner = Symbol();
-  renderPendingWrite();
-  try {
-    act(() => presentCallReview(owner, "thread-1", "token-1", true));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("status")).toHaveTextContent("Visual review required for this change");
-    fireEvent.click(screen.getByRole("button", { name: "Review details" }));
-    expect(screen.getByRole("dialog", { name: "Approve a change" })).toBeVisible();
-    expect(approveWrite).not.toHaveBeenCalled();
-  } finally {
-    act(() => clearCallReview(owner));
-  }
+it('renders required additional confirmation within the same proposal', () => {
+  renderPendingWrite(false, {}, false, null, false, 'token-1');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('group', {name: 'Confirm high-impact change'})).toBeVisible();
+  expect(approveWrite).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', {name: 'Confirm this exact change'}));
+  expect(approveWrite).toHaveBeenCalledWith('token-1');
 });

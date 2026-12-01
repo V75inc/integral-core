@@ -5,7 +5,7 @@ import {
   invalidateWorkspaceListCaches,
 } from '../queryKeys';
 import { extractConsumedNav } from '../features/ai-chat/staging/consumedSummary';
-import type { StagedChange } from '../features/ai-chat/staging/types';
+import type { StagedOperation } from '../features/ai-chat/staging/types';
 import type { ActivityEvent } from '../utils/changeEvent';
 
 export const ENTRY_REFETCH_EVENT = 'integral:entry-refetch';
@@ -110,7 +110,7 @@ function trackIdFromExecuteResult(executeResult?: unknown): string | undefined {
 }
 
 function entryIdFromStaged(
-  staged: StagedChange,
+  staged: StagedOperation,
   executeResult?: unknown,
 ): string | undefined {
   const nav = extractConsumedNav(executeResult ?? {}, staged);
@@ -126,7 +126,7 @@ function entryIdFromStaged(
 }
 
 function trackIdFromStaged(
-  staged: StagedChange,
+  staged: StagedOperation,
   executeResult?: unknown,
 ): string | undefined {
   const nav = extractConsumedNav(executeResult ?? {}, staged);
@@ -138,7 +138,7 @@ function trackIdFromStaged(
   return typeof fromDiff === 'string' && fromDiff ? fromDiff : undefined;
 }
 
-function appIdFromStaged(staged: StagedChange): string | undefined {
+function appIdFromStaged(staged: StagedOperation): string | undefined {
   const diff = staged.diff_machine ?? {};
   const fromDiff = diff.app_id;
   return typeof fromDiff === 'string' && fromDiff ? fromDiff : undefined;
@@ -374,7 +374,7 @@ async function reconcileActiveQueries(qc: QueryClient, filters: InvalidateQueryF
 /** Invalidate caches after an agent staging write completes (bless / fallback). */
 export async function invalidateAfterAgentWrite(
   qc: QueryClient,
-  input: { staged: StagedChange; executeResult?: unknown },
+  input: { staged: StagedOperation; executeResult?: unknown },
 ): Promise<void> {
   const { staged, executeResult } = input;
   const kind = staged.kind || String(staged.diff_machine?.op || '');
