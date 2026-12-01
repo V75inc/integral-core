@@ -6,6 +6,8 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+## 0.1.1rc67 — candidate (not published)
+
 - Present staged changes inline in native chat before, during and after a call. A direct conversational reply can approve, reject or defer the single reviewed proposal. Users can discuss the change, revise an editable record, expand **View details**, and complete stronger review when required. Show verified completion receipts once.
 - Reconcile historical approval states so resolved proposals do not block new requests.
 - Keep Integral’s voice and text experience in one conversation. Realtime asks concise questions about eligible proposals and interprets natural replies, including dismissal. Spoken interpretations are read-only; approval or rejection still needs a direct authenticated review response.
