@@ -103,8 +103,30 @@ unsigned development artifacts, not public release candidates.
 
 A fresh audit after rc67 publication identified newly listed blocking frontend
 dependency advisories. Treat rc67 and its matching installers as development
-candidates. The proposed final preparation updates the affected packages; its
-artifact must be qualified independently.
+candidates. The repaired rc68 candidate updates the affected packages and passed the full
+local gate, independent artifacts, fresh dependency audit, local PostgreSQL
+serial rerun (1,738 cases, seven skipped, zero failures), and hosted source
+qualification including Docker. The earlier parallel local run had one
+recovery test failure; the complete serial rerun and both hosted PR PostgreSQL
+lanes passed without a code or policy change.
+
+### Published rc68 candidate
+
+Core `0.1.1rc68` is published on
+[TestPyPI](https://test.pypi.org/project/integral-core/0.1.1rc68/).
+The release tag identifies main commit
+`db3a3103cf61c446bb22814316fe835c19664118`.
+The published wheel SHA-256 is
+`8425c63ce73c3d84733e52f513ee516944d438241347393601966ab0f5e03bdf`.
+The production package index does not contain this prerelease.
+The exact published wheel passed an independent fresh macOS managed install
+with disposable PostgreSQL, browser sign-in, App and Track creation, record
+creation/edit/reload and dashboard creation with no browser errors. A
+checkpoint, backup, restore, explicit recovery review and apply, and restart
+retained the original sign-in, App, Track, edited record, and dashboard.
+The matching Integral One candidate requires separate native qualification;
+publication and source CI do not establish downstream signing or live provider
+acceptance.
 
 The final-version policy routes pre-releases to TestPyPI and final versions to
 PyPI. The final Core artifact needs independent verification of its own

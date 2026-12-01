@@ -8,7 +8,11 @@ bump does not establish that a release is available on a package index.
 
 ## 0.1.1 — proposed final release (unpublished)
 
-- Proposed final package version based on the qualified rc67 source. Update React Router and the ESLint subprocess dependency to currently patched releases. The changed source, final artifact and downstream distribution require separate qualification.
+- Prepare final package identity following the repaired rc68 prerelease. Publication and exact-artifact qualification remain separate gates.
+
+## 0.1.1rc68 — TestPyPI pre-release
+
+- Update React Router and the ESLint subprocess dependency to patched releases after the fresh release audit identified new blocking frontend advisories.
 
 ## 0.1.1rc67 — TestPyPI pre-release
 
