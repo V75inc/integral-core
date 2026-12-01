@@ -755,7 +755,7 @@ async def _save_chat_note(
             thread_revision=thread.updated_at,
         ):
             # Appending bumps the thread revision that protects deferred approvals/resume.
-            return "I can save that note once the current request is finished."
+            return "I can save that note when the current task or change waiting for review is finished."
         await append_message(
             thread=thread,
             role="assistant",
