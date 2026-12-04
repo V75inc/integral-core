@@ -39,6 +39,7 @@ export function ResourceTransferDialog({ open, kind, workspaceId, appId, onClose
   const [file, setFile] = useState<File | null>(null);
   const [includeData, setIncludeData] = useState(false);
   const [preview, setPreview] = useState<TransferSummary | null>(null);
+  const [admitArmed, setAdmitArmed] = useState(false);
   const [filter, setFilter] = useState('');
   const generation = useRef(0);
   const title = kind === 'app' ? 'Apps' : 'Tracks';
@@ -47,7 +48,7 @@ export function ResourceTransferDialog({ open, kind, workspaceId, appId, onClose
     const current = ++generation.current;
     if (!open) return;
     setTab('export'); setMode('configuration'); setSelected(new Set()); setFile(null);
-    setPreview(null); setBusy(false); setFilter(''); setItems([]); setCursor(undefined); setFailed(false); setLoading(true);
+    setPreview(null); setBusy(false); setFilter(''); setItems([]); setCursor(undefined); setFailed(false); setLoading(true); setAdmitArmed(false);
     portableApi.list(kind, undefined, appId).then(page => {
       if (generation.current !== current) return;
       setItems(page.items); setCursor(page.cursor);
@@ -90,6 +91,20 @@ export function ResourceTransferDialog({ open, kind, workspaceId, appId, onClose
           ? `Partial export downloaded. Omitted ${countLabel(omittedCount, 'record')} with missing required links or files.`
           : 'Export downloaded.', 'success');
         onClose();
+      } else if (file && preview?.package_restore?.ready === false && preview.package_restore.can_admit) {
+        if (!admitArmed) throw new Error('Confirm that you trust this archive before admitting its packages.');
+        const result = await portableApi.admit(file, (preview.package_restore.missing || []).map(item => item.slug));
+        if (generation.current !== current) return;
+        const refreshed = await portableApi.preview(file);
+        if (generation.current !== current) return;
+        setPreview(refreshed);
+        setAdmitArmed(false);
+        showToast(
+          result.admitted?.some(item => item.admitted_unsigned)
+            ? 'Packages admitted (includes unsigned packages). Review and import.'
+            : 'Packages admitted. Review and import.',
+          'success',
+        );
       } else if (file && (!preview || preview.package_restore?.ready === false)) {
         const result = await portableApi.preview(file);
         if (generation.current !== current) return;
@@ -133,9 +148,10 @@ export function ResourceTransferDialog({ open, kind, workspaceId, appId, onClose
       ? [preview.package]
       : [];
   const packageBlocked = preview?.package_restore?.ready === false;
+  const canAdmit = packageBlocked && preview?.package_restore?.can_admit === true;
   return <FormDialog open={open} onClose={() => { if (!busy) onClose(); }} title={`Import / export ${title}`}
-    onConfirm={() => void confirm()} submitLabel={tab === 'export' ? 'Download export' : preview ? (packageBlocked ? 'Check again' : previewPackages.length ? 'Install and import' : 'Import copies') : 'Preview import'}
-    submitLoading={busy} submitDisabled={tab === 'export' ? !selected.size || loading : !file}>
+    onConfirm={() => void confirm()} submitLabel={tab === 'export' ? 'Download export' : preview ? (packageBlocked ? (canAdmit ? 'Admit packages' : 'Check again') : previewPackages.length ? 'Install and import' : 'Import copies') : 'Preview import'}
+    submitLoading={busy} submitDisabled={tab === 'export' ? !selected.size || loading : !file || (canAdmit && !admitArmed)}>
     <div className="flex gap-2" role="tablist" aria-label="Transfer direction">
       <Button role="tab" aria-selected={tab === 'export'} variant={tab === 'export' ? 'primary' : 'ghost'} disabled={busy} icon={<Download size={16} strokeWidth={LINE_ICON_STROKE} />} onClick={() => setTab('export')}>Export</Button>
       <Button role="tab" aria-selected={tab === 'import'} variant={tab === 'import' ? 'primary' : 'ghost'} disabled={busy} icon={<Upload size={16} strokeWidth={LINE_ICON_STROKE} />} onClick={() => setTab('import')}>Import</Button>
@@ -175,10 +191,11 @@ export function ResourceTransferDialog({ open, kind, workspaceId, appId, onClose
     </div> : <div className="space-y-4">
       <Text variant="body-sm" tone="muted">
         Choose an Integral export (.integral.zip). On another machine or folder, run Core (`integral up`), then import here.
-        Packaged Apps require the exact package already admitted by a host operator. Imported {title} are new private copies {appId ? 'inside this App' : 'in this workspace'}.
+        Packaged Apps need their packages admitted on the destination host; a workspace owner or admin can admit them from this archive.
+        Imported {title} are new private copies {appId ? 'inside this App' : 'in this workspace'}.
         Full-data archives need related Apps/Tracks together. Export reports broken required links; import reports any skipped records.
       </Text>
-      <input aria-label="Integral archive" type="file" accept=".zip" disabled={busy} onChange={event => { setFile(event.target.files?.[0] || null); setPreview(null); }} />
+      <input aria-label="Integral archive" type="file" accept=".zip" disabled={busy} onChange={event => { setFile(event.target.files?.[0] || null); setPreview(null); setAdmitArmed(false); }} />
       {preview && <Surface padding="md" tone="panel-2" className="space-y-3">
         <Text weight="medium">Archive contents</Text>
         <ul className="max-h-40 list-inside list-disc overflow-y-auto">{preview.names.map((name, index) => <li key={index}>{name}</li>)}</ul>
@@ -188,11 +205,26 @@ export function ResourceTransferDialog({ open, kind, workspaceId, appId, onClose
             onChange={event => setIncludeData(event.target.checked)} />
           <Text variant="body-sm" weight="medium">Include records and attachments</Text>
         </label>}
-        {packageBlocked ? <Text as="p" variant="body-sm" role="alert">{preview.package_restore?.message || 'The destination package is unavailable for restore.'}</Text> : <Text as="p" variant="body-sm" tone="muted" role="status">{includeData
+        {packageBlocked ? <div className="space-y-2">
+          <Text as="p" variant="body-sm" role="alert">{preview.package_restore?.message || 'The destination package is unavailable for restore.'}</Text>
+          {(preview.package_restore?.missing || []).length > 0 && <ul className="list-inside list-disc space-y-1">
+            {(preview.package_restore?.missing || []).map(pkg => <li key={`${pkg.slug}-${pkg.version}`}>
+              <Text as="span" variant="body-sm" weight="medium">{pkg.slug}{pkg.version ? ` ${pkg.version}` : ''}</Text>{' '}
+              <Text as="span" variant="body-sm" tone="muted">({pkg.has_signature ? 'signed' : 'unsigned'}{pkg.requires_unsigned_flag ? '; host must allow unsigned packages' : ''})</Text>
+            </li>)}
+          </ul>}
+          {canAdmit ? <div className="space-y-2">
+            <Text as="p" variant="body-sm" weight="medium">This archive contains executable package code. Admitting it lets it run on this host.</Text>
+            <label className="flex cursor-pointer items-start gap-3">
+              <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-[var(--brand-accent)]" checked={admitArmed} disabled={busy} onChange={event => setAdmitArmed(event.target.checked)} />
+              <Text as="span" variant="body-sm">I trust this archive and want to admit its packages.</Text>
+            </label>
+          </div> : <Text as="p" variant="body-sm" tone="muted">Ask a workspace owner or admin to admit these packages.</Text>}
+        </div> : <Text as="p" variant="body-sm" tone="muted" role="status">{includeData
           ? `Importing configuration, ${countLabel(preview.entries, 'record')} and ${countLabel(preview.attachments, 'attachment')}.`
           : 'Importing configuration only.'}</Text>}
-        {previewPackages.length === 1 && <Text variant="body-sm">{packageBlocked ? 'Requires admitted package' : 'Uses admitted package'} <Text as="span" weight="medium">{previewPackages[0].slug}{previewPackages[0].version ? ` ${previewPackages[0].version}` : ''}</Text> to create new Apps. The destination must already have the matching packages.</Text>}
-        {previewPackages.length > 1 && <Text variant="body-sm">{packageBlocked ? 'Requires admitted packages' : 'Uses admitted packages'} <Text as="span" weight="medium">{previewPackages.map(pkg => `${pkg.slug}${pkg.version ? ` ${pkg.version}` : ''}`).join(', ')}</Text> to create new Apps. The destination must already have the matching packages.</Text>}
+        {previewPackages.length === 1 && <Text variant="body-sm">{packageBlocked ? (canAdmit ? 'Admit the package below, then import' : 'Requires admitted package') : 'Uses admitted package'} <Text as="span" weight="medium">{previewPackages[0].slug}{previewPackages[0].version ? ` ${previewPackages[0].version}` : ''}</Text>{packageBlocked && canAdmit ? '.' : ' to create new Apps. The destination must already have the matching packages.'}</Text>}
+        {previewPackages.length > 1 && <Text variant="body-sm">{packageBlocked ? (canAdmit ? 'Admit the packages below, then import' : 'Requires admitted packages') : 'Uses admitted packages'} <Text as="span" weight="medium">{previewPackages.map(pkg => `${pkg.slug}${pkg.version ? ` ${pkg.version}` : ''}`).join(', ')}</Text>{packageBlocked && canAdmit ? '.' : ' to create new Apps. The destination must already have the matching packages.'}</Text>}
         <Text variant="body-sm" tone="muted">Existing content stays in place. Sharing permissions, credentials and activity history are not imported.</Text>
       </Surface>}
     </div>}

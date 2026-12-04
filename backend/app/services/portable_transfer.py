@@ -1931,18 +1931,77 @@ async def _resolve_packaged_selection(
     return ordered_apps, libraries
 
 
+async def _missing_package_details(
+    *,
+    user_id: str,
+    workspace_id: str,
+    archive: PortableArchive,
+    files: dict[str, bytes],
+) -> list[dict[str, Any]]:
+    """Describe archive packages the destination cannot currently resolve."""
+    from app.services.portable_package import resolve_admitted_package
+    from app.services.portable_package_admission import allow_unsigned_packages
+
+    missing: list[dict[str, Any]] = []
+    for payload in archive.packages:
+        try:
+            await resolve_admitted_package(
+                payload, files, user_id=user_id, workspace_id=workspace_id
+            )
+        except JVSpatialAPIException as exc:
+            if exc.status_code >= 500:
+                raise
+            prefix = payload.member_prefix
+            if not prefix.endswith("/"):
+                prefix += "/"
+            members = [name for name in files if name.startswith(prefix)]
+            has_python = any(name.endswith(".py") for name in members)
+            app = next(
+                (item for item in archive.apps if item.package_slug == payload.slug),
+                None,
+            )
+            executable = has_python or bool(
+                ((getattr(app, "manifest", None) or {}).get("app") or {}).get(
+                    "ui_components"
+                )
+            )
+            has_signature = f"{prefix}signature.bin" in files
+            missing.append(
+                {
+                    "slug": payload.slug,
+                    "version": payload.version,
+                    "fingerprint": payload.fingerprint,
+                    "ships_python": has_python,
+                    "has_signature": has_signature,
+                    "requires_unsigned_flag": bool(
+                        executable
+                        and not has_signature
+                        and not allow_unsigned_packages()
+                    ),
+                    "message": exc.message,
+                }
+            )
+    return missing
+
+
 async def preview_resources(*, user_id: str, workspace_id: str, data: bytes) -> dict:
     """Summarize archive contents and check current destination package readiness."""
     from app.services.permissions import (
         can_create_app_under_workspace,
         can_create_track_under_workspace,
     )
+    from app.services.portable_package_admission import (
+        workspace_package_admission_enabled,
+    )
     from app.services.portable_preflight import preflight_packaged_apps
+    from app.services.workspace_permissions import can_access_workspace
 
     archive, files = await read_archive(data)
     summary = archive_summary(archive)
     if not archive.packages:
         return summary
+    role = await can_access_workspace(user_id, workspace_id)
+    can_admit = role in {"owner", "admin"} and workspace_package_admission_enabled()
     try:
         if not await can_create_app_under_workspace(user_id, workspace_id) or (
             _tracks(archive)
@@ -1960,7 +2019,21 @@ async def preview_resources(*, user_id: str, workspace_id: str, data: bytes) -> 
     except JVSpatialAPIException as exc:
         if exc.status_code >= 500:
             raise
-        summary["package_restore"] = {"ready": False, "message": exc.message}
+        missing = await _missing_package_details(
+            user_id=user_id,
+            workspace_id=workspace_id,
+            archive=archive,
+            files=files,
+        )
+        summary["package_restore"] = {
+            "ready": False,
+            "message": exc.message,
+            "missing": missing,
+            "can_admit": bool(can_admit and missing),
+            "requires_unsigned_flag": any(
+                item.get("requires_unsigned_flag") for item in missing
+            ),
+        }
     else:
         summary["package_restore"] = {"ready": True}
     return summary

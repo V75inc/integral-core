@@ -10,6 +10,7 @@ import { summarizeLibraryManifest } from '../../lib/operationalModelManifest';
 import { AppPackageDetails } from './AppPackageDetails';
 import { TemplateCatalogCard } from '../library/TemplateCatalogCard';
 import { IncludeSeedDataToggle } from './IncludeSeedDataToggle';
+import type { AdmittedPackage } from '../../api/portable';
 
 export interface SelectedInstallRow {
   library_cp_id: string;
@@ -25,6 +26,8 @@ interface Props {
   profiles: OperationalModelNode[];
   apps: App[];
   installedApps: App[];
+  admittedPackages: AdmittedPackage[];
+  admittedLoading: boolean;
   selected: ReadonlyMap<string, SelectedInstallRow>;
   loading: boolean;
   submitting: boolean;
@@ -36,6 +39,7 @@ interface Props {
   onToggle(profile: OperationalModelNode): void;
   onUpdate(id: string, patch: Partial<SelectedInstallRow>): void;
   onDelete(profile: OperationalModelNode): void;
+  onRemoveAdmitted(pkg: AdmittedPackage): void;
   onSeedDataChange(value: boolean): void;
   onInstall(): void;
   onClose(): void;
@@ -48,7 +52,7 @@ export function AppManagerLibrary(props: Props) {
   const { profiles, apps, installedApps, selected, loading, submitting } = props;
   const [detailId, setDetailId] = useState(props.initialDetailId);
   const detail = profiles.find(profile => profile.id === detailId);
-  const [tab, setTab] = useState<'browse' | 'installed'>('browse');
+  const [tab, setTab] = useState<'browse' | 'installed' | 'admitted'>('browse');
   const [search, setSearch] = useState('');
   const [mobileReview, setMobileReview] = useState(false);
   const [reviewing, setReviewing] = useState(false);
@@ -63,7 +67,9 @@ export function AppManagerLibrary(props: Props) {
   });
   const visibleInstalled = installedApps.filter(app =>
     `${app.name} ${app.description || ''} ${app.source_operational_model_slug || ''}`.toLocaleLowerCase().includes(query));
-  const count = tab === 'browse' ? visibleProfiles.length : visibleInstalled.length;
+  const visibleAdmitted = props.admittedPackages.filter(pkg =>
+    `${pkg.name} ${pkg.slug} ${pkg.version} ${pkg.fingerprint}`.toLocaleLowerCase().includes(query));
+  const count = tab === 'browse' ? visibleProfiles.length : tab === 'installed' ? visibleInstalled.length : visibleAdmitted.length;
 
   useEffect(() => {
     if (reviewing) heading.current?.focus();
@@ -76,7 +82,7 @@ export function AppManagerLibrary(props: Props) {
   }, [selected.size]);
 
   const returnToSelection = () => { setReviewing(false); heading.current?.focus(); };
-  const selectTab = (next: 'browse' | 'installed') => { setTab(next); };
+  const selectTab = (next: 'browse' | 'installed' | 'admitted') => { setTab(next); };
   const toggle = (profile: OperationalModelNode) => { setReviewing(false); props.onToggle(profile); };
 
   return <>
@@ -96,18 +102,45 @@ export function AppManagerLibrary(props: Props) {
             <ViewTabs ariaLabel="App collection" value={tab} onChange={selectTab} options={[
               { value: 'browse', label: 'Browse library', count: profiles.length },
               { value: 'installed', label: 'Installed', count: installedApps.length },
+              { value: 'admitted', label: 'Admitted packages', count: props.admittedPackages.length },
             ]} />
             <div className="relative my-4">
               <Search size={16} aria-hidden className="pointer-events-none absolute left-3 top-3" />
               <Input aria-label="Search Apps" placeholder="Search Apps by name or purpose…" value={search} onChange={event => setSearch(event.target.value)} className="pl-9" />
             </div>
-            {loading ? <div role="status" data-testid="app-manager-loading" className="flex items-center gap-2 py-8"><Loader2 size={16} className="animate-spin" /><Text tone="muted">Loading App library…</Text></div> : <>
-              <Text as="p" variant="meta" tone="muted" className="mb-3">{count} {count === 1 ? 'App' : 'Apps'} {tab === 'browse' ? 'in library' : `installed in ${props.workspaceName}`}</Text>
-              <div id={panelId} role="region" aria-label={tab === 'browse' ? 'Browse library' : 'Installed Apps'}>
+            {(loading || (tab === 'admitted' && props.admittedLoading)) ? <div role="status" data-testid="app-manager-loading" className="flex items-center gap-2 py-8"><Loader2 size={16} className="animate-spin" /><Text tone="muted">Loading App library…</Text></div> : <>
+              <Text as="p" variant="meta" tone="muted" className="mb-3">{count} {count === 1 ? 'App' : 'Apps'} {tab === 'browse' ? 'in library' : tab === 'installed' ? `installed in ${props.workspaceName}` : 'admitted in this workspace'}</Text>
+              <div id={panelId} role="region" aria-label={tab === 'browse' ? 'Browse library' : tab === 'installed' ? 'Installed Apps' : 'Admitted packages'}>
                 {count === 0 ? <Surface tone="panel-2" border="subtle" padding="lg" radius="card">
-                  <Text tone="muted" variant="body-sm">{query ? 'No Apps match your search.' : tab === 'installed' ? 'No Apps in this workspace yet.' : 'No app packages available.'}</Text>
+                  <Text tone="muted" variant="body-sm">{query ? 'No Apps match your search.' : tab === 'installed' ? 'No Apps in this workspace yet.' : tab === 'admitted' ? 'No packages admitted from an archive.' : 'No app packages available.'}</Text>
                   {query && <Button variant="ghost" size="sm" onClick={() => setSearch('')}>Clear search</Button>}
                 </Surface> : tab === 'installed' ? <ul className="space-y-3" data-testid="app-manager-installed">{visibleInstalled.map(app => <li key={app.id}>{props.renderInstalled(app)}</li>)}</ul>
+                  : tab === 'admitted' ? <ul className="space-y-3" data-testid="app-manager-admitted">
+                    {visibleAdmitted.map(pkg => <li key={pkg.id}>
+                      <Surface tone="panel-2" border="subtle" radius="card" padding="md" className="space-y-2">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0 space-y-1">
+                            <Text as="p" weight="semibold" className="break-words">{pkg.name}{pkg.version ? ` · ${pkg.version}` : ''}</Text>
+                            <Text as="p" variant="meta" tone="muted" className="break-all">{pkg.slug} · {pkg.fingerprint.slice(0, 16)}…</Text>
+                            <div className="flex flex-wrap gap-2">
+                              <span className="rounded-[var(--radius-pill)] border border-[var(--panel-border)] px-2 py-0.5">
+                                <Text as="span" variant="meta" tone={pkg.admitted_unsigned ? 'danger' : 'muted'}>{pkg.admitted_unsigned ? 'unsigned' : 'signed'}</Text>
+                              </span>
+                              {!pkg.bundle_exists && <Text as="span" variant="meta" tone="danger">bundle missing</Text>}
+                            </div>
+                          </div>
+                          <Button variant="ghost" size="sm" disabled={submitting || !pkg.can_remove} title={pkg.block_reason || undefined} onClick={() => props.onRemoveAdmitted(pkg)}>Remove</Button>
+                        </div>
+                        <Text as="p" variant="meta" tone="muted">
+                          {pkg.installed_apps.length > 0
+                            ? `In use by ${pkg.installed_apps.map(app => app.name).join(', ')}`
+                            : pkg.dependent_models.length > 0
+                              ? `Required by ${pkg.dependent_models.map(model => model.name).join(', ')}`
+                              : 'Not in use'}
+                        </Text>
+                      </Surface>
+                    </li>)}
+                  </ul>
                   : <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2" data-testid="app-manager-available">
                     {visibleProfiles.map(profile => <li key={profile.id} className="min-w-0 flex flex-col gap-1">
                       <CatalogCard profile={profile} installed={isPackageInstalled(profile, apps)} selected={selected.has(profile.id)} disabled={submitting} onToggle={() => toggle(profile)} onDetails={() => setDetailId(profile.id)}

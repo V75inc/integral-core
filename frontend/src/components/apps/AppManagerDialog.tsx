@@ -15,6 +15,7 @@ import {
   type UninstallPreflightResponse,
 } from '../../api/apps';
 import { operationalModelsApi } from '../../api/operationalModels';
+import { portableApi, type AdmittedPackage } from '../../api/portable';
 import type { App, OperationalModelNode } from '../../types';
 import {
   extractPackageMeta,
@@ -104,6 +105,8 @@ export function AppManagerDialog({
     [],
   );
   const [settingsIndex, setSettingsIndex] = useState(0);
+  const [admittedPackages, setAdmittedPackages] = useState<AdmittedPackage[]>([]);
+  const [admittedLoading, setAdmittedLoading] = useState(false);
   const [preflights, setPreflights] = useState<
     Map<string, UninstallPreflightResponse>
   >(new Map());
@@ -140,6 +143,8 @@ export function AppManagerDialog({
     setSettingsIndex(0);
     setPreflights(new Map());
     setUninstallTarget(null);
+    setAdmittedPackages([]);
+    setAdmittedLoading(Boolean(workspaceId));
     (async () => {
       try {
         const data = await operationalModelsApi.list();
@@ -159,6 +164,29 @@ export function AppManagerDialog({
         if (!cancelled) setLoading(false);
       }
     })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, workspaceId, libraryRevision]);
+
+  useEffect(() => {
+    if (!isOpen || !workspaceId) {
+      setAdmittedPackages([]);
+      return;
+    }
+    let cancelled = false;
+    setAdmittedLoading(true);
+    void portableApi
+      .admittedPackages()
+      .then(rows => {
+        if (!cancelled) setAdmittedPackages(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setAdmittedPackages([]);
+      })
+      .finally(() => {
+        if (!cancelled) setAdmittedLoading(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -236,6 +264,33 @@ export function AppManagerDialog({
       setDeletingPackages(prev => {
         const next = new Set(prev);
         next.delete(profile.id);
+        return next;
+      });
+    }
+  }
+
+  async function removeAdmittedPackage(pkg: AdmittedPackage) {
+    const ok = await confirm({
+      title: 'Remove admitted package?',
+      message: `Remove the admitted package “${pkg.name}” ${pkg.version}? It is no longer available for new installs or imports. Existing content stays in place.`,
+      confirmLabel: 'Remove package',
+      variant: 'danger',
+    });
+    if (!ok) return;
+    setDeletingPackages(prev => new Set(prev).add(pkg.id));
+    try {
+      await operationalModelsApi.delete(pkg.id);
+      setAdmittedPackages(prev => prev.filter(item => item.id !== pkg.id));
+      toast.showToast('Admitted package removed.', 'success');
+      onChanged?.();
+    } catch (err) {
+      const detail = (err as { response?: { data?: { detail?: string | { message?: string } } }; message?: string });
+      const reason = detail.response?.data?.detail;
+      toast.showToast((typeof reason === 'string' ? reason : reason?.message) || detail.message || 'Failed to remove admitted package.', 'error');
+    } finally {
+      setDeletingPackages(prev => {
+        const next = new Set(prev);
+        next.delete(pkg.id);
         return next;
       });
     }
@@ -485,11 +540,13 @@ export function AppManagerDialog({
               {isPlatformAdmin && <Button variant="ghost" size="sm" icon={<RefreshCw size={16} strokeWidth={LINE_STROKE} aria-hidden />} disabled={submitting || refreshing} onClick={() => void refreshLibrary()}>{refreshing ? 'Refreshing…' : 'Refresh library'}</Button>}
             </div>}
             profiles={profiles} apps={apps} installedApps={apps.filter(app => app.lifecycle_state !== 'uninstalled')}
+            admittedPackages={admittedPackages} admittedLoading={admittedLoading}
             selected={selectedInstall} loading={loading} submitting={submitting}
             workspaceName={workspaceName} includeSeedData={includeSeedData}
             seedEntryCount={selectedSeedEntryCount} onSeedDataChange={setIncludeSeedData}
             onToggle={toggleInstall} onUpdate={updateInstallRow}
             onDelete={profile => void deleteTemplate(profile)} deletingPackages={deletingPackages}
+            onRemoveAdmitted={pkg => void removeAdmittedPackage(pkg)}
             onInstall={() => void applyChanges()} onClose={closeDialog}
             onRetry={() => setLibraryRevision(revision => revision + 1)}
             onCreateBlankApp={onCreateBlankApp}

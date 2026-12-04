@@ -128,28 +128,56 @@ async def resolve_admitted_package(
     )
     admitted = []
     for candidate in candidates:
+        metadata = dict(candidate.metadata or {})
+        if str(candidate.version or "") != str(payload.version or ""):
+            continue
+        if metadata.get("bundle_fingerprint") != payload.fingerprint:
+            continue
         current = await visible_library_model(
             candidate.id, workspace_id, user_id=user_id
         )
         if current is not None:
             admitted.append(current)
-    if len(admitted) != 1:
+    if not admitted:
         raise BadRequestError(
             message="Import requires one matching package admitted by the destination host"
         )
-    library = admitted[0]
+    # A platform copy and a workspace copy of the same exact build are equivalent.
+    workspace_scoped = [
+        model
+        for model in admitted
+        if dict(model.metadata or {}).get("workspace_id") == workspace_id
+    ]
+    library = workspace_scoped[0] if workspace_scoped else admitted[0]
     metadata = dict(library.metadata or {})
     await asyncio.to_thread(assert_library_artifact_trusted, library)
     recorded = metadata.get("bundle_dir_path") or metadata.get("bundle_dir") or ""
     root = Path(recorded) if recorded else None
-    # Require the same artifact to be discoverable after a supported cold boot.
-    discovered = await asyncio.to_thread(resolve_bundle_dir_for_slug, payload.slug)
+    if root is None or not root.is_dir():
+        raise BadRequestError(
+            message="Import requires the exact admitted package on the host's configured package path"
+        )
+    if metadata.get("workspace_id"):
+        from app.services.portable_package_admission import (
+            workspace_admitted_packages_root,
+        )
+
+        allowed_root = workspace_admitted_packages_root(workspace_id).resolve()
+        try:
+            root.resolve().relative_to(allowed_root)
+        except ValueError as exc:
+            raise BadRequestError(
+                message="Import requires the exact admitted package on the host's configured package path"
+            ) from exc
+    else:
+        # Require the same artifact to be discoverable after a supported cold boot.
+        discovered = await asyncio.to_thread(resolve_bundle_dir_for_slug, payload.slug)
+        if not discovered or Path(discovered).resolve() != root.resolve():
+            raise BadRequestError(
+                message="Import requires the exact admitted package on the host's configured package path"
+            )
     if (
-        root is None
-        or not root.is_dir()
-        or not discovered
-        or Path(discovered).resolve() != root.resolve()
-        or metadata.get("bundle_fingerprint") != payload.fingerprint
+        metadata.get("bundle_fingerprint") != payload.fingerprint
         or await asyncio.to_thread(compute_bundle_fingerprint, root)
         != payload.fingerprint
     ):

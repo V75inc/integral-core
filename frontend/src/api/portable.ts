@@ -4,13 +4,30 @@ import { unwrapApiDataEnvelope, toArr } from './helpers';
 export type ResourceKind = 'app' | 'track';
 export type ExportMode = 'configuration' | 'full';
 export type PackageSummary = { slug: string; version?: string; installs_package?: boolean };
+export type AdmittedPackage = {
+  id: string; slug: string; name: string; version: string; fingerprint: string;
+  bundle_exists: boolean; signature_verified: boolean; signature_reason: string;
+  admitted_unsigned: boolean; admitted_by: string; admitted_at: string;
+  installed_apps: Array<{id: string; name: string}>;
+  dependent_models: Array<{id: string; name: string; version: string}>;
+  can_remove: boolean; block_reason: string;
+};
+export type MissingPackage = {
+  slug: string; version?: string; fingerprint?: string;
+  ships_python?: boolean; has_signature?: boolean; requires_unsigned_flag?: boolean;
+  message?: string;
+};
+export type PackageRestore = {
+  ready: boolean; message?: string; missing?: MissingPackage[];
+  can_admit?: boolean; requires_unsigned_flag?: boolean;
+};
 export type TransferSummary = {
   kind: ResourceKind; mode: ExportMode; names: string[];
   apps: number; tracks: number; entries: number; attachments: number;
   resource_ids?: string[];
   package?: PackageSummary;
   packages?: PackageSummary[];
-  package_restore?: { ready: boolean; message?: string };
+  package_restore?: PackageRestore;
   skipped_entries?: string[];
   skipped_entry_count?: number;
 };
@@ -49,5 +66,17 @@ export const portableApi = {
       params: { ...(appId ? { app_id: appId } : {}), include_data: includeData }, headers: { 'Content-Type': 'application/zip' }, timeout: 120000,
     });
     return unwrapApiDataEnvelope(data) as TransferSummary;
+  },
+  admit: async (file: File, packageSlugs: string[]): Promise<{ ok: boolean; admitted: Array<{ slug: string; version?: string; admitted_unsigned?: boolean }> }> => {
+    const params = new URLSearchParams({ confirm_executable_code: 'true' });
+    packageSlugs.forEach(slug => params.append('package_slug', slug));
+    const { data } = await apiClient.post(`/portable/admit-packages?${params.toString()}`, file, {
+      headers: { 'Content-Type': 'application/zip' }, timeout: 120000,
+    });
+    return unwrapApiDataEnvelope(data) as { ok: boolean; admitted: Array<{ slug: string; version?: string; admitted_unsigned?: boolean }> };
+  },
+  admittedPackages: async (): Promise<AdmittedPackage[]> => {
+    const { data } = await apiClient.get('/portable/admitted-packages');
+    return (unwrapApiDataEnvelope(data) as { packages: AdmittedPackage[] }).packages;
   },
 };

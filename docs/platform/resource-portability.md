@@ -205,3 +205,12 @@ HTTP round trips. Packaged App coverage lives in
 `backend/tests/test_portable_package_transfer.py`. The shared dialog has UI tests
 for selection, paging, scope changes, import preview and contextual Track
 placement.
+
+## Workspace-approved package admission
+
+Packaged App ZIPs may carry `package/<slug>/` runtimes. A workspace owner/admin can
+explicitly admit those bundles from the archive; admission copies the verified bundle
+into the workspace package root, creates a workspace-scoped library entry, and then the
+normal import installs fresh Apps. A fully purged host with no admitted packages still
+cannot import packaged Apps. See `workspace-package-admission.md` for the signature,
+unsigned-package, storage, and visibility rules.

@@ -5,7 +5,7 @@ import { portableApi } from '../../api/portable';
 
 const toast = vi.fn();
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: toast }) }));
-vi.mock('../../api/portable', () => ({ portableApi: { list: vi.fn(), export: vi.fn(), exportAvailableAppData: vi.fn(), preview: vi.fn(), import: vi.fn() } }));
+vi.mock('../../api/portable', () => ({ portableApi: { list: vi.fn(), export: vi.fn(), exportAvailableAppData: vi.fn(), preview: vi.fn(), import: vi.fn(), admit: vi.fn() } }));
 
 const props = { open: true, kind: 'app' as const, workspaceId: 'ws', onClose: vi.fn(), onImported: vi.fn() };
 const summary = { kind: 'app' as const, mode: 'full' as const, names: ['Projects'], apps: 1, tracks: 2, entries: 5, attachments: 1 };
@@ -147,6 +147,37 @@ describe('portable resource dialog', () => {
     expect(screen.queryByText('Install and import')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Include records and attachments')).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Check again'));
+    await screen.findByText('Install and import');
+    expect(portableApi.import).not.toHaveBeenCalled();
+  });
+
+  it('admits packages from the archive before importing', async () => {
+    const packaged = {
+      ...summary,
+      packages: [{ slug: 'example-app', version: '1.0.0' }],
+      package_restore: {
+        ready: false,
+        message: 'Import requires one matching package admitted by the destination host',
+        can_admit: true,
+        missing: [{ slug: 'example-app', version: '1.0.0', has_signature: false }],
+      },
+    };
+    vi.mocked(portableApi.preview)
+      .mockResolvedValueOnce(packaged)
+      .mockResolvedValueOnce({ ...packaged, package_restore: { ready: true } });
+    vi.mocked(portableApi.admit).mockResolvedValue({
+      ok: true,
+      admitted: [{ slug: 'example-app', version: '1.0.0', admitted_unsigned: true }],
+    });
+    render(<ResourceTransferDialog {...props} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Import' }));
+    const file = new File(['zip'], 'apps.integral.zip');
+    fireEvent.change(screen.getByLabelText('Integral archive'), { target: { files: [file] } });
+    fireEvent.click(screen.getByText('Preview import'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Import requires one matching package');
+    fireEvent.click(screen.getByText(/I trust this archive/));
+    fireEvent.click(screen.getByText('Admit packages'));
+    await waitFor(() => expect(portableApi.admit).toHaveBeenCalledWith(file, ['example-app']));
     await screen.findByText('Install and import');
     expect(portableApi.import).not.toHaveBeenCalled();
   });

@@ -10,7 +10,9 @@ from pydantic import ValidationError
 from app.api.errors import BadRequestError, MissingAuthenticationError
 from app.api.utils import resolve_principal_id
 from app.schemas.portable_transfer import ExportSelection
+from app.services.admitted_packages import admitted_package_rows
 from app.services.portable_archive import MAX_ARCHIVE_BYTES
+from app.services.portable_package_admission import admit_packages_from_archive
 from app.services.portable_transfer import (
     export_download,
     import_resources,
@@ -90,4 +92,33 @@ async def import_portable_resources(request: Request) -> dict:
         data=await _archive_body(request),
         app_id=request.query_params.get("app_id", ""),
         include_data=include_data == "true",
+    )
+
+
+@endpoint(
+    "/portable/admitted-packages", methods=["GET"], auth=True, tags=["Portability"]
+)
+async def list_admitted_packages(request: Request) -> dict:
+    """List admitted packages for the active workspace and their removal blockers."""
+    user_id, workspace_id = await _scope(request)
+    rows = await admitted_package_rows(user_id=user_id, workspace_id=workspace_id)
+    return {"packages": rows, "total": len(rows)}
+
+
+@endpoint("/portable/admit-packages", methods=["POST"], auth=True, tags=["Portability"])
+async def admit_portable_packages(request: Request) -> dict:
+    """Admit packages bundled in an archive into this workspace's library."""
+    user_id, workspace_id = await _scope(request)
+    confirm = request.query_params.get("confirm_executable_code", "").strip().lower()
+    if confirm not in {"true", "1", "yes", "on"}:
+        raise BadRequestError(
+            message="Explicit confirmation is required before admitting package code"
+        )
+    package_slugs = request.query_params.getlist("package_slug") or None
+    return await admit_packages_from_archive(
+        user_id=user_id,
+        workspace_id=workspace_id,
+        data=await _archive_body(request),
+        package_slugs=package_slugs,
+        confirm_executable_code=True,
     )

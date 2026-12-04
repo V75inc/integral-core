@@ -6,6 +6,8 @@ and attached-profile customization, detach/revert, and derivation endpoints.
 
 import asyncio
 import base64
+import shutil
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import Request
@@ -40,6 +42,10 @@ from app.schemas.operational_models import (
     PackagePreviewItem,
 )
 from app.schemas.policy import Resource, Subject
+from app.services.admitted_packages import (
+    dependent_library_models,
+    installed_apps_for_package,
+)
 from app.services.app_graph import (
     create_track_view,
     get_app_attached_operational_model,
@@ -418,8 +424,87 @@ async def deprecate_library_operational_model(
         raise BadRequestError(
             message="This model is attached by reference. Detach or copy it before deleting the library model."
         )
+
+    metadata = dict(getattr(cp, "metadata", None) or {})
+    admitted = metadata.get("admitted_from") == "portable_zip"
+    workspace_id = str(
+        metadata.get("workspace_id") or getattr(cp, "workspace_id", "") or ""
+    )
+    bundle_dir: Optional[Path] = None
+    if admitted:
+        from app.services.workspace_permissions import can_access_workspace
+
+        if not workspace_id:
+            raise BadRequestError(message="Admitted package has no workspace owner")
+        role = await can_access_workspace(user_id, workspace_id)
+        if role not in {"owner", "admin"}:
+            raise InsufficientPermissionsError(
+                message="Only a workspace owner or admin can remove an admitted package"
+            )
+        installed = await installed_apps_for_package(
+            library_id=cp.id, workspace_id=workspace_id
+        )
+        if installed:
+            raise BadRequestError(
+                message="Uninstall the Apps created from this package before removing it.",
+                details={
+                    "blocking_apps": [
+                        {"id": app.id, "name": getattr(app, "name", "")}
+                        for app in installed
+                    ]
+                },
+            )
+        dependents = await dependent_library_models(
+            slug=str(metadata.get("slug") or ""),
+            workspace_id=workspace_id,
+            user_id=user_id,
+            exclude_id=cp.id,
+        )
+        if dependents:
+            raise BadRequestError(
+                message="Other library packages depend on this admitted package.",
+                details={
+                    "dependent_models": [
+                        {
+                            "id": dep.id,
+                            "name": getattr(dep, "name", ""),
+                            "version": getattr(dep, "version", ""),
+                        }
+                        for dep in dependents
+                    ]
+                },
+            )
+        recorded = str(metadata.get("bundle_dir_path") or "").strip()
+        if recorded:
+            from app.services.portable_package_admission import (
+                workspace_admitted_packages_root,
+            )
+
+            candidate = Path(recorded)
+            allowed = workspace_admitted_packages_root(workspace_id).resolve()
+            try:
+                candidate.resolve().relative_to(allowed)
+            except ValueError as exc:
+                raise BadRequestError(
+                    message="Admitted package bundle is outside the workspace package root."
+                ) from exc
+            bundle_dir = candidate
+
     prior_snapshot = await export_node(cp)  # D-03 before-snapshot
     await cp.delete()
+
+    bundle_removed = False
+    if bundle_dir is not None and bundle_dir.is_dir():
+        version_dir = bundle_dir.parent
+        shutil.rmtree(bundle_dir, ignore_errors=True)
+        shutil.rmtree(version_dir, ignore_errors=True)
+        bundle_removed = True
+        # Prune empty <slug> and workspace roots without failing the deletion.
+        for parent in (version_dir.parent, version_dir.parent.parent):
+            try:
+                parent.rmdir()
+            except OSError:
+                break
 
     # D-05 single emission path. Sync inline emit before HTTP response (D-06).
     await emit_change_event(
@@ -436,6 +521,8 @@ async def deprecate_library_operational_model(
     return {
         "message": "Operational Model deprecated",
         "operational_model_id": operational_model_id,
+        "admitted_package": admitted,
+        "bundle_removed": bundle_removed,
     }
 
 

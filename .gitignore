@@ -208,3 +208,7 @@ backups/
 !.cursor/rules/
 .cursor/rules/*
 !.cursor/rules/app-ui.mdc
+
+# Operational-model signing keys (never commit private material)
+*.ed25519
+.signing/
