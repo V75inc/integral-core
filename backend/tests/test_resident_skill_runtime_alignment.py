@@ -509,3 +509,34 @@ def test_attachment_only_workflow_projects_atomic_filing_not_batch_construction(
     assert "it owns its complete batch lifecycle" in skill
     assert "do not automatically cancel a populated batch" in skill
     assert "authorized" in skill
+
+
+def test_scaffold_proposes_dashboard_for_nonblank_operational_apps() -> None:
+    scaffold = " ".join(_skill("integral-scaffold").lower().split())
+    assert (
+        "infer and propose an operational dashboard for every new, nonblank operational app"
+        in scaffold
+    )
+    assert (
+        "a home tab, a saved table, or a board never satisfies the dashboard requirement"
+        in scaffold
+    )
+    assert "purchase requests overview" in scaffold
+    assert "blank app or no dashboard" in scaffold
+    assert "dashboard in the same approved batch" in scaffold
+
+
+def test_scaffold_fictional_seeds_require_explicit_request_and_preview() -> None:
+    scaffold = " ".join(_skill("integral-scaffold").lower().split())
+    assert (
+        "start empty unless the user explicitly requested sample records, fictional demo data, or supplied records to include"
+        in scaffold
+    )
+    assert (
+        "a request for a demo by itself does not authorize writing records" in scaffold
+    )
+    assert (
+        "exact proposed seed titles and field values in the design preview" in scaffold
+    )
+    assert "never add extra rows or change approved seed values" in scaffold
+    assert "never seed a production app" in scaffold
