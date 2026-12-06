@@ -1659,3 +1659,106 @@ async def test_live_long_result_stays_spoken_until_visual_review_is_needed():
     direction = relay._append.await_args.args[0]
     assert "Open View details" in direction
     assert "private detail" not in direction
+
+
+@pytest.mark.asyncio
+async def test_live_intake_catches_up_after_slow_authorization_without_reordering():
+    """A slow local check must not prevent receiving later provider media."""
+    from app.services.native_live_voice_relay import NativeLiveVoiceRelay
+    from tests.test_native_voice import Browser
+
+    browser = Browser()
+    session = OpenAILiveSession(FakeSocket(), "gpt-live-1.1")
+    blocked = asyncio.Event()
+    release = asyncio.Event()
+    calls = 0
+
+    async def check(_scope):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            blocked.set()
+            await release.wait()
+
+    relay = NativeLiveVoiceRelay(
+        browser,
+        session,
+        VoiceScope("caller", "workspace", "", "thread"),
+        check=check,
+    )
+    relay.host.ready = True
+    events = asyncio.Queue()
+    session.receive = events.get
+    packets = [bytes([i, 0]) * 2400 for i in range(1, 7)]
+    await events.put(LiveAudio(packets[0]))
+    task = asyncio.create_task(relay._read_provider())
+    try:
+        await asyncio.wait_for(blocked.wait(), 1)
+        for pcm in packets[1:]:
+            await events.put(LiveAudio(pcm))
+        await events.put(LiveClosed("normal", {}))
+        for _ in range(25):
+            if relay.protocol_counts["live_provider_audio_packets"] == 6:
+                break
+            await asyncio.sleep(0)
+        assert relay.protocol_counts["live_provider_audio_packets"] == 6
+        release.set()
+        await asyncio.wait_for(task, 1)
+        delivered = []
+        while not browser.outbox.empty():
+            value = browser.outbox.get_nowait()
+            if isinstance(value, bytes):
+                delivered.append(value)
+        assert b"".join(delivered) == b"".join(packets)
+        assert len(delivered) == 2
+        assert calls == 4  # unchanged two authorization checks per bounded batch
+        assert relay.protocol_counts["live_pcm_frames_offered"] == 6
+    finally:
+        release.set()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_live_queued_audio_cannot_cross_an_interruption_generation():
+    from app.services.native_live_voice_relay import NativeLiveVoiceRelay
+    from tests.test_native_voice import Browser
+
+    browser = Browser()
+    session = OpenAILiveSession(FakeSocket(), "gpt-live-1.1")
+    blocked = asyncio.Event()
+    release = asyncio.Event()
+
+    async def check(_scope):
+        blocked.set()
+        await release.wait()
+
+    relay = NativeLiveVoiceRelay(
+        browser,
+        session,
+        VoiceScope("caller", "workspace", "", "thread"),
+        check=check,
+    )
+    relay.host.ready = True
+    events = asyncio.Queue()
+    session.receive = events.get
+    events.put_nowait(LiveAudio(b"\xff\x7f" * 2400))
+    task = asyncio.create_task(relay._read_provider())
+    try:
+        await asyncio.wait_for(blocked.wait(), 1)
+        events.put_nowait(LiveAudio(b"\xfe\x7f" * 2400))
+        for _ in range(25):
+            if relay.protocol_counts["live_provider_audio_packets"] == 2:
+                break
+            await asyncio.sleep(0)
+        assert relay.protocol_counts["live_provider_audio_packets"] == 2
+        relay.generation += 1
+        events.put_nowait(LiveClosed("normal", {}))
+        release.set()
+        await asyncio.wait_for(task, 1)
+        assert relay.protocol_counts["live_pcm_frames_offered"] == 0
+        assert relay.protocol_counts["live_pcm_voiced_samples_suppressed"] == 4800
+    finally:
+        release.set()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
