@@ -40,6 +40,7 @@ from app.services.native_voice_review_audio import CALL_VOICE
 from app.services.openai_voice_protocol import (
     PCM_RATE,
     LiveAppendAccepted,
+    LiveAudio,
     LiveClosed,
     LiveDelegation,
     LiveTaskRequest,
@@ -487,7 +488,15 @@ class NativeLiveVoiceRelay(VoiceRelay):
             event = await self.upstream.receive()
             if self.upstream.expires_at != previous_expiry:
                 self._observe_call_expiry(self.upstream.expires_at)
+            received_at = asyncio.get_running_loop().time()
+            if isinstance(event, LiveAudio):
+                self.protocol_counts["live_provider_audio_samples"] += len(event.pcm) // 2
             pcm = await self.host.observe(event)
+            if isinstance(event, LiveAudio):
+                self.protocol_counts["live_observe_max_ms"] = max(
+                    self.protocol_counts["live_observe_max_ms"],
+                    round(1000 * (asyncio.get_running_loop().time() - received_at)),
+                )
             if isinstance(event, LiveClosed):
                 if event.reason == "expired" and self.end_reason is None:
                     self.end_reason = "duration"
@@ -541,12 +550,18 @@ class NativeLiveVoiceRelay(VoiceRelay):
                 self._last_pcm_duration = len(pcm) / (2 * PCM_RATE)
                 if self.speaking or self.review_confirmation:
                     self.protocol_counts["live_pcm_frames_suppressed"] += 1
+                    self.protocol_counts["live_pcm_voiced_samples_suppressed"] += voiced_sample_count(pcm)
             if pcm and not self.speaking and not self.review_confirmation:
                 async with self.audio_delivery_lock:
                     await self.check(self.scope)
                     if not self.speaking and not self.review_confirmation:
                         await self.browser.send_bytes(pcm)
                         self.protocol_counts["live_pcm_frames_offered"] += 1
+                        self.protocol_counts["live_browser_audio_samples"] += len(pcm) // 2
+                        self.protocol_counts["live_delivery_max_ms"] = max(
+                            self.protocol_counts["live_delivery_max_ms"],
+                            round(1000 * (asyncio.get_running_loop().time() - received_at)),
+                        )
                         # Live emits continuous PCM, including silence. Silent
                         # frames cannot satisfy spoken-intent admission or keep
                         # completed results indefinitely behind idle audio.

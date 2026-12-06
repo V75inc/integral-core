@@ -165,10 +165,10 @@ beforeEach(() => {
   playbackSources.length = 0;
   vi.clearAllMocks();
   track.enabled = true;
-  createPlaybackBuffer.mockImplementation((_channels, samples: number) => ({
-    duration: samples / 24000,
-    getChannelData: () => new Float32Array(samples),
-  }));
+  createPlaybackBuffer.mockImplementation((_channels, samples: number) => {
+    const data = new Float32Array(samples);
+    return { duration: samples / 24000, getChannelData: () => data };
+  });
   vi.stubGlobal("AudioContext", FakeAudioContext);
   vi.stubGlobal("AudioWorkletNode", FakeWorklet);
   vi.stubGlobal("WebSocket", FakeSocket);
@@ -834,22 +834,27 @@ it("finishes a confirmed spoken hangup if the final relay event never arrives", 
   } finally { vi.useRealTimers(); }
 });
 
-it("keeps paced GPT-Live packets contiguous despite arrival jitter, then restores lead after underrun", () => {
+it("keeps paced GPT-Live packets contiguous across observed network stalls and recovers on underrun", () => {
   const audio = new FakeAudioContext();
   const playback = createVoicePlayback(audio as unknown as AudioContext);
   playback.usePacedLive();
-  const pcm = new ArrayBuffer(4800);
+  const pcm = new Int16Array(2400).fill(2000).buffer;
   playback.enqueue(pcm);
-  expect(startPlayback).toHaveBeenLastCalledWith(0.15);
+  expect(startPlayback).toHaveBeenLastCalledWith(1.35);
   FakeAudioContext.time = 0.115;
   playback.enqueue(pcm);
-  expect(startPlayback.mock.lastCall?.[0]).toBeCloseTo(0.25);
-  FakeAudioContext.time = 0.24;
+  expect(startPlayback.mock.lastCall?.[0]).toBeCloseTo(1.45);
+  // A 1.2-second arrival gap remains within the scheduled lead.
+  FakeAudioContext.time = 1.315;
   playback.enqueue(pcm);
-  expect(startPlayback.mock.lastCall?.[0]).toBeCloseTo(0.35);
-  FakeAudioContext.time = 0.65;
+  expect(startPlayback.mock.lastCall?.[0]).toBeCloseTo(1.55);
+  FakeAudioContext.time = 1.39;
   playback.enqueue(pcm);
-  expect(startPlayback.mock.lastCall?.[0]).toBeCloseTo(0.8);
+  expect(startPlayback.mock.lastCall?.[0]).toBeCloseTo(1.65);
+  FakeAudioContext.time = 2;
+  playback.enqueue(pcm);
+  expect(startPlayback.mock.lastCall?.[0]).toBeGreaterThan(3.3);
+  expect(playback.liveDiagnostics()?.underruns).toBe(1);
 });
 
 it("does not change ordinary Realtime playback lead", () => {
@@ -957,4 +962,19 @@ it("anchors elapsed time on ready and keeps one accessible timer through panels,
   act(() => { next.open(); next.receive("ready"); });
   expect(screen.getByRole("timer", { name: "Elapsed call time: 00:00" })).toBeVisible();
   expect(JSON.parse(next.send.mock.calls[0][0])).toMatchObject({ thread_id: "thread" });
+});
+
+it("does not let continuous provider silence consume the phrase startup reserve", () => {
+  const playback = createVoicePlayback(new FakeAudioContext() as unknown as AudioContext);
+  playback.usePacedLive();
+  const quiet = new ArrayBuffer(4800);
+  for (let i = 0; i < 20; i++) {
+    FakeAudioContext.time = i * 0.11;
+    playback.enqueue(quiet);
+  }
+  expect(startPlayback).not.toHaveBeenCalled();
+  FakeAudioContext.time = 2.2;
+  playback.enqueue(new Int16Array(2400).fill(1).buffer);
+  expect(startPlayback.mock.lastCall?.[0]).toBeGreaterThan(3.5);
+  expect(playback.liveDiagnostics()?.underruns).toBe(0);
 });

@@ -78,18 +78,42 @@ export function createVoicePlayback(audio: AudioContext) {
   const sources = new Map<AudioBufferSourceNode, { at: number; samples: number; handle?: number }>();
   let nextTime = 0;
   let pacedLive = false;
+  const liveStats = { packets: 0, underruns: 0, maxGapMs: 0, flushes: 0 };
+  let priorArrival: number | undefined;
+  let priorDuration = 0;
+  let liveLead = 1.35;
+  let quietDuration = 0.5;
+  function liveStart(buffer: AudioBuffer, now: number) {
+    liveStats.packets += 1;
+    if (priorArrival !== undefined) {
+      const gap = Math.max(0, now - priorArrival - priorDuration);
+      liveStats.maxGapMs = Math.max(liveStats.maxGapMs, Math.round(gap * 1000));
+      liveLead = Math.min(1.5, Math.max(0.35, liveLead * 0.999, gap + 0.15));
+    }
+    priorArrival = now;
+    priorDuration = buffer.duration;
+    const samples = buffer.getChannelData(0);
+    // Only skip exact digital silence after a long quiet tail. Never gate
+    // quiet speech, breaths, or low-amplitude consonants by RMS threshold.
+    const silent = samples.every(sample => sample === 0);
+    const newPhrase = quietDuration >= 0.5 && !silent;
+    quietDuration = silent ? quietDuration + buffer.duration : 0;
+    if (silent && quietDuration >= 0.5) return undefined;
+    if (newPhrase) return Math.max(nextTime, now + liveLead);
+    if (nextTime < now + 0.005) {
+      liveStats.underruns += 1;
+      return now + liveLead;
+    }
+    return nextTime;
+  }
   function enqueueBuffer(buffer: AudioBuffer, handle?: number) {
+    const now = audio.currentTime;
+    const at = pacedLive ? liveStart(buffer, now) : Math.max(now + 0.02, nextTime);
+    if (at === undefined) return;
     const source = audio.createBufferSource();
     source.buffer = buffer;
     source.connect(audio.destination);
     source.onended = () => { sources.delete(source); source.disconnect(); };
-    // GPT-Live streams paced 100ms PCM packets instead of Realtime's
-    // bursty responses. Keep a modest playout lead and preserve contiguous
-    // scheduling despite inter-packet jitter; replenish only on underrun.
-    const now = audio.currentTime;
-    const at = pacedLive
-      ? (nextTime > now + 0.005 ? nextTime : now + 0.15)
-      : Math.max(now + 0.02, nextTime);
     sources.set(source, { at, samples: Math.round(buffer.duration * SAMPLE_RATE), handle });
     nextTime = at + buffer.duration;
     source.start(at);
@@ -107,8 +131,14 @@ export function createVoicePlayback(audio: AudioContext) {
       enqueueBuffer(buffer, handle);
     },
     enqueueBuffer,
+    liveDiagnostics: () => pacedLive ? { ...liveStats, targetLeadMs: Math.round(liveLead * 1000) } : undefined,
     remainingMs: () => Math.max(0, (nextTime - audio.currentTime) * 1000),
     flush(ordinaryOnly = false) {
+      if (pacedLive) {
+        liveStats.flushes += 1;
+        quietDuration = 0.5;
+        priorArrival = undefined;
+      }
       const unplayed = new Map<number, number>();
       const now = audio.currentTime;
       for (const [source, { at, samples, handle }] of sources) {
@@ -315,6 +345,8 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
           track.removeEventListener("unmute", deviceRestored);
           dispose(() => track.stop());
         });
+        const liveDiagnostics = playback?.liveDiagnostics();
+        if (liveDiagnostics) console.info("Integral Live playback diagnostics", liveDiagnostics);
         dispose(() => playback?.flush());
         reviewAudioActive = false;
         if (reviewAudioSource) {
@@ -758,7 +790,7 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
     )}
     {live && audioInterrupted && !muted && <Surface role="status" radius="input" elevation="sm" padding="sm"
       className={`absolute bottom-full right-0 z-10 mb-2 w-56 ${liftAboveTooltip}`}><Text as="p" variant="body-sm">Audio interrupted. Check your microphone or audio connection. The call is still open.</Text></Surface>}
-    {limitNotice && <Text as="span" variant="body-sm" role="status" className="max-w-48 text-[var(--text-muted)]">{limitNotice}</Text>}
+    {limitNotice && <Text as="span" variant="body-sm" tone="muted" role="status" className="max-w-48">{limitNotice}</Text>}
     {error && <Surface role="status" radius="input" elevation="sm" padding="sm"
       className={`absolute bottom-full right-0 z-10 mb-2 w-56 ${liftAboveTooltip}`}><Text as="p" variant="body-sm">{error}</Text></Surface>}
   </div>;
