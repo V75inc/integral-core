@@ -805,7 +805,7 @@ class NativeLiveVoiceRelay(VoiceRelay):
             except (TimeoutError, ServiceUnavailableError):
                 return
         offered = await self._append(
-            "Give the main finding in your own voice. Use only complete facts from this verified result: "
+            "Speak directly and naturally, as a friendly colleague. For completed work, give the outcome and a concise handover, not a full readout. Do not refer to another surface, the host, or what was written elsewhere. Use only complete facts from this verified result: "
             + text,
             spoken=True,
             delegation_id=delegation_id,
@@ -849,7 +849,7 @@ class NativeLiveVoiceRelay(VoiceRelay):
             voice=CALL_VOICE,
             instructions=(
                 VOICE_CONVERSATION
-                + "Speak like a friendly familiar colleague. Greet once at the start. "
+                + "Speak like a friendly familiar colleague. Greet once at the start. Speak directly, without generic opening filler or references to the chat transcript. "
                 "Answer ordinary conversation directly. Delegate every request involving "
                 "Integral data or actions to the host, including read-only lookups. "
                 "While a task is running, delegate explicit follow-ups and corrections even when related to earlier work. "
