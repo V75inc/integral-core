@@ -692,6 +692,15 @@ class NativeLiveVoiceRelay(VoiceRelay):
                         if item is not None and item.offset is not None:
                             item.audio = True
                             item.changed.set()
+                else:
+                    # Account for frames invalidated during the final awaited
+                    # authorization. Never weaken that authorization fence.
+                    self.protocol_counts["live_pcm_frames_suppressed"] += frame.packets
+                    self.protocol_counts["live_pcm_voiced_samples_suppressed"] += frame.voiced_samples
+                    self.protocol_counts["live_pcm_frames_suppressed_after_check"] += frame.packets
+        elif isinstance(event, LiveAudio) and not pcm:
+            self.protocol_counts["live_pcm_frames_not_observed"] += frame.packets
+            self.protocol_counts["live_pcm_voiced_samples_not_observed"] += frame.voiced_samples
         return False
 
     async def _notify_ended(self):

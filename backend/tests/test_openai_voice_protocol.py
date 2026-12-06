@@ -1762,3 +1762,34 @@ async def test_live_queued_audio_cannot_cross_an_interruption_generation():
         release.set()
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_live_delivery_telemetry_counts_audio_invalidated_by_final_check():
+    from app.services.native_live_voice_relay import NativeLiveVoiceRelay
+    from tests.test_native_voice import Browser
+
+    browser = Browser()
+    session = OpenAILiveSession(FakeSocket(), "gpt-live-1.1")
+    calls = 0
+
+    async def check(_scope):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            relay.generation += 1
+
+    relay = NativeLiveVoiceRelay(
+        browser, session, VoiceScope("caller", "workspace", "", "thread"),
+        check=check,
+    )
+    relay.host.ready = True
+    events = asyncio.Queue()
+    session.receive = events.get
+    events.put_nowait(LiveAudio(b"\xff\x7f" * 2400))
+    events.put_nowait(LiveClosed("normal", {}))
+    await asyncio.wait_for(relay._read_provider(), 1)
+    assert relay.protocol_counts["live_provider_audio_samples"] == 2400
+    assert relay.protocol_counts["live_pcm_frames_offered"] == 0
+    assert relay.protocol_counts["live_pcm_frames_suppressed_after_check"] == 1
+    assert relay.protocol_counts["live_pcm_voiced_samples_suppressed"] == 2400

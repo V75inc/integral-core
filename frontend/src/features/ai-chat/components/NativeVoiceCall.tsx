@@ -78,13 +78,14 @@ export function createVoicePlayback(audio: AudioContext) {
   const sources = new Map<AudioBufferSourceNode, { at: number; samples: number; handle?: number }>();
   let nextTime = 0;
   let pacedLive = false;
-  const liveStats = { packets: 0, underruns: 0, maxGapMs: 0, flushes: 0 };
+  const liveStats = { packets: 0, underruns: 0, maxGapMs: 0, flushes: 0, receivedSamples: 0, scheduledSamples: 0, silenceSkippedSamples: 0, flushedSamples: 0 };
   let priorArrival: number | undefined;
   let priorDuration = 0;
   let liveLead = 1.35;
   let quietDuration = 0.5;
   function liveStart(buffer: AudioBuffer, now: number) {
     liveStats.packets += 1;
+    liveStats.receivedSamples += Math.round(buffer.duration * SAMPLE_RATE);
     if (priorArrival !== undefined) {
       const gap = Math.max(0, now - priorArrival - priorDuration);
       liveStats.maxGapMs = Math.max(liveStats.maxGapMs, Math.round(gap * 1000));
@@ -98,7 +99,10 @@ export function createVoicePlayback(audio: AudioContext) {
     const silent = samples.every(sample => sample === 0);
     const newPhrase = quietDuration >= 0.5 && !silent;
     quietDuration = silent ? quietDuration + buffer.duration : 0;
-    if (silent && quietDuration >= 0.5) return undefined;
+    if (silent && quietDuration >= 0.5) {
+      liveStats.silenceSkippedSamples += Math.round(buffer.duration * SAMPLE_RATE);
+      return undefined;
+    }
     if (newPhrase) return Math.max(nextTime, now + liveLead);
     if (nextTime < now + 0.005) {
       liveStats.underruns += 1;
@@ -110,6 +114,7 @@ export function createVoicePlayback(audio: AudioContext) {
     const now = audio.currentTime;
     const at = pacedLive ? liveStart(buffer, now) : Math.max(now + 0.02, nextTime);
     if (at === undefined) return;
+    if (pacedLive) liveStats.scheduledSamples += Math.round(buffer.duration * SAMPLE_RATE);
     const source = audio.createBufferSource();
     source.buffer = buffer;
     source.connect(audio.destination);
@@ -144,6 +149,7 @@ export function createVoicePlayback(audio: AudioContext) {
       for (const [source, { at, samples, handle }] of sources) {
         if (ordinaryOnly && handle === undefined) continue;
         const played = Math.max(0, Math.min(samples, Math.floor((now - at) * SAMPLE_RATE)));
+        if (pacedLive) liveStats.flushedSamples += samples - played;
         if (handle !== undefined && played < samples) {
           unplayed.set(handle, (unplayed.get(handle) ?? 0) + samples - played);
         }

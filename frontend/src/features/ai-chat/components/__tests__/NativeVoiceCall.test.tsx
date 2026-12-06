@@ -978,3 +978,15 @@ it("does not let continuous provider silence consume the phrase startup reserve"
   expect(startPlayback.mock.lastCall?.[0]).toBeGreaterThan(3.5);
   expect(playback.liveDiagnostics()?.underruns).toBe(0);
 });
+
+it("accounts for received, scheduled and flushed Live audio without collecting speech", () => {
+  const playback = createVoicePlayback(new FakeAudioContext() as unknown as AudioContext);
+  playback.usePacedLive();
+  playback.enqueue(new ArrayBuffer(4800));
+  playback.enqueue(new Int16Array(2400).fill(2000).buffer);
+  playback.flush();
+  expect(playback.liveDiagnostics()).toMatchObject({
+    receivedSamples: 4800, scheduledSamples: 2400,
+    silenceSkippedSamples: 2400, flushedSamples: 2400,
+  });
+});
