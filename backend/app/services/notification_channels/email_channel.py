@@ -93,6 +93,7 @@ class EmailChannel:
         subject = payload.get("subject") or f"Integral: {kind}"
 
         from app.middleware.agentive_scope import get_scope_key
+        from app.services.email_configuration import EmailDeliveryConfigurationError
         from app.services.email_delivery import send_system_email
 
         workspace_id = str(
@@ -119,6 +120,12 @@ class EmailChannel:
                     channel="email",
                     status=result["status"],
                     external_ref=result.get("message_id"),
+                )
+            except EmailDeliveryConfigurationError:
+                return ChannelDispatchResult(
+                    channel="email",
+                    status="failed",
+                    reason="email_delivery_not_configured",
                 )
             except Exception:
                 return ChannelDispatchResult(

@@ -128,25 +128,80 @@ def require_storage() -> None:
         )
 
 
+class EmailDeliveryConfigurationError(BadRequestError):
+    """Configured delivery is unavailable; safe to distinguish from queue errors."""
+
+
+def platform_configuration() -> EmailConfiguration:
+    """Return the explicitly configured platform provider, without fallback.
+
+    Keep readiness and queued delivery on one validation contract. Console
+    preview is not an actual provider and cannot accept durable email work.
+    """
+    from pydantic import ValidationError
+
+    from app.config import settings
+
+    provider = (settings.EMAIL_PROVIDER or "console").strip().lower()
+    try:
+        # Preserve the serialized platform snapshot used by existing queued
+        # intent fingerprints across an update with unchanged settings.
+        configuration = EmailConfiguration(
+            provider=provider,
+            from_email=settings.EMAIL_FROM,
+            from_name=settings.EMAIL_FROM_NAME,
+            api_key=(
+                settings.RESEND_API_KEY
+                if provider == "resend"
+                else settings.SENDGRID_API_KEY
+            ),
+            smtp_host=settings.SMTP_HOST,
+            smtp_port=settings.SMTP_PORT,
+            smtp_username=settings.SMTP_USERNAME,
+            smtp_password=settings.SMTP_PASSWORD,
+            smtp_tls=settings.SMTP_TLS,
+        )
+    except ValidationError:
+        # Validation errors can contain configured values. Never surface them.
+        raise EmailDeliveryConfigurationError(
+            "Platform email is not configured correctly"
+        ) from None
+    require_delivery_configuration(configuration)
+    return configuration
+
+
+def require_delivery_configuration(config: EmailConfiguration) -> None:
+    """Reject incomplete provider configuration before persisting an intent."""
+    if (
+        not config.from_email
+        or (config.provider != "smtp" and not config.api_key)
+        or (
+            config.provider == "smtp"
+            and (
+                not config.smtp_host
+                or (config.smtp_username and not config.smtp_password)
+            )
+        )
+    ):
+        raise EmailDeliveryConfigurationError("Email delivery is not configured")
+
+
+def platform_delivery_configured() -> bool:
+    """Report configuration readiness, not provider acceptance or delivery."""
+    try:
+        platform_configuration()
+    except EmailDeliveryConfigurationError:
+        return False
+    return True
+
+
 async def describe(actor: str, workspace: str) -> dict:
     """Return authorized redacted draft and active configuration state."""
     await require_admin(actor, workspace)
     found = await record(workspace)
-    from app.config import settings
-
-    provider = settings.EMAIL_PROVIDER.strip().lower()
-    platform_ready = bool(settings.EMAIL_FROM) and (
-        (provider == "resend" and bool(settings.RESEND_API_KEY))
-        or (provider == "sendgrid" and bool(settings.SENDGRID_API_KEY))
-        or (
-            provider == "smtp"
-            and bool(settings.SMTP_HOST)
-            and (not settings.SMTP_USERNAME or bool(settings.SMTP_PASSWORD))
-        )
-    )
     return {
         "workspace_id": workspace,
-        "platform_delivery_configured": platform_ready,
+        "platform_delivery_configured": platform_delivery_configured(),
         "available": storage_available(),
         "revision": found.revision if found else 0,
         "tested_revision": found.tested_revision if found else None,

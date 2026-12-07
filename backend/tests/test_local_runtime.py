@@ -746,3 +746,47 @@ def test_explicit_seed_leaves_existing_installation_and_credentials_alone(tmp_pa
     with pytest.raises(runtime.RuntimeErrorDetail, match="new installation"):
         runtime.initialize(home, admin_env=tmp_path / "source")
     assert not (home / "settings.env").exists()
+
+
+@pytest.mark.parametrize("profile", ["server", "desktop_single_user"])
+@pytest.mark.parametrize("provider", ["resend", "sendgrid", "smtp"])
+def test_managed_email_provider_uses_explicit_installation_settings(
+    tmp_path, monkeypatch, profile, provider
+):
+    """The local installation's own mail configuration survives launch."""
+    monkeypatch.setenv("EMAIL_PROVIDER", "other-installation")
+    monkeypatch.setenv("RESEND_API_KEY", "unrelated-terminal-value")
+    config = runtime.initialize(tmp_path, profile=profile)
+    (tmp_path / "settings.env").write_text(
+        f"EMAIL_PROVIDER={provider.upper()}\n"
+        "EMAIL_FROM=sender@example.test\n"
+        "RESEND_API_KEY=synthetic-local-key\n"
+        "SMTP_HOST=relay.example.test\n"
+        "DEBUG=true\n"
+    )
+    env = runtime._environment(
+        tmp_path, config, "postgresql://private", 4000, 9006, None
+    )
+    assert env["EMAIL_PROVIDER"] == provider
+    assert env["EMAIL_FROM"] == "sender@example.test"
+    assert env["RESEND_API_KEY"] == "synthetic-local-key"
+    assert env["SMTP_HOST"] == "relay.example.test"
+    assert env["DEBUG"] == "false"
+    assert env["JVSPATIAL_AUTH_ENABLED"] == "true"
+
+
+def test_managed_email_does_not_inherit_terminal_or_preview_mode(tmp_path, monkeypatch):
+    monkeypatch.setenv("EMAIL_PROVIDER", "resend")
+    monkeypatch.setenv("RESEND_API_KEY", "unrelated-terminal-value")
+    config = runtime.initialize(tmp_path)
+    env = runtime._environment(
+        tmp_path, config, "postgresql://private", 4000, 9006, None
+    )
+    assert env["EMAIL_PROVIDER"] == "console"
+    assert "RESEND_API_KEY" not in env
+    assert env["DEBUG"] == "false"
+    (tmp_path / "settings.env").write_text("EMAIL_PROVIDER=\n")
+    env = runtime._environment(
+        tmp_path, config, "postgresql://private", 4000, 9006, None
+    )
+    assert env["EMAIL_PROVIDER"] == "console"
