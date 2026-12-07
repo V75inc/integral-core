@@ -266,6 +266,17 @@ def plan_fidelity_errors(
                     f"Field {spec['key']} must be {spec['type']}, not {hit['type']}."
                 )
             relation = spec.get("relation") or {}
+            got = hit.get("relation") or {}
+            if relation.get("target_app") or got.get("target_app"):
+                if (
+                    got.get("target_app") != relation.get("target_app")
+                    or got.get("allow_cross_app") != relation.get("allow_cross_app")
+                    or got.get("resolution") != relation.get("resolution")
+                ):
+                    errors.append(
+                        f"Field {spec['key']} must retain its approved cross-App "
+                        "relation declaration."
+                    )
             if relation.get("target") == "track":
                 want = template_keys.get(relation["target_track_template"])
                 got = hit.get("relation") or {}

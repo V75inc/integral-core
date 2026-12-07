@@ -358,6 +358,7 @@
         "integral_describe_model",
         "integral_find_workspace_resources",
         "integral_get_page_context",
+        "integral_get_track_schema",
         "integral_list_apps",
         "integral_list_dashboards",
         "integral_list_tracks",
@@ -1403,6 +1404,7 @@
       "policy_action": "track.read",
       "skills": [
         "integral-attachments",
+        "integral-dashboards",
         "integral-entries",
         "integral-filing",
         "integral-goals",

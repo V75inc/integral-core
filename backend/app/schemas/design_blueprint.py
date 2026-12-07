@@ -54,6 +54,9 @@ _RELATION_KEYS = (
     "track_template",
     "target_track_types",
     "allow_cross_track",
+    "target_app",
+    "allow_cross_app",
+    "resolution",
     "many",
 )
 
@@ -108,10 +111,24 @@ class BlueprintRelation(BaseModel):
         ),
     )
     allow_cross_track: Optional[bool] = None
+    target_app: Optional[Label] = None
+    allow_cross_app: bool = False
+    resolution: Optional[Label] = None
     many: bool = False
 
     @model_validator(mode="after")
     def _shape(self) -> "BlueprintRelation":
+        if self.target_app or self.allow_cross_app or self.resolution:
+            if (
+                self.target != "entry"
+                or not self.target_app
+                or not self.allow_cross_app
+            ):
+                raise ValueError(
+                    "a cross-App entry relation explicitly names its target App"
+                )
+            if self.resolution != "workspace":
+                raise ValueError("cross-App blueprint resolution must be workspace")
         if self.target == "entry" and not self.target_entry_types:
             raise ValueError("an entry relation names target_entry_types")
         if self.target == "track" and not self.target_track_template:
