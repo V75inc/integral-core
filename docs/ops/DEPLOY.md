@@ -434,3 +434,10 @@ Existing native desktop homes use the separate
 [offline native storage upgrade](NATIVE-STORAGE-UPGRADES.md) command with an
 exact wheel, whole-file approval and retained cold snapshot. Ordinary startup
 does not migrate a populated legacy database automatically.
+
+### Request logging
+
+The packaged API, local web proxy, and nginx access logs omit URL queries.
+Configure any external ingress and telemetry exporters to omit query parameters
+and referrers before recording requests. Signed attachment URLs grant access
+until expiry.

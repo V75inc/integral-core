@@ -17,6 +17,8 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from starlette.websockets import WebSocketState
 
+from app.logging_config import configure_request_logging
+
 _HOP_BY_HOP = {
     "connection",
     "keep-alive",
@@ -117,6 +119,7 @@ def create_web_app(
     client: httpx.AsyncClient | None = None,
 ) -> FastAPI:
     """Workspace app: static files, plus a proxy for ``/api`` and WebSockets."""
+    configure_request_logging()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
