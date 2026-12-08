@@ -325,7 +325,7 @@ domains:
           title: Accessible workspaces
           terms: where am i current workspace workspaces membership
           collection: workspaces
-          label_field: name
+          display_key: name
           mark_current_workspace: true
           page_limit: true
         privacy: "Membership-filtered. PC-2: listing a workspace != reading inside it."
@@ -378,7 +378,7 @@ domains:
           title: Visible apps here
           terms: list apps application applications app workspace installed available
           collection: apps
-          label_field: name
+          display_key: name
           page_limit: true
         privacy: "Per-app role cascade (I-ROLE-01). PC-3, PC-4."
       - name: integral_get_app
@@ -445,7 +445,7 @@ domains:
           title: Visible tracks here
           terms: tracks track tables lists records find structure
           collection: tracks
-          label_field: title
+          display_key: title
           page_limit: true
         privacy: "Permission-filtered per track. PC-3, PC-4."
       - name: integral_get_track_schema

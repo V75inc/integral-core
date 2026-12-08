@@ -98,7 +98,7 @@ async def read_page(spec, *, principal, workspace, cursor=None) -> VoicePage | N
     for row in records:
         if not isinstance(row, dict):
             continue
-        value = row.get(meta.label_field)
+        value = row.get(meta.display_key)
         if not isinstance(value, str) or not value.strip():
             continue
         label = " ".join(value.split())[:100]
