@@ -29,6 +29,8 @@ function Shell() {
     <button onClick={() => navigate(-1)}>Back</button>
     <button onClick={dock.closeDock}>Close dock</button>
     <button onClick={() => dock.setView("inbox")}>Inbox</button>
+    <button onClick={() => dock.setView("tasks")}>Tasks</button>
+    <button onClick={() => dock.setView("chat")}>Chat</button>
     <output aria-label="Dock">{dock.open ? dock.view : "closed"}</output>
   </>;
 }
@@ -138,4 +140,17 @@ it("does not treat changing the visible dock panel as leaving the call", () => {
   expect(peekVoiceSession()).toBe(session);
   expect(close).not.toHaveBeenCalled();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+
+it("preserves the same live call while switching Inbox, Tasks and Chat", () => {
+  const close = setup();
+  const session = peekVoiceSession();
+  for (const panel of ["Inbox", "Tasks", "Chat"]) {
+    click(panel);
+    expect(screen.getByLabelText("Dock")).toHaveTextContent(panel.toLowerCase());
+    expect(peekVoiceSession()).toBe(session);
+    expect(close).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  }
 });
