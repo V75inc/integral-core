@@ -81,6 +81,7 @@ function storedActivityAt(): number {
   return Number.isFinite(value) && value > 0 && value <= Date.now() ? value : 0;
 }
 let lastActivityAt = storedActivityAt() || Date.now();
+let lastActivityRefreshAttemptAt = Number.NEGATIVE_INFINITY;
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 let expiryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -146,6 +147,7 @@ export function setTokens(payload: TokenPayload, { preserveActivity = false } = 
   if (!preserveActivity) {
     hostSessionEnabled = true;
     sessionGeneration += 1;
+    lastActivityRefreshAttemptAt = Number.NEGATIVE_INFINITY;
     lastActivityAt = Date.now();
     localStorage.setItem(LAST_ACTIVITY_KEY, String(lastActivityAt));
   }
@@ -201,6 +203,7 @@ export function clearTokens(): void {
   setSessionConnection(null);
   enableSessionRecovery(null);
   lastActivityAt = Date.now();
+  lastActivityRefreshAttemptAt = Number.NEGATIVE_INFINITY;
   localStorage.removeItem(ACCESS_TOKEN_KEY);
   localStorage.removeItem(REFRESH_TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
@@ -253,6 +256,17 @@ export function markActivity(): void {
     if (!refreshTimer && hasRefreshCredential() && getSessionPolicy().silent_refresh_activity_seconds > 0) {
       scheduleProactiveRefresh();
     }
+  }
+  // An interaction is an independent renewal opportunity, not merely a
+  // timestamp for a timer that may be delayed by browser scheduling. Keep
+  // the existing activity/idle policy and server refresh-token validation.
+  const policy = getSessionPolicy();
+  const expiresAt = Number(localStorage.getItem(ACCESS_EXPIRES_AT_KEY));
+  if (policy.silent_refresh_activity_seconds > 0 && getRefreshToken() && !inflightRefresh
+      && expiresAt > now && expiresAt - now <= policy.refresh_lead_seconds * 1000
+      && now - lastActivityRefreshAttemptAt >= policy.min_refresh_interval_seconds * 1000) {
+    lastActivityRefreshAttemptAt = now;
+    void refreshAccessToken();
   }
 }
 
