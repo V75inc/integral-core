@@ -204,7 +204,10 @@ export const workspacesApi = {
     const { data } = await apiClient.patch(`/workspaces/${id}`, body);
     return unwrapResource<Workspace>(data, 'workspace');
   },
-  delete: (id: string) => apiClient.delete(`/workspaces/${id}`),
+  delete: (id: string, options?: { cascade: boolean }) =>
+    options?.cascade === true
+      ? apiClient.delete(`/workspaces/${id}`, { params: { cascade_delete: true } })
+      : apiClient.delete(`/workspaces/${id}`),
 
   /** Phase 9 extension — workspace avatar upload pipeline (mirrors
    *  ``usersApi.uploadAvatar``). Multipart POST of a square PNG/JPEG/WebP
