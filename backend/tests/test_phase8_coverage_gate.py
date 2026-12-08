@@ -34,6 +34,9 @@ BACKEND = REPO_ROOT / "backend"
 _FOCUSED_COVERAGE_SUITE: tuple[str, ...] = (
     "tests/test_retrieval_config_endpoint.py",
     "tests/test_connectors_crud.py",
+    # Catalog installation and settings exercise ordinary connector lifecycle.
+    "tests/test_connector_catalog.py",
+    "tests/test_connector_api_lifecycle.py",
     "tests/test_connector_bindings.py",
     "tests/test_mcp_connector_adapter.py",
     "tests/test_mcp_connector_http.py",
