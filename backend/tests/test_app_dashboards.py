@@ -387,3 +387,71 @@ async def test_dashboard_continuation_keeps_initial_membership_after_new_entry(
     assert len(second_page["items"]) <= 2
     assert second_page["total_estimate"] == 4
     assert second_page["current_widget_value"] == 4
+
+
+@pytest.mark.smoke
+@pytest.mark.asyncio
+@pytest.mark.parametrize("seed_count", [0, 3])
+async def test_operational_dashboard_reflects_blank_and_seeded_tracks(
+    authenticated_client, seed_count
+):
+    """Verify actual dashboard count and records, not only scaffold wording."""
+    client = authenticated_client
+    app = await client.post(
+        "/api/apps", json={"name": "Workshop", "visibility": "private"}
+    )
+    assert app.status_code == 200, app.text
+    app_id = app.json()["app"]["id"]
+    track = await client.post("/api/tracks", json={"title": "Jobs", "app_id": app_id})
+    assert track.status_code == 200, track.text
+    track_id = track.json()["track"]["id"]
+    ids = set()
+    for index in range(seed_count):
+        entry = await client.post(
+            "/api/entries",
+            json={"track_id": track_id, "title": f"Example job {index + 1}"},
+        )
+        assert entry.status_code == 200, entry.text
+        ids.add(entry.json()["entry"]["id"])
+    dash = await client.post(
+        f"/api/apps/{app_id}/dashboards",
+        json={
+            "name": "Jobs overview",
+            "widgets": [
+                {
+                    "id": "total",
+                    "type": "metric_card",
+                    "title": "Job count",
+                    "data_source": {
+                        "kind": "aggregate",
+                        "op": "count",
+                        "track_id": track_id,
+                    },
+                },
+                {
+                    "id": "status",
+                    "type": "chart_bar",
+                    "title": "Jobs by status",
+                    "data_source": {"track_id": track_id, "group_by": "status"},
+                },
+            ],
+        },
+    )
+    assert dash.status_code == 200, dash.text
+    url = f"/api/apps/{app_id}/dashboards/{dash.json()['id']}"
+    saved = await client.get(url)
+    assert saved.status_code == 200, saved.text
+    assert {widget["title"] for widget in saved.json()["widgets"]} == {
+        "Job count",
+        "Jobs by status",
+    }
+    total = await client.post(url + "/drill-through", json={"widget_id": "total"})
+    assert total.status_code == 200, total.text
+    assert total.json()["current_widget_value"] == seed_count
+    assert {record["id"] for record in total.json()["items"]} == ids
+    grouped = await client.post(
+        url + "/drill-through", json={"widget_id": "status", "group_key": "active"}
+    )
+    assert grouped.status_code == 200, grouped.text
+    assert grouped.json()["current_widget_value"] == (seed_count or None)
+    assert {record["id"] for record in grouped.json()["items"]} == ids
