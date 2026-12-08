@@ -724,6 +724,10 @@ async def _startup() -> None:
 
     discover_and_register_plugins()
 
+    from app.services.attachment_scanner import get_attachment_scanner
+
+    get_attachment_scanner()
+
     if os.getenv("PYTEST_CURRENT_TEST") or os.getenv("TESTING"):
         return
 

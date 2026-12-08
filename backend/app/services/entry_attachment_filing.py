@@ -104,10 +104,10 @@ async def file_chat_attachment(
             ):
                 raise ResourceNotFoundError(message="Attachment not found")
             source = attachment_row.get("context") or {}
-            if (
-                source.get("owner_kind") != "chat"
-                or source.get("scan_status") == "blocked"
-            ):
+            if source.get("owner_kind") != "chat" or source.get("scan_status") in {
+                "blocked",
+                "failed",
+            }:
                 raise InsufficientPermissionsError(
                     message="Attachment source is unavailable"
                 )

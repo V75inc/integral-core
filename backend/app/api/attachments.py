@@ -52,6 +52,7 @@ from app.services.attachment_preview import (
 from app.services.attachment_scanner import (
     SCAN_STATUS_BLOCKED,
     get_attachment_scanner,
+    scan_for_publication,
 )
 from app.services.attachment_storage import get_attachment_storage_service
 from app.services.attachment_thumbnails import ensure_thumbnail
@@ -1230,22 +1231,18 @@ async def _persist_assembled_content(
             **({"via": "chunked"} if chunked else {}),
         },
     ) as attachment:
-        scanner = get_attachment_scanner()
-        try:
-            verdict = await scanner.scan(
-                content=content, mime_type=mime_type, filename=filename
-            )
-        except Exception as e:  # noqa: BLE001
-            attachment.scan_status = "failed"
-            attachment.scan_engine = scanner.name
-            attachment.scan_message = f"scanner crashed: {e}"
-        else:
-            attachment.scan_status = verdict.status
-            attachment.scan_engine = verdict.engine
-            attachment.scan_message = verdict.message
-            if verdict.is_blocked:
-                await storage.delete_attachment(attachment.storage_key)
-                attachment.storage_key = ""
+        verdict = await scan_for_publication(
+            get_attachment_scanner(),
+            content=content,
+            mime_type=mime_type,
+            filename=filename,
+        )
+        attachment.scan_status = verdict.status
+        attachment.scan_engine = verdict.engine
+        attachment.scan_message = verdict.message
+        if verdict.is_blocked:
+            await storage.delete_attachment(attachment.storage_key)
+            attachment.storage_key = ""
 
         scan_blocked = attachment.scan_status == SCAN_STATUS_BLOCKED
         if not scan_blocked:

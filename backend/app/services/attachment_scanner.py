@@ -1,20 +1,7 @@
-"""Pluggable malware / safety scanner interface for attachment uploads.
+"""Pluggable asynchronous file screening before publication.
 
-The framework is wired into the upload pipeline but ships with a no-op
-implementation by default. The intent is:
-
-    1. New uploads get scanned post-write, pre-publish.
-    2. The scanner sets ``Attachment.scan_status`` to one of
-       ``clean | blocked | failed | skipped``.
-    3. Attachments where ``scan_status == "blocked"`` are filtered out
-       of list/get/download endpoints (poisoned content stays in the
-       graph for audit but is unreachable through user-facing routes).
-
-Concrete scanners (ClamAV, cloud-vendor scanning APIs, hash blocklists,
-etc.) register themselves under a string name and are selected via the
-``ATTACHMENT_SCANNER`` setting. A scanner can return either a synchronous
-verdict or — for slow engines — opt into the deferred queue that the
-metadata extractor already provides (future Phase 5 work).
+An unset engine leaves the service available and prevents new file publication.
+Operators can register an engine before startup or explicitly select noop.
 """
 
 from __future__ import annotations
@@ -62,7 +49,7 @@ class AttachmentScanner(ABC):
 
 
 class NoopScanner(AttachmentScanner):
-    """Default scanner — marks every upload as ``skipped``.
+    """Explicit operator opt-out that marks every upload as ``skipped``.
 
     Deliberately not ``clean`` so production audits can detect that no
     real engine was wired.
@@ -76,7 +63,7 @@ class NoopScanner(AttachmentScanner):
         return ScanResult(
             status=SCAN_STATUS_SKIPPED,
             engine=self.name,
-            message="No scanner configured (ATTACHMENT_SCANNER=noop).",
+            message="No file inspection was performed.",
         )
 
 
@@ -107,15 +94,45 @@ def get_attachment_scanner() -> AttachmentScanner:
     # module-import time.
     from app.config import settings
 
-    selected = (settings.ATTACHMENT_SCANNER or "noop").strip().lower()
-    factory = _REGISTRY.get(selected) or _REGISTRY["noop"]
-    if selected not in _REGISTRY:
-        logger.warning(
-            "ATTACHMENT_SCANNER=%r not registered; falling back to NoopScanner.",
-            selected,
-        )
+    selected = settings.ATTACHMENT_SCANNER.strip().lower()
+    if not selected:
+        logger.warning("New uploads require ATTACHMENT_SCANNER to be configured")
+        _DEFAULT_SCANNER = NoopScanner()
+        return _DEFAULT_SCANNER
+    factory = _REGISTRY.get(selected)
+    if factory is None:
+        raise RuntimeError(f"Attachment scanner {selected!r} is not registered")
     _DEFAULT_SCANNER = factory()
     return _DEFAULT_SCANNER
+
+
+async def scan_for_publication(
+    scanner: AttachmentScanner, *, content: bytes, mime_type: str, filename: str
+) -> ScanResult:
+    """Wait asynchronously for a definitive result before publishing any bytes."""
+    from app.api.errors import ServiceUnavailableError
+    from app.config import settings
+
+    try:
+        verdict = await scanner.scan(
+            content=content, mime_type=mime_type, filename=filename
+        )
+    except Exception as exc:
+        logger.warning(
+            "Attachment scanner unavailable", extra={"scanner": scanner.name}
+        )
+        raise ServiceUnavailableError(
+            "File screening is temporarily unavailable"
+        ) from exc
+    if verdict.status in {SCAN_STATUS_CLEAN, SCAN_STATUS_BLOCKED}:
+        return verdict
+    if (
+        settings.ATTACHMENT_SCANNER.strip().lower() == "noop"
+        and scanner.name == "noop"
+        and verdict.status == SCAN_STATUS_SKIPPED
+    ):
+        return verdict
+    raise ServiceUnavailableError("File screening did not complete")
 
 
 def reset_for_testing() -> None:

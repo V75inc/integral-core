@@ -19,7 +19,7 @@ _ATTACHMENT_URL_TTL_SECONDS = 3600
 def is_visible_to_user(attachment: Attachment) -> bool:
     """Whether an attachment should appear in user-facing list/get routes."""
     status = getattr(attachment, "scan_status", "")
-    if status == SCAN_STATUS_BLOCKED:
+    if status in {SCAN_STATUS_BLOCKED, "failed"}:
         return False
     # Chat upload records are rooted before storage and scanning complete so
     # a crash cannot leave a detached Node. They are not ready for release.
