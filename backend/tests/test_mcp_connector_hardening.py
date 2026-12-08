@@ -40,13 +40,6 @@ def public_dns(monkeypatch):
     return _PUBLIC_IP
 
 
-@pytest.fixture
-def enc_key(monkeypatch):
-    """A deterministic credential-encryption key for at-rest assertions."""
-    monkeypatch.setenv("INTEGRAL_CREDENTIAL_ENC_KEY", "A" * 43 + "=")
-    return True
-
-
 async def _workspace_id(client: AsyncClient) -> str:
     resp = await client.get("/api/workspaces")
     assert resp.status_code == 200, resp.text
@@ -362,6 +355,7 @@ def test_redact_auth_state_recurses_into_nested_dicts():
 @pytest.mark.asyncio
 async def test_mcp_connector_wire_never_echoes_client_secret(
     authenticated_client: AsyncClient,
+    connector_test_key,
 ):
     """Create / GET / LIST / PATCH of an MCP connector echo no credentials."""
     secrets = {
@@ -428,7 +422,7 @@ async def test_mcp_connector_wire_never_echoes_client_secret(
 
 @pytest.mark.asyncio
 async def test_mcp_auth_state_secrets_encrypted_at_rest(
-    authenticated_client: AsyncClient, test_user, enc_key
+    authenticated_client: AsyncClient, test_user, connector_test_key
 ):
     """MCP ``auth_state`` credential values are AES-GCM ciphertext on the node."""
     from app.agentive.nodes import Connector
@@ -464,7 +458,7 @@ async def test_mcp_auth_state_secrets_encrypted_at_rest(
     assert plain["oauth"]["tokens"]["access_token"] == "plaintext-access"
 
 
-def test_encrypt_auth_state_is_idempotent(enc_key):
+def test_encrypt_auth_state_is_idempotent(connector_test_key):
     """Re-saving a dict that already holds ciphertext must not double-encrypt."""
     from app.agentive.services.connector_registry_node import (
         decrypt_auth_state,

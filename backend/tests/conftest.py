@@ -1938,3 +1938,10 @@ def standalone_chat_provider(monkeypatch):
     provider = StandaloneTestProvider()
     monkeypatch.setitem(get_registry()._providers, provider.id, provider)
     return provider
+
+
+@pytest.fixture
+def connector_test_key(monkeypatch):
+    """A deterministic credential-encryption key for at-rest assertions."""
+    monkeypatch.setenv("INTEGRAL_CREDENTIAL_ENC_KEY", "A" * 43 + "=")
+    return True
