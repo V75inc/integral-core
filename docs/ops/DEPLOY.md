@@ -360,6 +360,15 @@ Continue with [configuration](CONFIGURATION.md), [security](SECURITY.md), [signi
 
 ## Session renewal policy
 
+The web SPA keeps its access token in tab memory and renews through a host-only
+Secure, HttpOnly, SameSite=Strict cookie. Serve the SPA and API over HTTPS on
+the same site, or proxy the API through the SPA origin. For split origins,
+configure the exact frontend origin and enable credentialed CORS for the
+browser-session header. Browsers upgrading from persistent tokens sign in once.
+A reload of an active renewable session performs a normal refresh exchange.
+An access-only session requires sign-in after a reload. Desktop host sessions
+and native API clients retain their existing authentication contracts.
+
 See [Session policy](SESSION_POLICY.md) for deployment timeout settings, longer
 defaults, renewal behavior, and the distinction between the browser idle lock and
 server token validity.
