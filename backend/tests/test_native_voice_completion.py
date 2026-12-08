@@ -771,7 +771,7 @@ async def test_call_duration_limit_has_distinct_explanation(monkeypatch):
         native_voice.VoiceScope("caller", "workspace", "", "thread"),
         check=AsyncMock(),
     )
-    monkeypatch.setattr(native_voice, "MAX_CALL_SECONDS", 0.03)
+    monkeypatch.setattr(native_voice, "BROWSER_REALTIME_CALL_SECONDS", 0.03)
     call = asyncio.create_task(relay.run())
     await event(provider.outbox)
     explanation = await event(browser.outbox)

@@ -159,7 +159,16 @@ class NativeLiveVoiceHost:
             or turn.superseded
         ):
             return None
+        speech_revision = self.turns.speech_revision
         await self.check(self.scope)
+        if (
+            not self.ready
+            or self.closing
+            or self.microphone_muted
+            or self.review_capture
+            or self.turns.speech_revision != speech_revision
+        ):
+            return None
         if self.scope.actions.end_call and _explicit_end_call(turn.text):
             if self.request_end is not None:
                 # The relay must announce call_ending before finalization and
@@ -170,7 +179,6 @@ class NativeLiveVoiceHost:
                 self.ready = False
                 await self.session.close()
             return None
-        speech_revision = self.turns.speech_revision
         if request is None or not await self.acknowledge(request):
             return None
         # Recheck after the caller hears the spoken intent. A disconnect or

@@ -178,15 +178,38 @@ playback. Ending the call ends spoken delivery. Neither cancels admitted work. A
 capture in the browser shows an interruption notice and fences uncommitted
 input. The same call resumes capture when the audio route returns; a deliberate
 microphone mute remains effective. A permanently ended track requires a new call.
-The connection retains its ten-minute safety limit and reports that limit when
-reached. Completion of one resident task is not a signal to terminate a call.
-A transport that advertises end-call support exposes `end_current_voice_call`
-for an explicit current-call instruction (“Please hang up now”). Its protected
-control is bound to the current authenticated socket and a completed response
-to the latest caller speech, with a conservative explicit-clause check. The
-realtime model interprets the utterance and supplies the literal ending clause
-(in English translation if needed); an ambiguous goodbye, conditional request,
-negation or work cancellation is not a hang-up. An explicit end during captured
+For authenticated browser calls the application budgets up to 55 minutes for
+OpenAI Realtime (documented 60-minute provider session maximum), or up to 110
+minutes for GPT-Live when `session.started` supplies an absolute expiry.
+The actual deadline is the earlier of the application budget and the provider's
+valid expiry minus a 15-second finalization margin; later provider metadata
+can only shorten it. GPT-Live primary WebSocket has no documented fixed
+maximum in its connection reference, so absent expiry metadata the previous
+10-minute cap remains. Neither duration is a provider uptime promise. Phone
+and public voice retain the existing 10-minute service cap.
+Within the final two minutes the browser receives one non-error notice; at a
+quiet boundary the existing speech channel attempts one courtesy warning and
+invites the caller to hang up and start a new call in this conversation. The
+notice is sent even if the caller is speaking; speech never interrupts a
+caller or exact review. At the deadline the ordinary graceful media-end path
+runs; admitted resident work and existing review receipts are independent of
+media closure, and the next call opens the same selected conversation. This
+preserves saved chat and admitted turns, not every ephemeral Live transcript
+fragment or unsaved utterance. Completion of one resident task is not a signal
+to terminate a call.
+Provider contract references (checked 2026-12-04):
+[Realtime session lifecycle](https://developers.openai.com/api/docs/guides/realtime-conversations),
+[Live primary WebSocket session.started / expires_at](https://developers.openai.com/api/reference/resources/live/primary-websocket),
+[Live graceful finalization](https://developers.openai.com/api/docs/guides/live-conversations).
+On a transport that advertises end-call support, an explicit current-call
+instruction (“Please hang up now” or “Could you end a call for me?”) is
+local session control, not resident work. Realtime exposes
+`end_current_voice_call` and supplies the literal ending clause from a completed
+response (in English translation if needed). Live instead uses the completed
+caller utterance, grounded in microphone PCM and provider transcript timing,
+regardless of whether a provider delegation was emitted. Both use the same
+explicit-clause check and authenticated current-call boundary; an ambiguous
+goodbye, conditional request, negation or work cancellation is not a hang-up. An explicit end during captured
 review speech leaves the proposal undecided. The relay stops forwarding microphone input,
 may speak one short tool-free farewell, signals the browser to drain that
 farewell and closes with a bounded fallback even if synthesis or playback fails.
