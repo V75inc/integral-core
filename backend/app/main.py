@@ -10,11 +10,12 @@ from pathlib import Path
 from typing import Optional
 
 from app.config import embedding_model_warmup_enabled, settings
-from app.logging_config import configure_db_operation_logging
+from app.logging_config import configure_db_operation_logging, configure_request_logging
 
 # Apply before database bootstrap, so startup queries are quiet too. The
 # standard console setup below preserves named logger levels.
 configure_db_operation_logging(settings.DB_OPERATION_LOG_LEVEL)
+configure_request_logging()
 
 
 def _running_under_pytest() -> bool:
