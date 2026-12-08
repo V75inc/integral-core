@@ -134,7 +134,7 @@ def render_relational_report(result: dict) -> str:
             lines.append(f"- {link(eid)}: " + "; ".join(details) + ".")
 
     lines += ["", "## Historical conversation statements (not current facts)"]
-    history = {}
+    history: dict[tuple[str, str], dict] = {}
     for group in result["subjects"]:
         for item in group["historical_statements"]:
             if THREAD_PATH.fullmatch(item["href"]):

@@ -52,7 +52,7 @@ RELATION_READINGS = {
 def _subjects(values: Any) -> list[str]:
     if not isinstance(values, list) or not 1 <= len(values) <= MAX_SUBJECTS:
         raise BadRequestError(message="Supply one to three distinctive subject phrases")
-    result = []
+    result: list[str] = []
     for value in values:
         if (
             not isinstance(value, str)
@@ -175,10 +175,12 @@ def _diverse_history_candidates(
     ranked.sort(key=lambda row: row[:3], reverse=True)
     # Round-robin across distinct signatures, including old compact statements
     # before flooding the bounded candidate window with repeated questions.
-    groups = {}
+    groups: dict[tuple[str, ...], deque[tuple[memory.MemoryPointer, set[str], str]]] = (
+        {}
+    )
     for _, _, _, signature, pointer, terms, kind in ranked:
         groups.setdefault(signature, deque()).append((pointer, terms, kind))
-    candidates = []
+    candidates: list[tuple[memory.MemoryPointer, set[str], str]] = []
     while groups and len(candidates) < MAX_HISTORY_CHECKS:
         for signature, rows in list(groups.items()):
             candidates.append(rows.popleft())
@@ -457,7 +459,7 @@ class CurrentRelations:
         }
 
     async def walk(self, seeds: list[AdmittedSource]) -> None:
-        queue = deque()
+        queue: deque[tuple[AdmittedSource, int]] = deque()
         for seed in seeds:
             if seed.entry.id not in self.nodes and len(self.nodes) < MAX_NODES:
                 self.nodes[seed.entry.id] = seed

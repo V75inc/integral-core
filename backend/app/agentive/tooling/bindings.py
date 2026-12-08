@@ -3491,7 +3491,7 @@ async def _stage_capture_tasks(args: Dict[str, Any]) -> Dict[str, Any]:
     raw = args.get("tasks")
     if not isinstance(raw, list) or not 1 <= len(raw) <= 10:
         raise ValueError("Provide one to ten explicit tasks")
-    unique = {}
+    unique: dict[tuple[str, str, str], TaskDraft] = {}
     for value in raw:
         draft = TaskDraft.model_validate(value)
         key = (draft.track_id, draft.entry_type_id, normalize_outcome(draft.outcome))
@@ -3503,7 +3503,7 @@ async def _stage_capture_tasks(args: Dict[str, Any]) -> Dict[str, Any]:
                 )
             continue
         unique[key] = draft
-    operations = []
+    operations: list[dict[str, Any]] = []
     for draft in unique.values():
         row = await prepare_task(
             user_id=principal,
