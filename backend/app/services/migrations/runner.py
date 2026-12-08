@@ -27,7 +27,8 @@ import logging
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
-from app.models.nodes import Entry, OperationalModel
+from app.models.edges import CONTAINS
+from app.models.nodes import Entry, OperationalModel, Track
 from app.schemas.policy import Resource, Subject
 from app.services.change_event import emit_change_event
 from app.services.operational_model_migrations import (
@@ -36,27 +37,54 @@ from app.services.operational_model_migrations import (
 )
 from app.services.policy_engine import evaluate as policy_evaluate
 
-from .rollup import rollup_cp_status
+from .rollup import (
+    MigrationStatePersistenceError,
+    persist_profile_status,
+    rollup_cp_status,
+)
 
 logger = logging.getLogger(__name__)
 
 _SYSTEM_SUBJECT = Subject(kind="system", id="migration_runner")
 
 
-async def gather_affected_entries(published_cp: OperationalModel) -> List[Entry]:
-    """Collect every Entry under every track the published CP governs."""
-    from app.models.edges import CONTAINS
+class MigrationTargetError(RuntimeError):
+    """The complete set of migration targets could not be established."""
 
-    affected: List[Entry] = []
-    for track in await _affected_tracks(published_cp):
-        try:
+
+async def _collect_migration_targets(
+    published_cp: OperationalModel,
+) -> tuple[Dict[str, Track], Dict[str, List[Entry]]]:
+    """Resolve the graph's Tracks and Entries once, without partial success."""
+    tracks: Dict[str, Track] = {}
+    entries_by_track: Dict[str, List[Entry]] = {}
+    seen_entries: set[str] = set()
+    try:
+        for track in await _affected_tracks(published_cp):
+            if track.id in tracks:
+                continue
+            tracks[track.id] = track
             entries = await track.nodes(edge=[CONTAINS], node=["Entry"])
-            affected.extend(entries)
-        except Exception as exc:  # noqa: BLE001 — best-effort gather
-            logger.warning(
-                "gather_affected_entries: track %s walk failed: %s", track.id, exc
-            )
-    return affected
+            for entry in entries:
+                if entry.id in seen_entries:
+                    raise MigrationTargetError(
+                        "Entry has ambiguous migration ownership"
+                    )
+                seen_entries.add(entry.id)
+            entries_by_track[track.id] = entries
+    except MigrationTargetError:
+        raise
+    except Exception as exc:
+        raise MigrationTargetError("Could not enumerate all migration targets") from exc
+    if published_cp.scope == "track" and not tracks:
+        raise MigrationTargetError("The migration's attached Track is unavailable")
+    return tracks, entries_by_track
+
+
+async def gather_affected_entries(published_cp: OperationalModel) -> List[Entry]:
+    """Collect the complete graph-owned Entry set or report failure."""
+    _, groups = await _collect_migration_targets(published_cp)
+    return [entry for entries in groups.values() for entry in entries]
 
 
 async def migration_status_snapshot(
@@ -66,7 +94,14 @@ async def migration_status_snapshot(
 ) -> Dict[str, Any]:
     """Return durable migration progress and actionable failed-entry samples."""
 
-    entries = await gather_affected_entries(published_cp)
+    try:
+        entries = await gather_affected_entries(published_cp)
+    except MigrationTargetError as exc:
+        from app.api.errors import ServiceUnavailableError
+
+        raise ServiceUnavailableError(
+            message="Migration progress is temporarily unavailable"
+        ) from exc
     counts = {"pending": 0, "running": 0, "complete": 0, "failed": 0}
     failed_entries: List[Dict[str, str]] = []
     for entry in entries:
@@ -91,8 +126,12 @@ async def migration_status_snapshot(
     }
 
 
-async def reconcile_orphaned_migrations() -> Dict[str, int]:
-    """Reconcile only legacy migrations with no durable WorkItem authority."""
+async def reconcile_orphaned_migrations(
+    *,
+    profile_id: Optional[str] = None,
+    expected_manifest_fingerprint: Optional[str] = None,
+) -> Dict[str, int]:
+    """Reconcile abandoned trackers without competing with active durable work."""
     from app.agentive.work_models import WorkItem
 
     active_work_profile_ids = {
@@ -101,46 +140,71 @@ async def reconcile_orphaned_migrations() -> Dict[str, int]:
         if str(getattr(item, "status", "") or "")
         in {"queued", "running", "retry_wait", "waiting_for_human", "waiting_for_event"}
     }
-    profiles = await OperationalModel.find({"context.migration_status": "in_progress"})
+    query: Dict[str, Any] = {
+        "context.migration_status": {"$in": ["queued", "in_progress"]}
+    }
+    if profile_id is not None:
+        query["id"] = profile_id
+    profiles = await OperationalModel.find(query)
     reconciled_profiles = 0
     reconciled_entries = 0
     for profile in profiles:
         if profile.id in active_work_profile_ids:
             continue
-        entries = await gather_affected_entries(profile)
-        changed = False
-        for entry in entries:
-            status = str(getattr(entry, "migration_status", "complete") or "complete")
-            if status not in {"pending", "running"}:
-                continue
-            entry.migration_status = "failed"
-            entry.migration_error = (
-                "Migration interrupted by process restart; retry required."
-            )
-            await entry.save()
-            reconciled_entries += 1
-            changed = True
-        if changed:
-            profile.migration_status = "failed"
-            await profile.save()
+        if expected_manifest_fingerprint is not None and (
+            _manifest_fingerprint(dict(profile.manifest or {}))
+            != expected_manifest_fingerprint
+        ):
+            # A newer schema must not be reconciled using an older work item.
+            continue
+        try:
+            entries = await gather_affected_entries(profile)
+            for entry in entries:
+                status = str(
+                    getattr(entry, "migration_status", "complete") or "complete"
+                )
+                if status not in {"pending", "running"}:
+                    continue
+                await _persist_entry_status(
+                    entry,
+                    "failed",
+                    "Migration interrupted by process restart; retry required.",
+                )
+                reconciled_entries += 1
+            # Track-only and empty migrations can be abandoned too. No active
+            # work means the profile must never remain blocked indefinitely.
+            await persist_profile_status(profile, "failed")
             reconciled_profiles += 1
+        except (MigrationTargetError, MigrationStatePersistenceError):
+            logger.exception(
+                "Migration recovery could not reconcile profile %s", profile.id
+            )
     return {
         "profiles": reconciled_profiles,
         "entries": reconciled_entries,
     }
 
 
+async def _persist_entry_status(
+    entry: Entry, status: str, error: Optional[str] = None
+) -> None:
+    """Persist a tracker state; roll back in-memory flags on write failure."""
+    previous = (entry.migration_status, entry.migration_error)
+    entry.migration_status = status
+    entry.migration_error = error
+    try:
+        await entry.save()
+    except Exception as exc:
+        entry.migration_status, entry.migration_error = previous
+        raise MigrationStatePersistenceError(
+            "Entry migration status could not be saved"
+        ) from exc
+
+
 async def mark_entries_pending(entries: List[Entry]) -> None:
-    """Synchronous pre-mark — runs BEFORE the HTTP response so callers polling
-    immediately see ``migration_status='pending'``. Best-effort — failures on
-    individual entries are logged but do not abort the whole publish."""
-    for e in entries:
-        try:
-            e.migration_status = "pending"
-            e.migration_error = None
-            await e.save()
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("mark_entries_pending: entry %s save failed: %s", e.id, exc)
+    """Establish durable pending status before executing any operations."""
+    for entry in entries:
+        await _persist_entry_status(entry, "pending")
 
 
 async def _async_migration_runner(
@@ -149,6 +213,7 @@ async def _async_migration_runner(
     compiled_manifest: Dict[str, Any],
     affected_entries: List[Entry],
     actor_id: Optional[str] = None,
+    targets: Optional[tuple[Dict[str, Track], Dict[str, List[Entry]]]] = None,
 ) -> Dict[str, Any]:
     """Background task spawned by ``publish_draft``.
 
@@ -189,37 +254,33 @@ async def _async_migration_runner(
                 if op["op"] not in ops_applied:
                     ops_applied.append(str(op["op"]))
 
-    # Affected tracks once. Op handlers consume a whole Track, so group the
-    # pending Entries by their durable track_id and execute each op once.
-    tracks = await _affected_tracks(published_cp)
-    track_by_id = {t.id: t for t in tracks}
-    # A track can have saved views before it has any entries. The manifest's
-    # track-scoped operations must still run exactly once for that track.
-    entries_by_track: Dict[str, List[Entry]] = {key: [] for key in track_by_id}
-    failed_track_count = 0
-    for entry in affected_entries:
-        try:
-            entry.migration_status = "running"
-            await entry.save()
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("runner: mark running failed for %s: %s", entry.id, exc)
-        track_id = str(getattr(entry, "track_id", "") or "")
-        if not track_id and len(track_by_id) == 1:
-            # A legacy entry without a cached parent belongs to the only
-            # affected track. Normalize before grouping to avoid running twice.
-            track_id = next(iter(track_by_id))
-        entries_by_track.setdefault(track_id, []).append(entry)
+    # Use the same fully enumerated ownership snapshot used for pending
+    # stamps. The explicit test seam accepts caller-supplied Entry snapshots.
+    if targets is not None:
+        track_by_id, entries_by_track = targets
+    else:
+        tracks = await _affected_tracks(published_cp)
+        track_by_id = {track.id: track for track in tracks}
+        entries_by_track = {key: [] for key in track_by_id}
+        for entry in affected_entries:
+            track_id = str(getattr(entry, "track_id", "") or "")
+            if not track_id and len(track_by_id) == 1:
+                track_id = next(iter(track_by_id))
+            entries_by_track.setdefault(track_id, []).append(entry)
 
+    failed_track_count = 0
     for track_id, track_entries in entries_by_track.items():
         parent_track = track_by_id.get(track_id)
         failure: Optional[str] = None
         try:
             if parent_track is None:
-                raise RuntimeError("Entry has no unambiguous parent track")
+                raise MigrationTargetError("Entry has no unambiguous parent Track")
+            for entry in track_entries:
+                await _persist_entry_status(entry, "running")
             for op in declared_ops:
                 handler = _OP_HANDLERS.get(str(op.get("op") or ""))
                 if handler is None:
-                    continue
+                    raise RuntimeError("Unrecognized migration operation")
                 log: Dict[str, Any] = {
                     "op": op["op"],
                     "mutated_entries": [],
@@ -227,30 +288,60 @@ async def _async_migration_runner(
                     "pending_manual_review": [],
                 }
                 await handler(track=parent_track, op=op, log=log)
+                mutated_entry_ids.update(
+                    str(entry_id) for entry_id in log["mutated_entries"]
+                )
                 if log["errors"]:
                     raise RuntimeError(
                         "; ".join(str(e.get("reason") or e) for e in log["errors"][:3])
                     )
-                mutated_entry_ids.update(
-                    str(entry_id) for entry_id in log["mutated_entries"]
-                )
-        except Exception as exc:  # noqa: BLE001 — isolate one Track from siblings
-            failed_track_count += 1
+                if log["pending_manual_review"]:
+                    raise RuntimeError("Migration requires manual review")
+        except Exception as exc:  # isolate one Track from siblings
             failure = str(exc)[:500]
             logger.warning("migration runner — track %s failed: %s", track_id, exc)
 
-        for entry in track_entries:
-            if failure is None:
-                entry.migration_status = "complete"
-                entry.migration_error = None
-            else:
-                entry.migration_status = "failed"
-                entry.migration_error = failure
-                failed_total += 1
+        # Operations persist their own Entry instances. Re-read graph-owned
+        # rows before writing metadata so old snapshots cannot undo their
+        # changes or recreate a missing Entry.
+        current_by_id: Dict[str, Entry] = {}
+        if parent_track is not None and track_entries:
             try:
-                await entry.save()
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("runner: final save failed for %s: %s", entry.id, exc)
+                current_entries = await parent_track.nodes(
+                    edge=[CONTAINS], node=["Entry"]
+                )
+                current_by_id = {entry.id: entry for entry in current_entries}
+                if set(current_by_id) != {entry.id for entry in track_entries}:
+                    failure = failure or "Migration targets changed before completion"
+            except Exception:
+                failure = (
+                    failure or "Could not confirm migration targets after operations"
+                )
+                logger.exception(
+                    "Migration completion read failed for track %s", track_id
+                )
+
+        for entry in track_entries:
+            current = current_by_id.get(entry.id)
+            if current is None:
+                failed_total += 1
+                failure = failure or "Migration target unavailable at completion"
+                continue
+            status = "failed" if failure else "complete"
+            try:
+                await _persist_entry_status(current, status, failure)
+                # Reflect only acknowledged state on the original snapshot.
+                entry.migration_status = current.migration_status
+                entry.migration_error = current.migration_error
+            except MigrationStatePersistenceError:
+                failed_total += 1
+                failure = failure or "Could not persist completion status"
+                logger.exception("Migration completion status failed for %s", entry.id)
+                continue
+            if status == "failed":
+                failed_total += 1
+        if failure:
+            failed_track_count += 1
 
     # CP-level rollup
     final_status = await rollup_cp_status(
@@ -396,6 +487,12 @@ async def enqueue_migration_work(
         # pre-durable legacy failure. A fresh nonce prevents that terminal
         # state from being reattached on every recovery request.
         idempotency_key += f":retry:legacy:{uuid4().hex}"
+    # Publish the blocking state before exposing claimable work. Saving
+    # "queued" afterwards can overwrite a fast worker's terminal status.
+    previous_status = str(
+        getattr(published_cp, "migration_status", "complete") or "complete"
+    )
+    await persist_profile_status(published_cp, "queued")
     work = await enqueue_work_item(
         kind="migration",
         origin="operational_model",
@@ -420,15 +517,77 @@ async def enqueue_migration_work(
         definition_id=definition_id or None,
         parent_work_item_id=recovery_parent or None,
     )
-    # A published schema is not writable until its migration reaches a
-    # terminal state. The write gate blocks queued and in-progress work alike.
-    published_cp.migration_status = "queued"
-    await published_cp.save()
+    status = str(getattr(work, "status", "queued") or "queued")
+    # Idempotent enqueue may return an existing terminal item. Do not leave
+    # the profile queued forever, or infer completion from an older item
+    # whose corresponding profile state was not durably complete.
+    if status == "succeeded":
+        terminal = "complete" if previous_status == "complete" else "failed"
+        await persist_profile_status(published_cp, terminal)
+        if terminal == "failed":
+            status = "failed"
+    elif status in {"failed", "cancelled", "expired", "dead_letter"}:
+        await persist_profile_status(published_cp, "failed")
     return {
-        "status": str(getattr(work, "status", "queued") or "queued"),
+        "status": status,
         "work_item_id": work.work_item_id,
         "affected_entry_count": None,
     }
+
+
+async def _prepare_and_run_migration(
+    *,
+    published_cp: OperationalModel,
+    compiled_manifest: Dict[str, Any],
+    actor_id: Optional[str],
+) -> Dict[str, Any]:
+    """Establish a complete durable target snapshot before any mutations."""
+    await persist_profile_status(published_cp, "in_progress")
+    entries: List[Entry] = []
+    target_count: Optional[int] = None
+    try:
+        targets = await _collect_migration_targets(published_cp)
+        entries = [entry for group in targets[1].values() for entry in group]
+        target_count = len(entries)
+        await mark_entries_pending(entries)
+    except (MigrationTargetError, MigrationStatePersistenceError):
+        # Leave acknowledged pending rows visible for explicit recovery. A
+        # preparation failure never starts an operation on any Track.
+        await persist_profile_status(published_cp, "failed")
+        logger.exception("Migration preparation failed for %s", published_cp.id)
+        try:
+            await emit_change_event(
+                actor_kind="system",
+                actor_id="migration_runner",
+                action="migration.run",  # type: ignore[arg-type]
+                resource_type="OperationalModel",
+                resource_id=published_cp.id,
+                before=None,
+                after={"migration_status": "failed"},
+                scope=f"operational_model:{published_cp.id}",
+                details={
+                    "state": "failed",
+                    "failure_stage": "preparation",
+                    "failed_entry_count": target_count,
+                    "affected_entry_count": target_count,
+                    "mutated_entry_count": 0,
+                },
+            )
+        except Exception:
+            logger.exception("Could not emit migration preparation failure")
+        return {
+            "status": "failed",
+            "affected_entry_count": target_count,
+            "failed_entry_count": target_count,
+            "mutated_entry_count": 0,
+        }
+    return await _async_migration_runner(
+        published_cp=published_cp,
+        compiled_manifest=compiled_manifest,
+        affected_entries=entries,
+        actor_id=actor_id,
+        targets=targets,
+    )
 
 
 async def execute_migration_work_item(
@@ -440,25 +599,29 @@ async def execute_migration_work_item(
     """Run a claimed durable migration against the exact queued manifest."""
     compiled_manifest = dict(getattr(published_cp, "manifest", None) or {})
     actual_fingerprint = _manifest_fingerprint(compiled_manifest)
-    if actual_fingerprint != expected_manifest_fingerprint:
+    try:
+        if actual_fingerprint != expected_manifest_fingerprint:
+            from app.schemas.agentive.work import WorkError
+
+            await persist_profile_status(published_cp, "failed")
+            raise WorkError(
+                "work.definition_stale",
+                "migration profile changed after it was queued; publish a new migration plan",
+            )
+        return await _prepare_and_run_migration(
+            published_cp=published_cp,
+            compiled_manifest=compiled_manifest,
+            actor_id=actor_id,
+        )
+    except MigrationStatePersistenceError as exc:
         from app.schemas.agentive.work import WorkError
 
-        published_cp.migration_status = "failed"
-        await published_cp.save()
+        # Never acknowledge successful WorkItem completion without a positive
+        # durable profile write. The existing bounded retry policy owns recovery.
         raise WorkError(
-            "work.definition_stale",
-            "migration profile changed after it was queued; publish a new migration plan",
-        )
-    affected_entries = await gather_affected_entries(published_cp)
-    await mark_entries_pending(affected_entries)
-    published_cp.migration_status = "in_progress"
-    await published_cp.save()
-    return await _async_migration_runner(
-        published_cp=published_cp,
-        compiled_manifest=compiled_manifest,
-        affected_entries=affected_entries,
-        actor_id=actor_id,
-    )
+            "work.transient_migration_state",
+            "Migration state persistence was not confirmed; retry required",
+        ) from exc
 
 
 async def run_migration_async(
@@ -485,17 +648,12 @@ async def run_migration_async(
             enqueue_kwargs["retry_of_work_item_id"] = retry_of_work_item_id
         return await enqueue_migration_work(**enqueue_kwargs)
 
-    affected_entries = await gather_affected_entries(published_cp)
-    await mark_entries_pending(affected_entries)
-    published_cp.migration_status = "in_progress"
-    await published_cp.save()
-    result = await _async_migration_runner(
+    result = await _prepare_and_run_migration(
         published_cp=published_cp,
         compiled_manifest=compiled_manifest,
-        affected_entries=affected_entries,
         actor_id=actor_id,
     )
     return {
         "status": result["status"],
-        "affected_entry_count": len(affected_entries),
+        "affected_entry_count": result["affected_entry_count"],
     }

@@ -1704,7 +1704,8 @@ async def retry_operational_model_migration(
             or ""
         )
         == fingerprint
-        and str(getattr(item, "status", "") or "") == "failed"
+        and str(getattr(item, "status", "") or "")
+        in {"failed", "dead_letter", "cancelled", "expired"}
     ]
     latest_failed_attempt = max(
         failed_attempts,

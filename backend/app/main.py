@@ -903,9 +903,9 @@ async def _startup() -> None:
             "host background tasks failed to start: %s", _exc
         )
 
-    # Migration tasks are intentionally in-process, so a process exit cannot
-    # resume their coroutine. Reconcile any durable pending/running rows into
-    # an explicit retryable failure before accepting new work.
+    # The work kernel resumes active durable migrations. Reconcile only
+    # abandoned queued/in-progress tracker state, including migrations with
+    # no Entry rows, into an explicit failure before accepting new work.
     try:
         from app.services.migrations.runner import reconcile_orphaned_migrations
 

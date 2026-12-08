@@ -22,29 +22,42 @@ from typing import List
 from app.models.nodes import Entry, OperationalModel
 
 
+class MigrationStatePersistenceError(RuntimeError):
+    """A migration tracker state could not be durably saved."""
+
+
+async def persist_profile_status(published_cp: OperationalModel, status: str) -> None:
+    """Never report a new profile state unless its save succeeds."""
+    previous = getattr(published_cp, "migration_status", "complete")
+    published_cp.migration_status = status
+    try:
+        await published_cp.save()
+    except Exception as exc:
+        # A failed save must not leave a cached object advertising success.
+        published_cp.migration_status = previous
+        raise MigrationStatePersistenceError(
+            "Operational Model migration status could not be saved"
+        ) from exc
+
+
 async def rollup_cp_status(
     *,
     published_cp: OperationalModel,
     affected_entries: List[Entry],
     failed_track_count: int = 0,
 ) -> str:
-    """Compute + persist the CP-level migration_status. Returns the new status."""
+    """Compute and persist the CP-level status; propagate persistence failures."""
     statuses = [
         str(getattr(e, "migration_status", "complete") or "complete")
         for e in affected_entries
     ]
-    if failed_track_count or any(s == "failed" for s in statuses):
+    if failed_track_count or any(
+        s not in {"pending", "running", "complete"} for s in statuses
+    ):
         new_status = "failed"
     elif any(s in {"pending", "running"} for s in statuses):
         new_status = "in_progress"
     else:
         new_status = "complete"
-    # Use setattr so this works against OperationalModel rows pre-dating the
-    # Plan 05-01 field addition (Pydantic Node allows attribute assignment
-    # even when the field isn't formally declared).
-    try:
-        published_cp.migration_status = new_status
-        await published_cp.save()
-    except Exception:  # noqa: BLE001 — best-effort persistence
-        pass
+    await persist_profile_status(published_cp, new_status)
     return new_status
