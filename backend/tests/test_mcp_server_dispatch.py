@@ -435,3 +435,43 @@ async def test_build_session_manager_returns_manager():
     mcp, mgr = build_session_manager()
     assert isinstance(mcp, MCPServer)
     assert isinstance(mgr, StreamableHTTPSessionManager)
+
+
+@pytest.mark.parametrize(
+    ("grant", "expected"),
+    [
+        ([], set()),
+        (["unrecognized"], set()),
+        (["integral:read"], {"read"}),
+        (["integral"], {"read", "propose"}),
+        (["integral:execute"], {"read", "propose", "execute"}),
+    ],
+)
+def test_oauth_operation_classes(grant, expected):
+    from app.agentive.mcp.server import allowed_op_classes_for_scopes
+
+    assert allowed_op_classes_for_scopes(grant) == expected
+
+
+@pytest.mark.asyncio
+async def test_scoped_dispatch_stops_before_broker(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from app.agentive.mcp import server
+
+    broker = AsyncMock()
+    monkeypatch.setattr(server, "invoke_declared_capability", broker)
+    monkeypatch.setattr(
+        server,
+        "build_tool_catalogue",
+        lambda: [{"name": "fixture_proposal", "op_class": "propose"}],
+    )
+    result = await server._call_tool_impl(
+        "fixture_proposal",
+        {},
+        principal_id="fixture",
+        scope="fixture",
+        oauth_scopes=["integral:read"],
+    )
+    assert result.isError
+    broker.assert_not_awaited()
