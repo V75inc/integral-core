@@ -266,12 +266,39 @@ def plan_fidelity_errors(
                     f"Field {spec['key']} must be {spec['type']}, not {hit['type']}."
                 )
             relation = spec.get("relation") or {}
-            got = hit.get("relation") or {}
-            if relation.get("target_app") or got.get("target_app"):
+            raw_relation = hit.get("relation")
+            got = raw_relation if isinstance(raw_relation, dict) else {}
+            if any(
+                rel.get(key)
+                for rel in (relation, got)
+                for key in ("target_app", "allow_cross_app", "resolution")
+            ):
+                # Names are membership constraints, not ordered preferences.
+                # Malformed plan values fail closed rather than raising here.
+                def same_names(key: str) -> bool:
+                    actual = got.get(key, [])
+                    return (
+                        isinstance(actual, list)
+                        and all(isinstance(name, str) for name in actual)
+                        and set(actual) == set(relation.get(key) or [])
+                    )
+
                 if (
-                    got.get("target_app") != relation.get("target_app")
-                    or got.get("allow_cross_app") != relation.get("allow_cross_app")
-                    or got.get("resolution") != relation.get("resolution")
+                    any(
+                        got.get(key) != relation.get(key)
+                        for key in (
+                            "target",
+                            "target_app",
+                            "target_track",
+                            "target_track_template",
+                            "resolution",
+                            "allow_cross_track",
+                            "allow_cross_app",
+                        )
+                    )
+                    or got.get("many", False) is not relation.get("many", False)
+                    or not same_names("target_entry_types")
+                    or not same_names("target_track_types")
                 ):
                     errors.append(
                         f"Field {spec['key']} must retain its approved cross-App "
