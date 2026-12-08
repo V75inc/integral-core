@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { WorkspaceDeleteConfirmation } from './WorkspaceDeleteConfirmation';
 
 afterEach(cleanup);
@@ -14,6 +15,23 @@ function confirmName() {
   fireEvent.change(screen.getByLabelText(/Type Sample workspace to confirm/), { target: { value: 'Sample workspace' } });
 }
 describe('Workspace deletion confirmation', () => {
+  it('initially focuses the typed confirmation and Escape restores the launcher', async () => {
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return <><button onClick={() => setOpen(true)}>Open deletion prompt</button>
+        {open && <WorkspaceDeleteConfirmation workspaceName="Sample workspace" hasKnownContents={false}
+          deleting={false} error={null} onCancel={() => setOpen(false)} onConfirm={vi.fn()} />}</>;
+    }
+    render(<Harness />);
+    const launcher = screen.getByRole('button', { name: 'Open deletion prompt' });
+    launcher.focus();
+    fireEvent.click(launcher);
+    await waitFor(() => expect(screen.getByLabelText(/Type Sample workspace to confirm/)).toHaveFocus());
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(launcher).toHaveFocus();
+  });
+
   it('only sends empty-only deletion by default and requires the exact name', () => {
     const { onConfirm } = setup();
     expect(screen.getByRole('button', { name: 'Delete workspace' })).toBeDisabled();

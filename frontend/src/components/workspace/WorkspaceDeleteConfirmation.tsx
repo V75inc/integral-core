@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import { Button, LINE_ICON_STROKE } from '../ui';
+import { Button, LINE_ICON_STROKE, Modal } from '../ui';
 import { Input, Text } from '../../ui';
 
 interface Props {
@@ -25,26 +25,19 @@ export function WorkspaceDeleteConfirmation({
   const [confirmation, setConfirmation] = useState('');
   const [cascade, setCascade] = useState(false);
   const canSubmit = !deleting && confirmation === workspaceName && (!hasKnownContents || cascade);
+  const confirmationRef = useRef<HTMLInputElement>(null);
   return (
-    <div
-      className="fixed inset-0 z-overlay flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Confirm workspace deletion"
-      onClick={e => { if (e.target === e.currentTarget && !deleting) onCancel(); }}
-    >
-      <div className="bg-[var(--surface)] rounded-[var(--radius-dialog,12px)] shadow-2xl w-full max-w-md p-6 space-y-4">
-        <div className="flex items-start gap-3">
-          <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--danger-bg,#fef2f2)]">
-            <Trash2 size={15} className="text-[var(--danger-fg,#b91c1c)]" strokeWidth={LINE_ICON_STROKE} />
-          </span>
-          <div>
-            <Text variant="heading-md" weight="semibold" as="h2">Delete workspace?</Text>
-            <Text as="p" tone="muted" className="mt-1">
-              This permanently removes <strong className="font-medium">{workspaceName}</strong>, its settings and workspace chat history. This cannot be undone.
-            </Text>
-          </div>
-        </div>
+    <Modal open
+      title="Confirm workspace deletion"
+      titleIcon={<Trash2 size={15} strokeWidth={LINE_ICON_STROKE} />}
+      variant="compact" width="max-w-dialog-confirm"
+      onClose={() => { if (!deleting) onCancel(); }}
+      disableEscape={deleting}
+      initialFocusRef={confirmationRef}>
+      <div className="space-y-4 p-4">
+        <Text as="p" tone="muted">
+          This permanently removes <strong className="font-medium">{workspaceName}</strong>, its settings and workspace chat history. This cannot be undone.
+        </Text>
         {hasKnownContents && (
           <Text as="p">
             This workspace contains apps or tracks. To keep its contents, cancel and arrange a reviewed move to another workspace before deleting.
@@ -72,7 +65,7 @@ export function WorkspaceDeleteConfirmation({
             onChange={e => setConfirmation(e.target.value)}
             disabled={deleting}
             placeholder={workspaceName}
-            autoFocus
+            ref={confirmationRef}
           />
         </div>
         {error && <Text as="p" variant="body-sm" tone="danger" role="alert">{error}</Text>}
@@ -88,6 +81,6 @@ export function WorkspaceDeleteConfirmation({
           </Button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
