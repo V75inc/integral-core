@@ -70,14 +70,17 @@ async def test_retry_starts_the_single_runner_for_failed_migration():
 
 
 @pytest.mark.asyncio
-async def test_retry_creates_a_child_attempt_of_the_failed_durable_work():
+@pytest.mark.parametrize("terminal_status", ["failed", "dead_letter"])
+async def test_retry_creates_a_child_attempt_of_the_failed_durable_work(
+    terminal_status,
+):
     from app.api import operational_models as cp_api
     from app.services.migrations.runner import _manifest_fingerprint
 
     owner, workspace, cp = await recovery_model("failed")
     failed = MagicMock()
     failed.work_item_id = "migration-attempt-1"
-    failed.status = "failed"
+    failed.status = terminal_status
     failed.updated_at = "2026-09-22T12:00:00Z"
     failed.input_payload = {
         "operational_model_id": cp.id,
