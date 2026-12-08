@@ -237,6 +237,24 @@ not on the Feed: when a track has several, mark the most useful one
        "target":"entry","target_track_types":["…"],
        "target_entry_types":["…"],"allow_cross_track":true,"many":false}}
      ```
+   - **Cross-App lookup** — When the requested lookup points to an Entry in
+     another existing App, use the actual target App name returned by
+     `integral_list_apps`, and its actual Track and EntryType identities.
+     Read the relevant Track schema once and include the explicit App
+     declaration in both the reviewed blueprint and the build field spec:
+     ```json
+     {"key":"project","name":"Project","type":"relation","relation":{
+       "target":"entry","target_app":"<existing App name>",
+       "allow_cross_app":true,"resolution":"workspace",
+       "target_track_types":["<actual Track type>"],
+       "target_entry_types":["<actual EntryType key>"],
+       "allow_cross_track":true,"many":false}}
+     ```
+     Use workspace resolution only for a uniquely identified target App;
+     if there are multiple matching Apps, clarify which one the user means
+     before proposing. The declaration must be reviewed before any seeds
+     reference the existing records. Do not substitute a sibling-Track-only
+     relation or infer cross-App opt-in from an Entry id.
    - **Anchor** — `relation` with `target: track` → `ANCHORS`. Parent owns a
      heavyweight detail collection with its own views/ACLs. Prefer **multiple
      EntryTypes under one anchored track** + `entry_type_keys` on views over
