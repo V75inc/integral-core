@@ -118,7 +118,7 @@ describe('approval queue refresh', () => {
     vi.mocked(getPromptQueue).mockRejectedValueOnce({ response: { status: 429, headers: { 'retry-after': '30' } } });
     await act(async () => { await result.current.refresh(); });
     expect(result.current.open).toBe(true); expect(result.current.current?.id).toBe('token-a');
-    expect(result.current.error).toMatch(/current review is kept/);
+    expect(result.current.refreshError).toMatch(/current review is kept/); expect(result.current.error).toBeNull();
     await act(async () => { await result.current.refresh(); }); expect(getPromptQueue).toHaveBeenCalledTimes(2);
     vi.mocked(getPromptQueue).mockResolvedValue(closedQueue); vi.setSystemTime(Date.now() + 31000);
     await act(async () => { await result.current.refresh(); });
@@ -183,4 +183,19 @@ it.each([true, false])('publishes App removal only after confirmed execution: %s
     expect(deleted).toHaveBeenCalledTimes(applied ? 1 : 0);
     if (applied) expect(deleted.mock.calls[0][0].detail.appId).toBe('app-a');
   } finally { window.removeEventListener(APP_DELETED_EVENT, deleted); }
+});
+
+
+it('reconciles an exact consumed card after a lost approval response without a second click', async () => {
+  vi.mocked(getStagingTokenState).mockResolvedValueOnce({ token: 'token-a', state: 'pending', requires_strong_confirmation: false } as never)
+    .mockResolvedValueOnce({ token: 'token-a', state: 'consumed', execute_result: { entry_id: 'entry-a' } } as never);
+  vi.mocked(blessStagingToken).mockRejectedValueOnce(new Error('Connection interrupted'));
+  const { result } = renderHook(() => usePromptQueue()); await settled();
+  vi.mocked(getPromptQueue).mockResolvedValue(closedQueue);
+  await act(async () => { await result.current.approveWrite(); });
+  expect(result.current.open).toBe(false);
+  expect(result.current.error).toBeNull();
+  expect(blessStagingToken).toHaveBeenCalledOnce();
+  expect(markPromptWrite).not.toHaveBeenCalled();
+  expect(state.startRun).not.toHaveBeenCalled();
 });
