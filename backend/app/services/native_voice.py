@@ -104,7 +104,9 @@ PREFACE_PREROLL_MAX_BYTES = 12 * 24_000 * 2
 END_FAREWELL_SECONDS = 4.0
 END_TOOL_ACK_SECONDS = 0.75
 END_PLAYBACK_SECONDS = 3.5
-WORK_PROGRESS_INTERVALS = (15.0, 30.0, 60.0)
+# Give ordinary short builds time to complete without a competing spoken status.
+# These are incremental waits: 45s, then 60s, then 120s.
+WORK_PROGRESS_INTERVALS = (45.0, 60.0, 120.0)
 WORK_PROGRESS_LINES = (
     "I’m still working on that.",
     "It’s taking a little longer; the work is still pending.",
@@ -6761,9 +6763,28 @@ class VoiceRelay:
                 and self._can_announce_result()
             ):
                 key, count = progress_candidate
-                if key in self.result_receipts:
-                    await self.check(self.scope)
-                    if self._can_announce_result() and generation == self.generation:
+                receipt = self.result_receipts.get(key)
+                if receipt is not None:
+                    # A task can finish while other receipts are being inspected.
+                    # Recheck before asking the provider to synthesize a status;
+                    # the audio delivery guard separately checks again at playback.
+                    try:
+                        async with asyncio.timeout(1):
+                            fresh_thread = await self.check(self.scope)
+                            fresh_status, fresh_result = await _delegated_status(
+                                self.scope, fresh_thread, receipt
+                            )
+                    except InsufficientPermissionsError:
+                        raise
+                    except Exception:
+                        fresh_status, fresh_result = "unavailable", None
+                    if (
+                        fresh_status in {"queued", "running"}
+                        and fresh_result is None
+                        and self.result_receipts.get(key) == receipt
+                        and self._can_announce_result()
+                        and generation == self.generation
+                    ):
                         self.progress_counts[key] += 1
                         self.progress_at[key] = now
                         await self._speak_result(

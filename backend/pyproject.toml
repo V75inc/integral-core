@@ -52,7 +52,7 @@ classifiers = [
 dependencies = [
     # Local launcher: isolated Python provisioning, lifecycle locking, PID identity.
     "uv>=0.13.4,<1",
-    "filelock>=4.2.1,<5",
+    "filelock>=4.3.3,<5",
     "psutil>=6,<8",
     "fastapi>=0.100.0",
     "anyio>=4,<5",

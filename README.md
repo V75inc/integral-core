@@ -8,9 +8,68 @@ Integral brings those pieces into one connected operational environment. People 
 
 The result is software that can grow around the work it serves.
 
+[Watch Integral in action](https://onintegral.ai/#launch-film) (1 min 36 sec).
+
+## Install Integral Core from PyPI
+
+[Integral Core is available on PyPI](https://pypi.org/project/integral-core/). You can run your own local instance without cloning this repository or installing Docker, PostgreSQL or Node.js separately.
+
+**Requirements:** Python 3.12 is recommended for the managed installation, an internet connection for first-time setup, and a supported platform. The current release has been qualified on Apple Silicon macOS and Windows x64. See the [local installation guide](docs/ops/LOCAL_INSTALLATION.md) for platform limitations.
+
+### Quick start
+
+If you already have [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, run the following from a new folder:
+
+```bash
+uvx --python 3.12 --from integral-core integral up --home ./.integral
+```
+
+### Install with pip
+
+Create a new folder, open a terminal there, and run the commands for your operating system.
+
+**macOS / Linux (where supported)**
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install integral-core
+integral up --home ./.integral
+```
+
+**Windows (PowerShell)**
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install integral-core
+.\.venv\Scripts\integral.exe up --home .\.integral
+```
+
+The first launch downloads and provisions a private PostgreSQL database, starts the API, event worker and packaged web interface, then opens your browser. Allow initial setup to finish. The web interface normally uses port 9006; if that port is occupied, the launcher selects another available port.
+
+1. Create your local account in the browser.
+2. Open **Settings > AI Models** and configure a supported provider and model if you want to use the built-in resident AI. Core runs without a model, but AI chat requires one. Provider charges or credentials depend on the provider.
+3. Start organizing work with Apps and Tracks. Explore the [user guide](docs/user-guide/README.md).
+
+The `--home ./.integral` option keeps this installation's data and keys in its own directory, separate from Integral One and other installations. Always use the same folder and home when reopening it. A new virtual environment alone does not isolate the data directory. If you encounter a `desktop_single_user` profile conflict, select a new, empty home for your Core instance rather than changing or deleting your desktop data.
+
+### Manage your installation
+
+With the virtual environment activated, run:
+
+```bash
+integral status --home ./.integral
+integral logs --home ./.integral --lines 100
+integral stop --home ./.integral
+integral up --home ./.integral
+```
+
+On Windows you can use `.\.venv\Scripts\integral.exe` in place of `integral`; with uvx, replace `integral` with the same `uvx --python 3.12 --from integral-core integral` prefix.
+
+Stopping preserves your data. See the [local installation guide](docs/ops/LOCAL_INSTALLATION.md) for backups, upgrades, troubleshooting and supported platforms. For a packaged desktop experience, download [Integral One](https://onintegral.ai/one).
+
 ## Start here
 
-- [Watch Integral in action](https://onintegral.ai/#launch-film) (1 min 36 sec). See project folders become applications and a team use connected records to choose its next projects.
 - [Meet Integral](docs/product/INTRODUCTION.md): a plain-language introduction to the experience and its possibilities.
 - [The Integral white paper](docs/product/WHITE_PAPER.md): the extended guide to the concept, substrate, layers, and architecture of generative software.
 - [Use Integral](docs/user-guide/README.md): workspaces, Apps, records, views, sharing, AI, and approvals.
@@ -34,16 +93,6 @@ The result is software that can grow around the work it serves.
 
 **Keep applications separate from the foundation.** Core provides the domain-neutral substrate and extension contracts. Domain Apps, commercial packaging, pricing, checkout, and hosted offerings belong outside Core.
 
-## Run your own Integral
-
-With the launcher installed, run:
-
-```bash
-integral up
-```
-
-It starts a private PostgreSQL database, the API and the web interface, then opens your browser. Data and keys survive restarts. Use `integral status`, `logs`, `stop`, `backup`, `restore` and `upgrade` to manage it. The [local installation guide](docs/ops/LOCAL_INSTALLATION.md) covers the source preview, supported platforms and the future PyPI discovery command.
-
 ## Run from source
 
 Integral is pre-1.0. Read the source version from `backend/pyproject.toml`; a repository version does not establish that a matching package has been published. Use the frozen lock for source development.
@@ -53,12 +102,12 @@ Prerequisites: Python 3.11.5 or later, [uv](https://docs.astral.sh/uv/), and Nod
 ```bash
 uv sync --directory backend --frozen --extra dev --extra test
 ./.ci/bundle_web_assets.sh
-backend/.venv/bin/integral up
+backend/.venv/bin/integral up --home ./.integral
 ```
 
 The UI build needs Node only on the source checkout. An installed wheel already contains it. The launcher creates the local database and private keys, uses production-mode auth, and opens the workspace. The [development guide](docs/developer/CONTRIBUTING.md) covers running Vite while editing the frontend.
 
-When the launcher release and its dependencies are published, `pip install integral-core` installs the console command. Until then, use the source preview or exact reviewed wheels as described in the [installation guide](docs/ops/LOCAL_INSTALLATION.md). `integral init` creates an external App distribution; without a slug it leaves `integral-apps/` empty. `integral web` can serve the packaged UI against an independently managed API.
+The published PyPI package also installs the `integral` console command (see the quickstart above). `integral init` creates an external App distribution; without a slug it leaves `integral-apps/` empty. `integral web` can serve the packaged UI against an independently managed API.
 
 For a local container stack:
 
