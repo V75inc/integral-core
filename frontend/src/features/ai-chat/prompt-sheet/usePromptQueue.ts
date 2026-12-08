@@ -277,6 +277,10 @@ export function usePromptQueue() {
       closed?: boolean;
     }) => {
       if (live.current.activeThreadId !== activeThreadId) return;
+      // A committed action response is newer than reads which started before
+      // it. Do not let an older poll reopen an already-resolved card.
+      generation.current += 1;
+      setRefreshError(null);
       setQueueScope(activeThreadId);
       if (res.closed) {
         setOpen(false);
@@ -347,6 +351,12 @@ export function usePromptQueue() {
           throw new Error(
             'Could not verify the impact of this change. Refresh and try again.',
           );
+        }
+        if (staged.token === current.token && ['consumed', 'revoked', 'expired'].includes(staged.state)) {
+          // Another surface or an earlier click resolved this exact card.
+          // Observe the server queue; never submit a second decision.
+          await refresh();
+          return;
         }
         const requiresStrongConfirmation =
           staged.requires_strong_confirmation;
@@ -422,6 +432,20 @@ export function usePromptQueue() {
         applyQueueResult(res as never);
         window.dispatchEvent(new Event('staging-state-changed'));
       } catch (err: unknown) {
+        // If the action response was lost or queue reconciliation raced it,
+        // distinguish the saved decision from an unresolved transport error.
+        // This re-reads the exact token, never retries the mutation.
+        const fresh = await getStagingTokenState(current.token);
+        if (fresh?.token === current.token && fresh.state === 'consumed') {
+          await invalidateAfterAgentWrite(queryClient, { staged: fresh, executeResult: fresh.execute_result });
+          await refresh();
+          return;
+        }
+        if (fresh?.token === current.token && fresh.last_error?.message) {
+          setError(fresh.last_error.message);
+          window.dispatchEvent(new Event('staging-state-changed'));
+          return;
+        }
         const detail =
           err && typeof err === 'object' && 'response' in err
             ? (err as { response?: { data?: { message?: string; detail?: string } } })
@@ -440,7 +464,7 @@ export function usePromptQueue() {
         setBusy(false);
       }
     },
-    [activeThreadId, applyQueueResult, busy, strongReviewToken, current, queryClient],
+    [activeThreadId, applyQueueResult, busy, strongReviewToken, current, queryClient, refresh],
   );
 
   const rejectWrite = useCallback(async () => {
@@ -499,7 +523,8 @@ export function usePromptQueue() {
     items,
     page,
     busy,
-    error: scopeCurrent ? error ?? refreshError : null,
+    error: scopeCurrent ? error : null,
+    refreshError: scopeCurrent ? refreshError : null,
     refresh,
     answerQuestion,
     skipQuestion,
