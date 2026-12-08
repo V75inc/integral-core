@@ -37,22 +37,13 @@ Configure a model through Settings → AI Models.
 to `main` / `prod`.** Everyone else branches off `dev` and opens a PR. Never
 force-push to `main` or `prod`.
 
-> **Enforcement note (GitHub Free, private repo).** Branch-protection rules and
-> rulesets are *created but NOT enforced* on private repos under the Free org
-> plan — enforcement requires GitHub **Team**/Enterprise. On Free, repository
-> write is all-or-nothing (any writer can push to any branch, including
-> `main`/`prod`), so the rule above is **convention-only** until the `V75inc`
-> org upgrades. Action items:
->
-> - [ ] Upgrade the `V75inc` org to **GitHub Team** to enforce protection on `main`/`prod`.
-> - [ ] Then: require a PR + green CI (`test-backend`, `test-frontend`), restrict
->   push on `main`/`prod` to `@eldonm` + `@abrouet`, block force-pushes and deletions.
-> - [ ] **Authors cannot approve their own PRs on GitHub** (platform rule). Solo
->   merges use [`.github/workflows/auto-approve.yml`](.github/workflows/auto-approve.yml)
->   (bot approval after CI) or set `required_approving_review_count: 0` via
->   [`.github/scripts/apply-branch-protection.sh`](.github/scripts/apply-branch-protection.sh).
-> - [ ] Audit collaborators; remove stale `write`/`admin` access (only the two
->   names above should retain push to the prod trunks).
+CI checks and human reviews are separate. Require a current independent
+human approval (not an author or CI bot approval), green exact-head CI,
+and resolved conversations before promoting `dev` to `main`. Repository
+administrators must verify that active GitHub branch rules enforce these
+requirements; written intent alone does not enforce them. Apply a reviewed
+branch-protection configuration only with administrator approval, and audit
+collaborator access separately.
 
 ## Substrate-touching changes
 
@@ -97,8 +88,7 @@ Update docs in the same PR when you change behavior users or integrators rely on
 - Keep PRs focused; link to phase or issue when applicable.
 - Include a short test plan in the PR description.
 - Do not commit `.env` or secrets.
-- **Self-approval:** when branch protection requires one review, authors may
-  approve their own PR after CI passes (see branch-protection config above).
+- Require independent human approval; CI status is evidence, not a review.
   Use stacked PRs (`base` = prior feature branch) for sequential merges.
 
 ## License
