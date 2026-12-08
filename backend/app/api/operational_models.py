@@ -1241,10 +1241,9 @@ async def derive_library_profile_from_space(
             for attachment in await source_entry.nodes(
                 edge=[HAS_ATTACHMENT], direction="out"
             ):
-                if (
-                    not isinstance(attachment, Attachment)
-                    or getattr(attachment, "scan_status", "") in {"blocked", "failed"}
-                ):
+                if not isinstance(attachment, Attachment) or getattr(
+                    attachment, "scan_status", ""
+                ) in {"blocked", "failed"}:
                     continue
                 item: Dict[str, Any] = {
                     "filename": attachment.filename,
