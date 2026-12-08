@@ -8,6 +8,7 @@ import {
   type ThreadMessageLike,
 } from '@assistant-ui/react';
 import { describe, expect, it } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import { MarkdownText } from '../MarkdownText';
 
 const identity = (message: ThreadMessageLike) => message;
@@ -40,4 +41,14 @@ describe('real streamed markdown', () => {
     await waitFor(() => expect(screen.getByText('After')).toBeVisible());
     await waitFor(() => expect(container.querySelector('code')).toHaveTextContent('Synthetic approval test'));
   });
+
+  it('renders separate canonical candidates and historical conversation citations on settlement', async () => {
+    const report = '## Current workspace evidence\n- [Candidate 1: Mira Sol](/entries/n.Entry.person-a)\n- [Candidate 2: Mira Sol](/entries/n.Entry.person-b)\n\n## Historical conversation statements\n- [2026-12-04 conversation](/agent?thread=n.ChatThread.promise)';
+    const { rerender } = render(<MemoryRouter><Harness text={report} running /></MemoryRouter>);
+    rerender(<MemoryRouter><Harness text={report} running={false} /></MemoryRouter>);
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Candidate 1: Mira Sol' })).toHaveAttribute('href', '/entries/n.Entry.person-a'));
+    expect(screen.getByRole('link', { name: 'Candidate 2: Mira Sol' })).toHaveAttribute('href', '/entries/n.Entry.person-b');
+    expect(screen.getByRole('link', { name: '2026-12-04 conversation' })).toHaveAttribute('href', '/agent?thread=n.ChatThread.promise');
+  });
+
 });

@@ -237,6 +237,35 @@ domains:
           query: {type: string, required: true, desc: "Distinctive historical subject words, not a scope or resource identifier."}
         returns: {coverage: str, statements: array, verified_resource_locators: array, ambiguous: bool, requires_current_lookup: bool}
         privacy: "Bound native WorkItem principal, workspace and profile only; source reauthorized. No unbound MCP or public access."
+      - name: integral_recall_relationships
+        status: existing
+        op_class: read
+        priority: P0
+        summary: >-
+          Discover bounded source-grounded context for people, projects and commitments
+          in separate prior native conversations and current workspace records. Supply
+          one to three distinctive subject phrases, not a whole question. Returns
+          dated caller quotations with conversation links, distinct title candidates,
+          current declared Entry relation edges (up to two hops), and compact mapped
+          task status/evidence. No name-based entity merging or inferred links; historical
+          quotes are not current facts, and missing rows do not prove absence.
+          For a second independently mentioned subject, recall it explicitly. For a direct read-only question use report (default); for intermediate research or mixed requests use context.
+        http: "(bound native conversation; bounded historical and current graph read)"
+        policy_action: entry.read
+        params:
+          subjects:
+            type: array
+            required: true
+            minItems: 1
+            maxItems: 3
+            items: {type: string, desc: "Distinctive subject phrase, max 120 characters."}
+          presentation:
+            type: string
+            enum: [report, context]
+            required: false
+            desc: "Report renders a direct read-only answer with canonical citations. Context returns evidence for intermediate or mixed work."
+        returns: {coverage: str, complete: bool, subjects: array, records: array, relationships: array, tasks: array, note: str}
+        privacy: "Native human conversation only. Every quote and both ends of every current declared relation reauthorized; no installed-App generic queries."
       - name: integral_get_page_context
         status: existing
         op_class: read
@@ -1514,6 +1543,55 @@ domains:
         http: "(conversation control)"
         params: {}
         returns: { cancelled: bool }
+      - name: integral_list_tracked_tasks
+        status: existing
+        op_class: read
+        priority: P0
+        summary: >-
+          Read current published task records (including explicit status, owner/project links,
+          direct dependency state, recorded blockers and verified completion evidence).
+          Native conversation only, current workspace and ordinary read permissions.
+          Installed App records require declared App reads, not this generic tool.
+          Use for outstanding task questions; never treat archived as completed or unknown as done.
+        http: "(native conversation current task projection)"
+        policy_action: entry.read
+        params:
+          limit: {type: integer, optional: true, default: 10, min: 1, max: 10}
+          cursor: {type: string, optional: true, desc: "Continuation from the prior page."}
+          track_id: {type: string, optional: true, desc: "Optional current authorized Track ID."}
+        returns: {items: list, next_cursor: str, coverage: str, note: str}
+      - name: integral_capture_tasks
+        status: existing
+        op_class: propose
+        priority: P1
+        summary: >-
+          Capture one to ten explicitly requested tasks as one review in the active native conversation.
+          Only use published task_semantics types returned by current Track schema reads.
+          Records outcomes, explicit due dates and requested context. No assignment, execution, schedule,
+          or external effect is authorized. Do not capture an ordinary question or unrelated requested action.
+          For corrections to an existing task use the ordinary Entry update workflow. If a pending capture
+          needs changes, reject it and request a fresh review.
+        http: "(native conversation proposal; canonical Entry batch)"
+        policy_action: entry.create
+        staging_kind: batch
+        params:
+          tasks:
+            type: array
+            required: true
+            minItems: 1
+            maxItems: 10
+            items:
+              type: object
+              required: [track_id, entry_type_id, outcome]
+              additionalProperties: false
+              properties:
+                track_id: {type: string}
+                entry_type_id: {type: string}
+                outcome: {type: string}
+                due_date: {type: string, desc: "Explicit ISO date only. Leave absent if unresolved."}
+                notes: {type: string, desc: "Only requested context, qualifiers or uncertainties to store on this task; not an entire private conversation."}
+        returns: { staged_token: str, preview: object }
+        privacy: "Requires a server-bound interactive native caller turn. Current published task declarations, scope and per-record create policy checked at staging and execution. Never creates a resident assignment or grants task execution."
       - name: integral_bulk_update_entries
         status: existing
         op_class: propose

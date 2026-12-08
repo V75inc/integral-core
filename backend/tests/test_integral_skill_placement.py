@@ -28,6 +28,7 @@ _INTEGRAL_SKILLS = (
     "integral-organize",
     "integral-onboard",
     "integral-model",
+    "integral-relational-recall",
     "integral-review",
     "integral-scaffold",
     "integral-scheduling",

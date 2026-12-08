@@ -28,7 +28,7 @@ import {
   type ChatHandoff,
 } from '../features/ai-chat/chatHandoff';
 
-export type AssistantDockView = 'chat' | 'inbox';
+export type AssistantDockView = 'chat' | 'inbox' | 'tasks';
 
 type AssistantDockContextValue = {
   open: boolean;

@@ -147,7 +147,10 @@ async def test_list_tools_returns_catalogue():
     # 133 -> 134: sponsor-scoped resident assignment discovery.
     # 134 -> 135: explicit-source compound uploaded-document filing.
     # 135 -> 136: bound native conversation recall (unbound calls return unavailable).
-    assert len(tools) == 136, len(tools)
+    # 136 -> 137: native-conversation task capture (unbound calls refuse).
+    # 137 -> 138: native-conversation current task tracking (unbound calls refuse).
+    # 138 -> 139: bound native relational recall (unbound calls refuse).
+    assert len(tools) == 139, len(tools)
     assert any(tool.name == "integral_list_resident_opportunities" for tool in tools)
     assert any(tool.name == "integral_prepare_document_attachment" for tool in tools)
     assert any(tool.name == "integral_find_workspace_resources" for tool in tools)

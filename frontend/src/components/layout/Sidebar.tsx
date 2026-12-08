@@ -33,6 +33,7 @@ import {
   LayoutGrid,
   List as ListIcon,
   ListTodo,
+  ClipboardList,
   LogOut,
   MessageSquare,
   User as UserIcon,
@@ -1206,7 +1207,7 @@ export function Sidebar({
 
       </nav>
 
-      {/* Secondary nav — Approvals + Notifications + Settings. Inconspicuous,
+      {/* Secondary nav — Tasks + Approvals + Notifications + Settings. Inconspicuous,
           sits just above the user/footer separator. No active inversion;
           muted hover only. Approvals shares the bell-adjacent surface because
           both are "queue waiting for me" inboxes (the TopBar bell modal also
@@ -1226,6 +1227,13 @@ export function Sidebar({
             to="/approvals"
             label="Approvals"
             icon={<ShieldCheck size={13} strokeWidth={LINE_ICON_STROKE} />}
+            collapsed={railCollapsed}
+            onClick={closeMobile}
+          />
+          <SecondaryNavItem
+            to="/tasks"
+            label="Tasks"
+            icon={<ClipboardList size={13} strokeWidth={LINE_ICON_STROKE} />}
             collapsed={railCollapsed}
             onClick={closeMobile}
           />

@@ -189,6 +189,18 @@ async def _x_create_entry(user_id: str, payload: Dict[str, Any]) -> Dict[str, An
     type fails closed; only an omitted type uses the track's default.
     Rejected structured fields fail the approved write without a retry.
     """
+    if payload.get("task_capture") is not None:
+        from app.services.agent_scope import current_scope_workspace_id
+        from app.services.task_capture import apply_task_capture
+
+        try:
+            return await apply_task_capture(
+                user_id=user_id,
+                workspace_id=current_scope_workspace_id.get() or "",
+                payload=payload,
+            )
+        except Exception as exc:
+            return _envelope_error(exc)
     from app.api.entries import create_entry as handler
 
     body: Dict[str, Any] = {"track_id": payload["track_id"], "title": payload["title"]}
