@@ -272,6 +272,7 @@ class OpenAILiveSession:
         self.socket = socket
         self.model = model
         self.session_id = ""
+        self.expires_at: int | None = None
         self.ready = False
         self.closing = False
         self.closed = False
@@ -372,6 +373,8 @@ class OpenAILiveSession:
                     self.session_id = _text(
                         session.get("id"), limit=256, label="session ID"
                     )
+                    expiry = session.get("expires_at")
+                    self.expires_at = expiry if type(expiry) is int else None
                     self.ready = True
                     return
         except BaseException:
@@ -455,6 +458,15 @@ class OpenAILiveSession:
         if not self.ready:
             raise LiveProtocolError("Live event before session readiness")
         if self.closing:
+            return None
+        if kind == "session.updated":
+            session = event.get("session")
+            if isinstance(session, dict) and session.get("id") == self.session_id:
+                expiry = session.get("expires_at")
+                if type(expiry) is int and (
+                    self.expires_at is None or expiry < self.expires_at
+                ):
+                    self.expires_at = expiry
             return None
         if kind == "session.output_audio.delta":
             try:

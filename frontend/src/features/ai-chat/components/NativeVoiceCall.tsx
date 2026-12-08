@@ -1,5 +1,7 @@
 import { claimVoiceSession, peekVoiceSession, releaseVoiceSession, updateVoiceSessionThread, useVoiceSession } from "../nativeVoiceSession";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { VoiceControlsHost } from "../dock/VoiceControlsHost";
 import { useLocation, useNavigate } from "react-router-dom";
 import { clearCallReview, presentCallReview } from "../voiceReviewPresentation";
 import { agentNavigationPath } from "../agentNavigation";
@@ -128,6 +130,31 @@ export function createVoicePlayback(audio: AudioContext) {
   };
 }
 
+/** Presentation only: the relay still owns readiness, deadline and end. */
+function CallElapsedTimer({ connectedAt }: { connectedAt: number }) {
+  const elapsed = () => Math.max(0, Math.floor((performance.now() - connectedAt) / 1000));
+  const [seconds, setSeconds] = useState(elapsed);
+  useEffect(() => {
+    const tick = () => setSeconds(Math.max(0, Math.floor((performance.now() - connectedAt) / 1000)));
+    // Recompute from the monotonic anchor instead of counting timer callbacks.
+    // Background throttling, panel navigation and visibility changes cannot
+    // restart the clock or accumulate interval drift.
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [connectedAt]);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const clock = `${hours ? `${pad(hours)}:` : ""}${pad(minutes)}:${pad(seconds % 60)}`;
+  return <Text as="span" variant="meta" role="timer" aria-live="off"
+    aria-label={`Elapsed call time: ${clock}`} className="shrink-0 whitespace-nowrap px-1 tabular-nums">{clock}</Text>;
+}
+
 interface VoiceOpening {
   workspace_id: string;
   profile_key: string;
@@ -147,10 +174,13 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
   onThreadReady?: (threadId: string, opening: VoiceOpening) => Promise<void>;
   onThreadRefresh?: (threadId: string, workspace: string) => void;
 }) {
+  const voiceHost = useContext(VoiceControlsHost);
   const owner = useRef(Symbol("voice call"));
   const activeVoice = useVoiceSession();
   const [state, setState] = useState<NativeVoiceState>("idle");
+  const [connectedAt, setConnectedAt] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const [limitNotice, setLimitNotice] = useState("");
   const [muted, setMuted] = useState(false);
   const [audioInterrupted, setAudioInterrupted] = useState(false);
   const [endingCall, setEndingCall] = useState(false);
@@ -177,7 +207,9 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
   const { workspace_id, profile_key, thread_id } = opening;
   useEffect(() => {
     setState("idle");
+    setConnectedAt(null);
     setError("");
+    setLimitNotice("");
     return () => call.current?.close();
   }, [workspace_id, profile_key, eligible]);
 
@@ -212,9 +244,11 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
     const callOwner = Symbol("voice call");
     owner.current = callOwner;
     setError("");
+    setLimitNotice("");
     setMuted(false);
     setAudioInterrupted(false);
     setEndingCall(false);
+    setConnectedAt(null);
     setState("connecting");
     let media: MediaStream | undefined;
     let socket: WebSocket | undefined;
@@ -247,10 +281,12 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
     let refreshTimer: number | undefined;
     let ended = false;
     let endingRequested = false;
+    let durationEnded = false;
     let endTimer: number | undefined;
     const close = (refreshThread = true) => {
       if (ended) return;
       ended = true;
+      setConnectedAt(null);
       clearCallReview(reviewOwner);
       if (call.current?.close === close) call.current = null;
       releaseVoiceSession(callOwner);
@@ -259,6 +295,7 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
       window.clearTimeout(captureEnableTimer);
       stopRingback();
       setEndingCall(false);
+      setLimitNotice(durationEnded ? "Call time limit reached. Start a new call here to continue." : "");
       window.clearInterval(refreshTimer);
       window.clearInterval(captureWatch);
       audio?.removeEventListener?.("statechange", updateCaptureState);
@@ -448,7 +485,7 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
           if (ready) playback?.enqueue(data, playbackHandle);
           return;
         }
-        const event = JSON.parse(String(data)) as { type: string; message?: string; thread_id?: string; audio_protocol?: string; handle?: number | null; report_handles?: number[]; id?: string; proposal_id?: string; audio?: string; origin_revision?: number; navigation?: unknown };
+        const event = JSON.parse(String(data)) as { type: string; reason?: string; message?: string; thread_id?: string; audio_protocol?: string; handle?: number | null; report_handles?: number[]; id?: string; proposal_id?: string; audio?: string; origin_revision?: number; navigation?: unknown };
         if (event.type === "navigation" && ready && acceptedThreadId && event.id) {
           if (navigationRequests.has(event.id)) return;
           navigationRequests.add(event.id);
@@ -591,7 +628,11 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
           stopRingback();
           if (event.audio_protocol === "live") playback?.usePacedLive();
           ready = true;
-          lastCapture = performance.now();
+          // Anchor once at the authenticated relay's accepted ready event,
+          // not microphone setup, WebSocket open or panel rendering.
+          const now = performance.now();
+          setConnectedAt(now);
+          lastCapture = now;
           const enableCapture = () => {
             if (ended || endingRequested || !capture || !media) return;
             captureEnabled = true;
@@ -623,7 +664,11 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
             catch { fail("The voice call ended."); }
           }
         }
+        if (event.type === "call_limit_warning" && ready && !endingRequested) {
+          setLimitNotice("Call ending soon. Hang up and start a new call here to continue.");
+        }
         if (event.type === "call_ending" && ready && !endingRequested) {
+          durationEnded = event.reason === "duration";
           endingRequested = true;
           stopRingback();
           setEndingCall(true);
@@ -637,6 +682,7 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
           capture?.port.postMessage({ muted: true, generation: captureGeneration });
         }
         if (event.type === "call_ended" && ready) {
+          durationEnded = durationEnded || event.reason === "duration";
           endingRequested = true;
           stopRingback();
           setEndingCall(true);
@@ -658,7 +704,7 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
   const action = idle ? "Start voice call" : live ? "End call" : "Cancel voice call";
   const microphoneAction = muted ? "Unmute microphone" : "Mute microphone";
   const liftAboveTooltip = "group-hover/voice:-translate-y-8 group-focus-within/voice:-translate-y-8";
-  return <div className="group/voice relative inline-flex shrink-0 items-center gap-1 hover:z-20 focus-within:z-20">
+  const controls = <div className="group/voice relative inline-flex shrink-0 items-center gap-1 hover:z-20 focus-within:z-20">
     {live ? (
       <Surface role="group" aria-label="Live voice call controls" tone="panel-2" radius="pill"
         border="default" padding="none" className="inline-flex max-w-full shrink-0 items-center gap-0.5 p-0.5">
@@ -667,6 +713,7 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
           <span className="sr-only">{endingCall ? "Ending voice call" : muted ? "Voice call live · Mic muted" : "Voice call live"}</span>
           <Text as="span" variant="body-sm" aria-hidden="true" className="composer-action-label">{endingCall ? "Ending" : "Live"}</Text>
         </div>
+        {connectedAt !== null && <CallElapsedTimer connectedAt={connectedAt} />}
         <HoverTooltip label={microphoneAction} placement="top" dismissOnPress>
           <Button type="button" variant={muted ? "secondary" : "ghost"} size="xs" radius="pill"
             className="voice-call-control h-9 w-9 !p-0" disabled={endingCall} aria-label={microphoneAction}
@@ -711,9 +758,13 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
     )}
     {live && audioInterrupted && !muted && <Surface role="status" radius="input" elevation="sm" padding="sm"
       className={`absolute bottom-full right-0 z-10 mb-2 w-56 ${liftAboveTooltip}`}><Text as="p" variant="body-sm">Audio interrupted. Check your microphone or audio connection. The call is still open.</Text></Surface>}
+    {limitNotice && <Text as="span" variant="body-sm" role="status" className="max-w-48 text-[var(--text-muted)]">{limitNotice}</Text>}
     {error && <Surface role="status" radius="input" elevation="sm" padding="sm"
       className={`absolute bottom-full right-0 z-10 mb-2 w-56 ${liftAboveTooltip}`}><Text as="p" variant="body-sm">{error}</Text></Surface>}
   </div>;
+  // The active transport stays in the mounted chat; only its controls are
+  // rendered in a stable host outside the selected panel. Home is unchanged.
+  return surface === "dock" && !idle && voiceHost ? createPortal(controls, voiceHost) : controls;
 }
 
 export function NativeVoiceCall({ home = false }: { home?: boolean }) {

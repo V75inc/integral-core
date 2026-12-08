@@ -16,6 +16,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Literal
 
+from app.api.errors import ServiceUnavailableError
 from app.services.live_caller_turns import voiced_sample_count
 from app.services.live_voice_continuation import (
     explicit_continuation as _explicit_continuation,
@@ -25,6 +26,7 @@ from app.services.live_voice_continuation import (
 )
 from app.services.native_live_voice_host import NativeLiveVoiceHost
 from app.services.native_voice import (
+    BROWSER_LIVE_CALL_SECONDS,
     MAX_CALL_SECONDS,
     VoiceRelay,
     _AcceptedVoiceTurn,
@@ -481,9 +483,14 @@ class NativeLiveVoiceRelay(VoiceRelay):
 
     async def _read_provider(self):
         while True:
+            previous_expiry = self.upstream.expires_at
             event = await self.upstream.receive()
+            if self.upstream.expires_at != previous_expiry:
+                self._observe_call_expiry(self.upstream.expires_at)
             pcm = await self.host.observe(event)
             if isinstance(event, LiveClosed):
+                if event.reason == "expired" and self.end_reason is None:
+                    self.end_reason = "duration"
                 if self.host.closing:
                     await self._notify_ended()
                 return
@@ -552,16 +559,30 @@ class NativeLiveVoiceRelay(VoiceRelay):
     async def _notify_ended(self):
         if not self._end_notified:
             self._end_notified = True
-            await self.browser.send_json({"type": "call_ended"})
+            await self.browser.send_json(
+                {
+                    "type": "call_ended",
+                    **({"reason": "duration"} if self.end_reason == "duration" else {}),
+                }
+            )
+
+    def _request_call_end(self, *, reason="explicit") -> None:
+        super()._request_call_end(reason=reason)
+        # Stop admitting new turns at the same instant as the media deadline.
+        # Already-admitted resident work is durable and remains independent.
+        self.host.ready = False
 
     async def _request_live_end(self):
-        # Explicit call termination is local presentation control; do not
-        # cancel already-admitted durable resident work.
-        self.end_requested.set()
+        self._request_call_end()
 
     async def _watch_live_end(self):
         await self.end_requested.wait()
-        await self.browser.send_json({"type": "call_ending"})
+        await self.browser.send_json(
+            {
+                "type": "call_ending",
+                **({"reason": "duration"} if self.end_reason == "duration" else {}),
+            }
+        )
         # Mark the UI transition first, then await provider finalization.
         # Keep the poller alive until this watcher emits the final browser event.
         self.host.ready = False
@@ -633,6 +654,18 @@ class NativeLiveVoiceRelay(VoiceRelay):
         )
         if delegation_id in self._local_continuation_ids:
             delegation_id = None
+        if peer_key in self.review_readouts:
+            members = (
+                self.review_delivery_members
+                if peer_key in self.review_delivery_members
+                else (peer_key,)
+            )
+            try:
+                async with asyncio.timeout(1):
+                    if not await self._verify_review_delivery(members):
+                        return
+            except (TimeoutError, ServiceUnavailableError):
+                return
         offered = await self._append(
             "Give the main finding in your own voice. Use only complete facts from this verified result: "
             + text,
@@ -645,8 +678,15 @@ class NativeLiveVoiceRelay(VoiceRelay):
             if work_id:
                 self.result_receipts.pop(work_id, None)
             if peer_key:
-                self.peer_readouts.pop(peer_key, None)
-                self.review_readouts.pop(peer_key, None)
+                members = (
+                    self.review_delivery_members
+                    if peer_key in self.review_delivery_members
+                    else (peer_key,)
+                )
+                for member in members:
+                    self.peer_readouts.pop(member, None)
+                    self.review_readouts.pop(member, None)
+                self.review_delivery_members = ()
             if isinstance(navigation_readout, _PendingReviewNotice):
                 self.review_notice_attempts[
                     navigation_readout.receipt.work_item_id
@@ -678,8 +718,12 @@ class NativeLiveVoiceRelay(VoiceRelay):
                 "Wait for the host commentary before acknowledging or promising a follow-up. "
                 "If the person's continuation is unclear, ask them to say After that for "
                 "separate work or Correction to the current task for a revision. "
-                "If the caller explicitly asks to end or disconnect the call, do not start new work. The host closes the call. "
-                "Do not invent results, perform approvals, or claim an action succeeded "
+                + (
+                    "If the caller explicitly asks to hang up or end the current call, even when phrased as a polite request, do not delegate it as workspace work. The host ends the call directly. Say a brief farewell; never tell the caller that only they can hang up. "
+                    if self.scope.actions.end_call
+                    else "The host cannot end this transport on request. "
+                )
+                + "Do not invent results, perform approvals, or claim an action succeeded "
                 "before the host verifies it. The host owns exact spoken confirmations. "
                 "Address the person directly. "
                 + (
@@ -699,6 +743,14 @@ class NativeLiveVoiceRelay(VoiceRelay):
                 + persona
             ),
         )
+        # Live's primary WebSocket declares expires_at in session.started.
+        # Without valid expiry metadata retain the old conservative 10-minute
+        # cap, rather than assume the SIP/WebRTC two-hour cap applies here.
+        expiry = self.upstream.expires_at
+        self._start_call_budget(
+            BROWSER_LIVE_CALL_SECONDS if expiry is not None else MAX_CALL_SECONDS
+        )
+        self._observe_call_expiry(expiry)
         self.ready = True
         self.conversation_ready.set()
         await self.browser.send_json(
@@ -714,13 +766,13 @@ class NativeLiveVoiceRelay(VoiceRelay):
                 self._watch_live_end,
                 self._watch_results,
                 self._watch_peer_conversation,
+                self._watch_call_duration,
             )
         ]
         try:
-            async with asyncio.timeout(MAX_CALL_SECONDS):
-                done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-                for task in done:
-                    task.result()
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                task.result()
         finally:
             self.closing = True
             self.host.closing = True

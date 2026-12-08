@@ -25,6 +25,8 @@ from tests.test_native_voice_endpoint_delivery import _EndpointBrowser, _patch_e
         "Let's end the call",
         "I'd like you to close this live voice call",
         "You can disconnect.",
+        "All right, could you go ahead and end a call for me?",
+        "Um, could you end the call for me, thanks.",
     ],
 )
 def test_explicit_ending_clauses(text):
@@ -47,6 +49,9 @@ def test_explicit_ending_clauses(text):
         "Disconnect the Gmail connector",
         "Do not end the call",
         "Please hang up? No, wait.",
+        "Could you end a call after the report?",
+        "Could you end a call for someone else?",
+        "Could you explain how to end a call for me?",
     ],
 )
 def test_ambiguity_negation_and_other_actions_are_not_end_call(text):

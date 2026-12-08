@@ -66,7 +66,7 @@ it("allows ordinary internal navigation and POP without prompting or ending the 
   expect(screen.getByLabelText("Dock")).toHaveTextContent("chat");
 });
 
-it.each(["Login", "Other thread", "Other workspace", "Back", "Close dock", "Inbox"])(
+it.each(["Login", "Other thread", "Other workspace", "Back", "Close dock"])(
   "requires confirmation for %s, cancel retains the call and confirm closes exactly once", async action => {
     const close = setup();
     click(action);
@@ -127,4 +127,15 @@ it("uses the Integral dialog for an app-owned reload and only acts after cleanup
   await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
   expect(close).toHaveBeenCalledTimes(1);
   expect(peekVoiceSession()).toBeNull();
+});
+
+
+it("does not treat changing the visible dock panel as leaving the call", () => {
+  const close = setup();
+  const session = peekVoiceSession();
+  click("Inbox");
+  expect(screen.getByLabelText("Dock")).toHaveTextContent("inbox");
+  expect(peekVoiceSession()).toBe(session);
+  expect(close).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });

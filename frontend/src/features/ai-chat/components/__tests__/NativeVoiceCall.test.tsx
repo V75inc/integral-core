@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NativeVoiceControls, createVoicePlayback } from "../NativeVoiceCall";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
-import { AssistantDockProvider } from "../../../../context/AssistantDockContext";
+import { AssistantDockProvider, useAssistantDock } from "../../../../context/AssistantDockContext";
 import { ConfirmProvider } from "../../../../context/ConfirmContext";
 import { AssistantDock } from "../../dock/AssistantDock";
 import type { ReactNode } from "react";
@@ -19,7 +19,11 @@ vi.mock("../../../../context/ScopeContext", () => ({
 }));
 vi.mock("../../useActiveChatProvider", () => ({ useActiveChatProvider: () => ({ id: "integral_native" }) }));
 vi.mock("../ThreadList", () => ({ AIChatThreadList: () => null }));
-vi.mock("../../inbox/AssistantViewTabs", () => ({ AssistantViewTabs: () => null }));
+vi.mock("../../inbox/AssistantViewTabs", () => ({ AssistantViewTabs: () => {
+  const { setView } = useAssistantDock();
+  return <>{(["chat", "inbox"] as const).map(view => <button key={view} onClick={() => setView(view)}>{view}</button>)}</>;
+} }));
+vi.mock("../../inbox/InboxView", () => ({ InboxView: () => <p>Inbox panel</p> }));
 vi.mock("../Thread", () => ({
   AIChatThread: function VoiceTestThread() {
     const location = useLocation();
@@ -852,4 +856,105 @@ it("does not change ordinary Realtime playback lead", () => {
   const playback = createVoicePlayback(new FakeAudioContext() as unknown as AudioContext);
   playback.enqueue(new ArrayBuffer(4800));
   expect(startPlayback).toHaveBeenLastCalledWith(0.02);
+});
+
+it("switches Chat and Inbox while connecting and live without recreating the call", async () => {
+  localStorage.setItem("integral:assistant-dock:open", "1");
+  render(<MemoryRouter initialEntries={["/apps"]}><ConfirmProvider>
+    <AssistantDockProvider><AssistantDock /></AssistantDockProvider>
+  </ConfirmProvider></MemoryRouter>);
+  const socket = await startCall();
+  fireEvent.click(screen.getByRole("button", { name: "inbox" }));
+  expect(screen.getByText("Inbox panel")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Cancel voice call" })).toBeVisible();
+  act(() => { socket.open(); socket.receive("ready"); });
+  fireEvent.click(screen.getByRole("button", { name: "Mute microphone" }));
+  const control = screen.getByRole("button", { name: "Unmute microphone" });
+  for (const panel of ["inbox", "chat", "inbox"]) {
+    fireEvent.click(screen.getByRole("button", { name: panel }));
+    if (panel !== "chat") expect(screen.getByText("Inbox panel")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Unmute microphone" })).toBe(control);
+    expect(control).toBeVisible();
+    expect(screen.getByRole("button", { name: "End call" })).toBeVisible();
+    expect(socket.close).not.toHaveBeenCalled();
+    expect(stopTrack).not.toHaveBeenCalled();
+    expect(sockets).toHaveLength(1);
+    expect(screen.queryByRole("dialog", { name: "End voice call?" })).toBeNull();
+  }
+  fireEvent.click(screen.getByRole("button", { name: "End call" }));
+  expect(socket.close).toHaveBeenCalledTimes(1);
+  expect(stopTrack).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("Inbox panel")).toBeVisible();
+});
+
+
+it("shows the advance warning without ending or unmuting the call and reconnects the same thread", async () => {
+  const refresh = vi.fn();
+  render(<NativeVoiceControls eligible opening={{ workspace_id: "workspace", profile_key: "", thread_id: "thread" }} playingDictation={() => false} onThreadRefresh={refresh} />);
+  const socket = await startCall();
+  act(() => { socket.open(); socket.onmessage?.({ data: JSON.stringify({ type: "ready", thread_id: "thread" }) }); });
+  fireEvent.click(screen.getByRole("button", { name: "Mute microphone" }));
+  act(() => { socket.receive("call_limit_warning"); socket.receive("call_limit_warning"); });
+  expect(screen.getAllByText("Call ending soon. Hang up and start a new call here to continue.")).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Unmute microphone" })).toBeVisible();
+  expect(socket.close).not.toHaveBeenCalled();
+  act(() => { socket.onmessage?.({ data: JSON.stringify({ type: "call_ending", reason: "duration" }) }); socket.onmessage?.({ data: JSON.stringify({ type: "call_ended", reason: "duration" }) }); });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Start voice call" })).toBeVisible());
+  expect(screen.getByText("Call time limit reached. Start a new call here to continue.")).toBeVisible();
+  expect(refresh).toHaveBeenCalledWith("thread", "workspace");
+  const next = await startCall(1);
+  act(() => next.open());
+  expect(JSON.parse(next.send.mock.calls[0][0])).toMatchObject({ workspace_id: "workspace", thread_id: "thread" });
+  expect(screen.queryByText(/Call time limit reached/)).not.toBeInTheDocument();
+});
+
+it("anchors elapsed time on ready and keeps one accessible timer through panels, mute, and warning", async () => {
+  localStorage.setItem("integral:assistant-dock:open", "1");
+  render(<MemoryRouter initialEntries={["/apps"]}><ConfirmProvider>
+    <AssistantDockProvider><AssistantDock /></AssistantDockProvider>
+  </ConfirmProvider></MemoryRouter>);
+  const socket = await startCall();
+  expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  let now = 100_000;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+  try {
+    act(() => socket.open());
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    now += 25_000; // setup/ringing is not connected time
+    act(() => socket.receive("ready"));
+    const timer = screen.getByRole("timer", { name: "Elapsed call time: 00:00" });
+    expect(timer).toBeVisible();
+    expect(timer).toHaveAttribute("aria-live", "off");
+    now += 1010;
+    act(() => vi.advanceTimersByTime(1000));
+    expect(timer).toHaveTextContent("00:01");
+    fireEvent.click(screen.getByRole("button", { name: "Mute microphone" }));
+    for (const panel of ["inbox", "chat"]) {
+      fireEvent.click(screen.getByRole("button", { name: panel }));
+      expect(screen.getByRole("timer")).toBe(timer);
+      expect(screen.getByRole("button", { name: "Unmute microphone" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "End call" })).toBeVisible();
+    }
+    // Simulate background interval throttling and a visibility catch-up;
+    // formatting crosses the hour boundary without using wall-clock time.
+    now = 125_000 + 3_725_000;
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(timer).toHaveTextContent("01:02:05");
+    expect(timer).toHaveAccessibleName("Elapsed call time: 01:02:05");
+    act(() => { socket.receive("ready"); socket.receive("call_limit_warning"); });
+    expect(timer).toHaveTextContent("01:02:05");
+    expect(screen.getByText(/Call ending soon/)).toBeVisible();
+    expect(sockets).toHaveLength(1);
+    expect(socket.close).not.toHaveBeenCalled();
+    act(() => socket.onclose?.());
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    now += 2_000;
+    act(() => vi.advanceTimersByTime(2000));
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+  } finally { clock.mockRestore(); vi.useRealTimers(); }
+  const next = await startCall(1);
+  act(() => { next.open(); next.receive("ready"); });
+  expect(screen.getByRole("timer", { name: "Elapsed call time: 00:00" })).toBeVisible();
+  expect(JSON.parse(next.send.mock.calls[0][0])).toMatchObject({ thread_id: "thread" });
 });

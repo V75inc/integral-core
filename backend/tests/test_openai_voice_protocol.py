@@ -736,8 +736,10 @@ async def test_live_browser_relay_media_admission_requires_more_than_append_ack(
     assert not any(frame["type"].startswith("response.") for frame in socket.sent)
 
 
+@pytest.mark.parametrize("hangup", [None, "delegated", "local"])
 def test_live_browser_endpoint_uses_protocol_specific_media_and_keeps_scope(
     monkeypatch,
+    hangup,
 ):
     """Inject only a synthetic resolved credential at the normal browser entry point."""
     from fastapi import FastAPI
@@ -746,7 +748,46 @@ def test_live_browser_endpoint_uses_protocol_specific_media_and_keeps_scope(
     from app.agentive.api import native_voice as api
     from app.services.native_live_voice_relay import NativeLiveVoiceRelay
 
-    socket = FakeSocket()
+    class EndingSocket(FakeSocket):
+        async def send(self, message):
+            await super().send(message)
+            kind = self.sent[-1]["type"]
+            if kind == "session.input_audio.append" and not self.speech_sent:
+                self.speech_sent = True
+                self.enqueue(
+                    {
+                        "type": "session.input_transcript.delta",
+                        "event_id": "caller-hangup",
+                        "start_ms": 0,
+                        "end_ms": 100,
+                        "delta": "All right, could you go ahead and end a call for me?",
+                    }
+                )
+                if hangup == "delegated":
+                    self.enqueue(
+                        {
+                            "type": "session.delegation.created",
+                            "event_id": "delegate-hangup",
+                            "offset_ms": 110,
+                            "delegation": {
+                                "id": "end-request",
+                                "target": "client",
+                                "type": "delegation",
+                            },
+                        }
+                    )
+            if kind == "session.close":
+                self.enqueue(
+                    {
+                        "type": "session.closed",
+                        "session": {"id": "live-synthetic"},
+                        "reason": "close_requested",
+                    }
+                )
+
+        speech_sent = False
+
+    socket = EndingSocket() if hangup else FakeSocket()
     socket.enqueue(started())
     dial = AsyncMock(return_value=socket)
     from app.services import openai_voice_protocol
@@ -787,6 +828,8 @@ def test_live_browser_endpoint_uses_protocol_specific_media_and_keeps_scope(
         await asyncio.Event().wait()
 
     monkeypatch.setattr(NativeLiveVoiceRelay, "_watch_peer_conversation", wait_for_peer)
+    submit = AsyncMock()
+    monkeypatch.setattr(NativeLiveVoiceRelay, "_submit", submit)
     app = FastAPI()
     app.include_router(api.router)
     with TestClient(app) as client:
@@ -805,6 +848,15 @@ def test_live_browser_endpoint_uses_protocol_specific_media_and_keeps_scope(
                 "thread_id": "fixture-thread",
                 "audio_protocol": "live",
             }
+            if hangup:
+                browser.send_bytes(b"\xff\x7f" * 2400)
+                for _ in range(15):
+                    browser.send_bytes(bytes(4800))
+                assert browser.receive_json() == {"type": "call_ending"}
+                assert browser.receive_json() == {"type": "call_ended"}
+    submit.assert_not_awaited()
+    if hangup:
+        assert sum(frame["type"] == "session.close" for frame in socket.sent) == 1
     dial.assert_awaited_once_with(
         "gpt-live-1.1", "synthetic", protocol=VoiceWireProtocol.LIVE
     )
@@ -1311,6 +1363,50 @@ async def test_live_host_explicit_end_uses_relay_terminal_path_without_delegatio
     end.assert_awaited_once()
     submit.assert_not_awaited()
     assert not session.closed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "block", ["revoked", "muted", "new_speech", "disabled", "review"]
+)
+async def test_live_explicit_end_respects_current_call_authority(block):
+    """Recheck call controls after the asynchronous authority check."""
+    from app.api.errors import InsufficientPermissionsError
+    from app.services.native_voice import VoiceCallActions
+
+    scope = VoiceScope("caller", "workspace", "", "thread")
+    end = AsyncMock()
+    submit = AsyncMock()
+    host = NativeLiveVoiceHost(
+        OpenAILiveSession(FakeSocket(), "gpt-live-1.1"),
+        scope,
+        acknowledge=AsyncMock(),
+        submit=submit,
+        request_end=end,
+    )
+    host.ready = True
+
+    async def check(_scope):
+        if block == "revoked":
+            raise InsufficientPermissionsError(message="Revoked")
+        if block == "muted":
+            host.microphone_muted = True
+        if block == "review":
+            host.review_capture = True
+        if block == "new_speech":
+            host.turns.speech_revision += 1
+        if block == "disabled":
+            scope.actions = VoiceCallActions()
+
+    host.check = check
+    turn = CompletedCallerTurn("end", 0, 1500, "Could you end a call for me?")
+    if block == "revoked":
+        with pytest.raises(InsufficientPermissionsError):
+            await host.commit_completed_turn(turn)
+    else:
+        await host.commit_completed_turn(turn)
+    end.assert_not_awaited()
+    submit.assert_not_awaited()
 
 
 @pytest.mark.asyncio

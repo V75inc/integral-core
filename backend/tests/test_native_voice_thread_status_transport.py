@@ -162,3 +162,142 @@ async def test_pending_review_transition_queues_one_verified_announcement():
     await service._sync_thread_status()
     assert len(service.peer_readouts) == 1
     assert "private-token" not in str(service.peer_readouts)
+
+
+async def test_series_successes_wait_then_coalesce_and_preserve_failure():
+    from app.services.native_voice_thread_status import _ReviewProof
+
+    scope = ("private-person", "private-workspace", "private-thread")
+    proofs = tuple(
+        _ReviewProof(scope, f"token-{n}", "create_entry", "intent", "hash")
+        for n in range(10)
+    )
+    service = relay(AsyncMock())
+    service._observe_review_outcomes(VoiceThreadStatus(awaiting=10))
+    for count in range(1, 10):
+        service._observe_review_outcomes(
+            VoiceThreadStatus(
+                awaiting=10 - count,
+                outcomes=tuple((p, "applied") for p in proofs[:count]),
+            )
+        )
+        assert service._next_peer_delivery() is None
+    service._observe_review_outcomes(
+        VoiceThreadStatus(
+            awaiting=0,
+            outcomes=tuple((p, "applied") for p in proofs),
+        )
+    )
+    peer, text, members = service._next_peer_delivery()
+    assert len(members) == 10 and "10 approved changes were applied" in text
+    assert peer == members[0]
+
+    async def read(*args):
+        assert args[:3] == scope and len(args[3]) <= 8
+        return VoiceThreadStatus(outcomes=tuple((p, "applied") for p in args[3])), ()
+
+    service.thread_status = AsyncMock(side_effect=read)
+    assert await service._verify_review_delivery(members)
+    assert service.thread_status.await_count == 2
+
+    # Recheck before audio: one changed proof invalidates the group rather
+    # than speaking an unverified count; the next pass can regroup the rest.
+    async def changed(*args):
+        return VoiceThreadStatus(
+            outcomes=tuple(
+                (p, "failed" if p == proofs[2] else "applied") for p in args[3]
+            )
+        ), ()
+
+    service.thread_status = AsyncMock(side_effect=changed)
+    assert not await service._verify_review_delivery(members)
+    assert len(service._next_peer_delivery()[2]) == 9
+    # A genuine application blocker must not wait behind routine successes.
+    failure = _ReviewProof(scope, "failed", "create_entry", "intent", "hash")
+    service._observe_review_outcomes(
+        VoiceThreadStatus(awaiting=1, outcomes=((failure, "failed"),))
+    )
+    _, text, members = service._next_peer_delivery()
+    assert len(members) == 1 and "reported an error" in text
+
+
+async def test_partial_series_eventually_reports_only_verified_success(monkeypatch):
+    from app.services.native_voice_thread_status import _ReviewProof
+
+    now = [100.0]
+    monkeypatch.setattr(native_voice, "monotonic", lambda: now[0])
+    service = relay(AsyncMock())
+    proof = _ReviewProof(
+        ("private-person", "private-workspace", "private-thread"),
+        "one",
+        "create_entry",
+        "intent",
+        "hash",
+    )
+    service._observe_review_outcomes(VoiceThreadStatus(awaiting=2))
+    service._observe_review_outcomes(
+        VoiceThreadStatus(awaiting=1, outcomes=((proof, "applied"),))
+    )
+    assert service._next_peer_delivery() is None
+    now[0] += native_voice.REVIEW_SUCCESS_QUIET_SECONDS
+    assert service._next_peer_delivery()[1] == "Your approved change was applied."
+
+
+async def test_grouped_peer_audio_rechecks_and_consumes_all_members(monkeypatch):
+    import asyncio
+
+    from app.services.native_voice_thread_status import _ReviewProof
+    from tests.test_native_voice import event
+    from tests.test_native_voice_peer_conversation import _audio
+
+    scope = ("private-person", "private-workspace", "private-thread")
+    proofs = tuple(
+        _ReviewProof(scope, f"token-{n}", "create_entry", "intent", "hash")
+        for n in range(3)
+    )
+
+    async def read(*args):
+        assert args[:3] == scope
+        assert args[3] == proofs
+        return VoiceThreadStatus(outcomes=tuple((p, "applied") for p in proofs)), ()
+
+    service = relay(AsyncMock(side_effect=read))
+    monkeypatch.setattr(native_voice, "RESULT_IDLE_SECONDS", 0)
+    monkeypatch.setattr(native_voice, "RESULT_POLL_SECONDS", 0.01)
+    service._observe_review_outcomes(VoiceThreadStatus(awaiting=3))
+    service._observe_review_outcomes(
+        VoiceThreadStatus(
+            awaiting=1, outcomes=tuple((p, "applied") for p in proofs[:2])
+        )
+    )
+    watch = asyncio.create_task(service._watch_results())
+    reader = asyncio.create_task(service._read_provider())
+    try:
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(service.upstream.outbox.get(), 0.06)
+        service._observe_review_outcomes(
+            VoiceThreadStatus(outcomes=tuple((p, "applied") for p in proofs))
+        )
+        frame = await event(service.upstream.outbox)
+        assert "3 approved changes were applied" in frame["response"]["instructions"]
+        await _audio(service.upstream, service.browser, "batch", frame)
+        await asyncio.sleep(0.03)
+        assert not service.peer_readouts
+        assert service.protocol_counts["peer_readout_sent"] == 1
+        assert service.thread_status.await_count >= 2
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(service.upstream.outbox.get(), 0.06)
+    finally:
+        watch.cancel()
+        reader.cancel()
+        await asyncio.gather(watch, reader, return_exceptions=True)
+
+
+def test_review_tool_distinguishes_plan_followthrough_from_exact_staged_change():
+    review = next(tool for tool in native_voice._REALTIME_TOOLS if tool["name"] == native_voice.REQUEST_REVIEW)
+    description = review["description"]
+    assert "exact pending staged change" in description
+    assert "Do not use this for an App design" in description
+    assert "delegate_integral_action" in description
+    assert "ordinary review and authorization checks" in description
+    assert "Never infer a decision from ambiguous assent" in description
