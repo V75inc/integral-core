@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { afterEach, expect, it, vi } from 'vitest';
-import { clearTokens, currentAccessCredential, getAccessToken, getRefreshToken, hasRefreshCredential, restoreBrowserAccess, setTokens } from './session';
+import { clearTokens, currentAccessCredential, getAccessToken, getRefreshToken, hasRefreshCredential, markActivity, restoreBrowserAccess, setTokens } from './session';
 
 afterEach(() => { clearTokens(); localStorage.clear(); vi.restoreAllMocks(); });
 
@@ -41,4 +41,22 @@ it('restores a cold tab with one cookie exchange and leaves the bearer in memory
     headers: { 'X-Integral-Browser-Session': handle },
   }));
   expect(localStorage.getItem('t75_token')).toBeNull();
+});
+
+it('renews on activity when a secure browser session is nearing expiry', async () => {
+  vi.useFakeTimers();
+  try {
+    const handle = 'a'.repeat(32);
+    setTokens({ browser_session: handle, browser_renewable: true, access_token: 'fixture-access', expires_in: 3600 });
+    const post = vi.spyOn(axios, 'post').mockResolvedValue({ data: { browser_session: handle, browser_renewable: true, access_token: 'renewed', expires_in: 3600 } });
+    vi.setSystemTime(Date.now() + 3_490_000);
+    markActivity();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(post).toHaveBeenCalledOnce();
+    expect(getAccessToken()).toBe('renewed');
+    expect(getRefreshToken()).toBeNull();
+  } finally {
+    clearTokens();
+    vi.useRealTimers();
+  }
 });

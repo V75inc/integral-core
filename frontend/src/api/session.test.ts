@@ -103,6 +103,62 @@ describe('session renewal lifecycle', () => {
 });
 
 describe('active session continuity', () => {
+  it('renews on active input when the scheduled proactive timer has not run', async () => {
+    const post = vi.spyOn(axios, 'post').mockResolvedValue({ data: { access_token: 'renewed', refresh_token: 'rotated', expires_in: 3600 } });
+    setTokens({ access_token: 'access', refresh_token: 'refresh', expires_in: 3600 });
+    // Browser main-thread scheduling can delay timers even during input.
+    vi.setSystemTime(Date.now() + 3_490_000);
+    markActivity();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('continues active sessions over repeated token lifetimes through input listeners', async () => {
+    installActivityListeners();
+    const post = vi.spyOn(axios, 'post').mockImplementation(async () => ({ data: {
+      access_token: `access-${post.mock.calls.length}`, refresh_token: `refresh-${post.mock.calls.length}`, expires_in: 3600,
+    } }));
+    setTokens({ access_token: 'access', refresh_token: 'refresh', expires_in: 3600 });
+    for (let cycle = 0; cycle < 3; cycle++) {
+      vi.setSystemTime(Date.now() + 3_490_000);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(getAccessToken()).toBe(`access-${cycle + 1}`);
+      expect(getSessionRecovery()).toBeNull();
+    }
+    expect(post).toHaveBeenCalledTimes(3);
+  });
+
+  it('coalesces activity bursts and respects the renewal interval after a temporary failure', async () => {
+    applySessionPolicy({ refresh_lead_seconds: 120, min_refresh_interval_seconds: 30 });
+    const post = vi.spyOn(axios, 'post').mockRejectedValue({ response: { status: 503 } });
+    setTokens({ access_token: 'access', refresh_token: 'refresh', expires_in: 3600 });
+    vi.setSystemTime(Date.now() + 3_490_000);
+    markActivity();
+    markActivity();
+    await vi.advanceTimersByTimeAsync(0);
+    vi.setSystemTime(Date.now() + 5000);
+    markActivity();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(getAccessToken()).toBe('access');
+    vi.setSystemTime(Date.now() + 25_000);
+    markActivity();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not silently renew on input when disabled by deployment policy', async () => {
+    applySessionPolicy({ silent_refresh_activity_seconds: 0 });
+    const post = vi.spyOn(axios, 'post');
+    setTokens({ access_token: 'access', refresh_token: 'refresh', expires_in: 3600 });
+    vi.setSystemTime(Date.now() + 3_490_000);
+    markActivity();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it('silently renews a recently active session when a throttled timer misses expiry', async () => {
     vi.spyOn(axios, 'post').mockResolvedValue({data:{access_token:'renewed',refresh_token:'rotated',expires_in:3600}});
     setTokens({access_token:'access',refresh_token:'refresh',expires_in:3600});
