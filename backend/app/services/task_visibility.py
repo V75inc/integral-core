@@ -28,7 +28,7 @@ from app.services.resident_assignment import (
     get_resident_assignment,
     published_task_snapshot,
 )
-from app.services.resource_location import ACTIVE_APP_STATES, locate_resource
+from app.services.resource_location import ACTIVE_APP_STATES, locate_resources
 from app.services.task_tracking import AdmittedSource, TrackingReader, read_task_source
 from app.services.workspace_permissions import can_access_workspace
 
@@ -86,10 +86,17 @@ async def list_declared_tasks(
         if not native_user:
             # Generic agent reads retain the installed-App declared-query boundary.
             open_tracks = []
+            # The canonical helper prefetches the graph in bounded windows;
+            # each Track still receives the same full containment proof. Keep
+            # the existing per-track App decision and final page admission.
+            locations = await locate_resources(
+                "track",
+                track_ids,
+                workspace_hints=[workspace_id],
+                allowed_app_states=ACTIVE_APP_STATES,
+            )
             for tid in track_ids:
-                location = await locate_resource(
-                    "track", tid, allowed_app_states=ACTIVE_APP_STATES
-                )
+                location = locations.get(tid)
                 if location is None or location.workspace_id != workspace_id:
                     continue
                 parent = await App.get(location.app_id) if location.app_id else None

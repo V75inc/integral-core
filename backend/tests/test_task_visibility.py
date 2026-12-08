@@ -273,3 +273,49 @@ async def test_tasks_show_assignment_readiness_without_dispatch(
     assert result.json()["items"][0]["assignment_readiness"] == "paused"
     after = await WorkItem.find({"context.workspace_id": workspace})
     assert {item.id for item in before} == {item.id for item in after}
+
+
+@pytest.mark.asyncio
+async def test_wide_workspace_tasks_preserve_page_with_batched_track_resolution(
+    authenticated_client, test_user, auth_token, monkeypatch
+):
+    """Ordinary browsing across many tracks uses one bounded location batch."""
+    from app.services import task_visibility
+
+    client = authenticated_client
+    client.headers["Authorization"] = f"Bearer {auth_token}"
+    workspace = await _workspace(client, "Wide task workspace")
+    headers = _headers(workspace)
+    app = await _post(client, "/api/apps", {"name": "Project portfolios"}, headers)
+    app_id = app["app"]["id"]
+    for index in range(24):
+        await _post(
+            client,
+            "/api/tracks",
+            {"title": f"Portfolio {index}", "app_id": app_id},
+            headers,
+        )
+    target = await _make_entry(
+        client,
+        headers,
+        "Planning",
+        {
+            "fields": [],
+            "task_semantics": {"version": 1, "outcome": {"source": "title"}},
+        },
+        "Review milestone",
+    )
+    calls = []
+    original = task_visibility.locate_resources
+
+    async def observe(kind, ids, **options):
+        calls.append((kind, len(ids)))
+        return await original(kind, ids, **options)
+
+    monkeypatch.setattr(task_visibility, "locate_resources", observe)
+    page = await task_visibility.list_declared_tasks(
+        user_id=test_user.user_id, workspace_id=workspace, native_user=False, limit=10
+    )
+    assert [item.entry_id for item in page.items] == [target]
+    assert page.next_cursor is None
+    assert calls == [("track", 25)]
