@@ -163,7 +163,7 @@ async def list_task_destinations(
         if not candidates:
             return TaskDestinationPage(workspace_id=workspace_id, items=[])
         ids = await _declared_type_ids(candidates["context.track_id"]["$in"])
-        items = []
+        items: list[TaskDestination] = []
         for type_id in ids:
             entry_type = await EntryType.find_one({"id": type_id})
             if entry_type is None:
