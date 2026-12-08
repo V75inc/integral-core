@@ -199,3 +199,41 @@ it('reconciles an exact consumed card after a lost approval response without a s
   expect(markPromptWrite).not.toHaveBeenCalled();
   expect(state.startRun).not.toHaveBeenCalled();
 });
+
+
+it('keeps a late connection interruption on its original review after switching threads', async () => {
+  vi.mocked(getStagingTokenState).mockResolvedValueOnce({ token: 'token-a', state: 'pending', requires_strong_confirmation: false } as never)
+    .mockResolvedValueOnce(null);
+  let rejectApproval!: (reason: Error) => void;
+  vi.mocked(blessStagingToken).mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectApproval = reject; }));
+  const { result, rerender } = renderHook(() => usePromptQueue());
+  await settled();
+  let approval!: Promise<void>;
+  await act(async () => { approval = result.current.approveWrite(); await Promise.resolve(); });
+  expect(blessStagingToken).toHaveBeenCalledOnce();
+  state.thread = 'thread-b';
+  vi.mocked(getPromptQueue).mockResolvedValue(openQueue('token-b'));
+  rerender();
+  await settled();
+  await act(async () => { rejectApproval(new Error('Connection interrupted')); await approval; });
+  expect(result.current.current?.id).toBe('token-b');
+  expect(result.current.error).toBeNull();
+  expect(blessStagingToken).toHaveBeenCalledOnce();
+  expect(markPromptWrite).not.toHaveBeenCalled();
+  expect(state.startRun).not.toHaveBeenCalled();
+});
+
+
+it('leaves review visibly unresolved when the interrupted approval cannot be read back', async () => {
+  vi.mocked(getStagingTokenState).mockResolvedValueOnce({ token: 'token-a', state: 'pending', requires_strong_confirmation: false } as never)
+    .mockResolvedValueOnce(null);
+  vi.mocked(blessStagingToken).mockRejectedValueOnce(new Error('Connection interrupted'));
+  const { result } = renderHook(() => usePromptQueue()); await settled();
+  await act(async () => { await result.current.approveWrite(); });
+  expect(result.current.open).toBe(true);
+  expect(result.current.current?.id).toBe('token-a');
+  expect(result.current.error).toMatch(/Could not verify approval or application.*Refresh status/);
+  expect(blessStagingToken).toHaveBeenCalledOnce();
+  expect(markPromptWrite).not.toHaveBeenCalled();
+  expect(state.startRun).not.toHaveBeenCalled();
+});
