@@ -275,12 +275,11 @@ def plan_fidelity_errors(
             ):
                 # Names are membership constraints, not ordered preferences.
                 # Malformed plan values fail closed rather than raising here.
-                def same_names(key: str) -> bool:
-                    actual = got.get(key, [])
+                def same_names(actual: Any, expected: List[str]) -> bool:
                     return (
                         isinstance(actual, list)
                         and all(isinstance(name, str) for name in actual)
-                        and set(actual) == set(relation.get(key) or [])
+                        and set(actual) == set(expected)
                     )
 
                 if (
@@ -297,8 +296,14 @@ def plan_fidelity_errors(
                         )
                     )
                     or got.get("many", False) is not relation.get("many", False)
-                    or not same_names("target_entry_types")
-                    or not same_names("target_track_types")
+                    or not same_names(
+                        got.get("target_entry_types", []),
+                        relation.get("target_entry_types") or [],
+                    )
+                    or not same_names(
+                        got.get("target_track_types", []),
+                        relation.get("target_track_types") or [],
+                    )
                 ):
                     errors.append(
                         f"Field {spec['key']} must retain its approved cross-App "
