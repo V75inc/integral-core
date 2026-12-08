@@ -1243,7 +1243,7 @@ async def derive_library_profile_from_space(
             ):
                 if (
                     not isinstance(attachment, Attachment)
-                    or getattr(attachment, "scan_status", "") == "blocked"
+                    or getattr(attachment, "scan_status", "") in {"blocked", "failed"}
                 ):
                     continue
                 item: Dict[str, Any] = {

@@ -170,11 +170,11 @@ async def test_registered_scanner_is_picked_up(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_unknown_scanner_name_falls_back_to_noop(monkeypatch):
+async def test_unknown_scanner_name_refuses_startup(monkeypatch):
     monkeypatch.setattr(settings, "ATTACHMENT_SCANNER", "does-not-exist")
     reset_scanner()
-    scanner = get_attachment_scanner()
-    assert isinstance(scanner, NoopScanner)
+    with pytest.raises(RuntimeError, match="not registered"):
+        get_attachment_scanner()
 
 
 # ---------------------------------------------------------------------------
@@ -399,3 +399,24 @@ class TestReprocessEndpoint:
         ).get("metadata_status")
         assert status == "complete"
         assert recorder.calls == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", ["skipped", "failed", "pending"])
+async def test_required_scanner_needs_a_definitive_verdict(status):
+    from app.api.errors import ServiceUnavailableError
+    from app.services.attachment_scanner import scan_for_publication
+
+    class ConfiguredScanner(NoopScanner):
+        name = "configured"
+
+        async def scan(self, **kwargs):
+            return ScanResult(status=status, engine=self.name)
+
+    with pytest.raises(ServiceUnavailableError):
+        await scan_for_publication(
+            ConfiguredScanner(),
+            content=b"hello",
+            mime_type="text/plain",
+            filename="file",
+        )

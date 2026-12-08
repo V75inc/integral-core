@@ -145,7 +145,7 @@ If chat reports that storage encryption is not configured, correct the deploymen
 | `ATTACHMENT_IMAGE_DESCRIPTIONS_ENABLED` | `true` | Permit automatic image descriptions and model-read text using the workspace's configured multimodal model; workspace owners can disable it under AI Models. No OCR engine is used. |
 | `ATTACHMENT_PREVIEW_MAX_BYTES` | 50 MiB | Automatic Office preview input/output limit; one conversion at a time per process |
 | `ATTACHMENT_AGENT_TEXT_MAX_CHARS` | 20000 | Agent-facing extracted text bound |
-| `ATTACHMENT_SCANNER` | noop | No screening assurance until a real scanner is configured |
+| `ATTACHMENT_SCANNER` | noop | The explicit noop skips inspection. An unknown engine refuses startup. Configured engines must return a definitive verdict before publication. Uploads await the asynchronous scan outside the commit lock; retry an unavailable engine. |
 | `CHUNKED_UPLOAD_ENABLED` | false | Explicit resumable-upload rollout |
 | `SPEECH_ALLOW_PLATFORM_KEY` | false | Platform-key fallback for speech |
 

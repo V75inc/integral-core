@@ -108,14 +108,40 @@ def get_attachment_scanner() -> AttachmentScanner:
     from app.config import settings
 
     selected = (settings.ATTACHMENT_SCANNER or "noop").strip().lower()
-    factory = _REGISTRY.get(selected) or _REGISTRY["noop"]
-    if selected not in _REGISTRY:
-        logger.warning(
-            "ATTACHMENT_SCANNER=%r not registered; falling back to NoopScanner.",
-            selected,
-        )
+    factory = _REGISTRY.get(selected)
+    if factory is None:
+        raise RuntimeError(f"Attachment scanner {selected!r} is not registered")
     _DEFAULT_SCANNER = factory()
     return _DEFAULT_SCANNER
+
+
+async def scan_for_publication(
+    scanner: AttachmentScanner, *, content: bytes, mime_type: str, filename: str
+) -> ScanResult:
+    """Wait asynchronously for a definitive result before publishing any bytes."""
+    from app.api.errors import ServiceUnavailableError
+    from app.config import settings
+
+    try:
+        verdict = await scanner.scan(
+            content=content, mime_type=mime_type, filename=filename
+        )
+    except Exception as exc:
+        logger.warning(
+            "Attachment scanner unavailable", extra={"scanner": scanner.name}
+        )
+        raise ServiceUnavailableError(
+            "File screening is temporarily unavailable"
+        ) from exc
+    if verdict.status in {SCAN_STATUS_CLEAN, SCAN_STATUS_BLOCKED}:
+        return verdict
+    if (
+        settings.ATTACHMENT_SCANNER.strip().lower() == "noop"
+        and scanner.name == "noop"
+        and verdict.status == SCAN_STATUS_SKIPPED
+    ):
+        return verdict
+    raise ServiceUnavailableError("File screening did not complete")
 
 
 def reset_for_testing() -> None:
