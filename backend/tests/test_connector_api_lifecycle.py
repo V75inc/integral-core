@@ -119,3 +119,92 @@ async def test_gmail_read_action_handles_provider_unavailability(
     assert response.status_code == 401, response.text
     assert response.json()["details"] == {"status_code": 503, "reauth_required": False}
     assert (await Connector.get(gmail_connector)).subclass_slug == "gmail"
+
+
+async def test_catalog_install_pause_resume_and_readback(
+    authenticated_client, test_user, monkeypatch
+):
+    """Install the built-in issue connector and manage its lifecycle on localhost."""
+    from app.agentive.services import connector_packages
+    from app.services.personal_workspace import ensure_personal_workspace
+
+    async def fixture_health(*args, **kwargs):
+        return {}
+
+    monkeypatch.setattr(connector_packages, "perform_request", fixture_health)
+
+    workspace = await ensure_personal_workspace(test_user)
+    headers = {"X-Integral-Scope": f"ws:{workspace.id}"}
+    root = "/api/agentive/connectors"
+    catalog = await authenticated_client.get(f"{root}/catalog", headers=headers)
+    assert catalog.status_code == 200, catalog.text
+    entry = next(
+        row for row in catalog.json()["entries"] if row["slug"] == "github_issues"
+    )
+    assert entry["kind"] == "sync"
+    preview = await authenticated_client.get(
+        f"{root}/catalog/github_issues", headers=headers
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.json() == entry
+    install = await authenticated_client.post(
+        f"{root}/catalog/github_issues/install",
+        headers=headers,
+        json={
+            "connection_mode": "per_user",
+            "secrets": {"owner": "example", "repo": "fixture"},
+        },
+    )
+    assert install.status_code == 200, install.text
+    result = install.json()
+    assert result["action"] == "created"
+    connector = result["connector"]
+    assert connector["legacy_sync_enabled"] is False
+    assert connector["auth_state"]["owner"] == "example"
+    path = f"{root}/{connector['id']}"
+    for enabled in (True, False):
+        changed = await authenticated_client.put(
+            f"{path}/legacy-sync-enabled", headers=headers, json={"enabled": enabled}
+        )
+        assert changed.status_code == 200, changed.text
+        assert changed.json()["enabled"] is enabled
+        detail = await authenticated_client.get(path, headers=headers)
+        assert detail.status_code == 200, detail.text
+        assert detail.json()["legacy_sync_enabled"] is enabled
+    assert (await Connector.get(connector["id"])).legacy_sync_paused
+
+
+async def test_catalog_oauth_install_prepares_consent(
+    authenticated_client, test_user, monkeypatch
+):
+    """Installer builds the provider consent URL without contacting the provider."""
+    from urllib.parse import parse_qs, urlparse
+
+    from app.services.personal_workspace import ensure_personal_workspace
+
+    monkeypatch.setenv("GMAIL_OAUTH_CLIENT_ID", "fixture-client")
+    monkeypatch.setenv(
+        "GMAIL_OAUTH_REDIRECT_URI", "https://app.example.test/oauth/callback"
+    )
+    monkeypatch.setenv("INTEGRAL_CREDENTIAL_ENC_KEY", "ab" * 32)
+    workspace = await ensure_personal_workspace(test_user)
+    headers = {"X-Integral-Scope": f"ws:{workspace.id}"}
+    root = "/api/agentive/connectors"
+    response = await authenticated_client.post(
+        f"{root}/catalog/gmail/install",
+        headers=headers,
+        json={"connection_mode": "per_user"},
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["action"] == "oauth"
+    url = urlparse(data["consent_url"])
+    assert url.netloc == "accounts.google.com"
+    query = parse_qs(url.query)
+    assert query["client_id"] == ["fixture-client"]
+    assert query["access_type"] == ["offline"]
+    assert query["state"] == [data["state"]]
+    connector = data["connector"]
+    assert connector["subclass_slug"] == "gmail"
+    assert connector["auth_state"]["catalog_slug"] == "gmail"
+    assert (await Connector.get(connector["id"])).workspace_id == workspace.id
