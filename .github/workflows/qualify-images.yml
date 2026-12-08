@@ -129,8 +129,10 @@ jobs:
           done
           test "$ready" = 1
           curl -fsS http://localhost:9006/ > index.html
-          docker exec api /opt/venv/bin/python -c 'import importlib.metadata as m; from integral_sdk import OperationContext; assert m.version("integral-sdk") == "0.2.0"; assert m.version("integral-core") == "0.1.1rc30"; print("Installed Core and public SDK imports pass")'
-          docker exec api /opt/venv/bin/python -m pip check
+          expected_core=$(python3 -c 'import tomllib; print(tomllib.load(open("backend/pyproject.toml", "rb"))["project"]["version"])')
+          expected_sdk=$(python3 -c 'import tomllib; print(tomllib.load(open("sdk/python/pyproject.toml", "rb"))["project"]["version"])')
+          docker exec api /opt/venv/bin/python -c 'import importlib.metadata as m, sys; from integral_sdk import OperationContext; assert (m.version("integral-core"), m.version("integral-sdk")) == tuple(sys.argv[1:])' "$expected_core" "$expected_sdk"
+          docker exec api /opt/venv/bin/uv pip check --python /opt/venv/bin/python
           docker exec api /opt/venv/bin/python -c 'from pathlib import Path; from jvspatial.env import resolve_file_storage_root; p=Path(resolve_file_storage_root()); assert str(p)=="/data/files"; p.mkdir(parents=True, exist_ok=True); (p/"registry-storage-probe").write_text("ok"); print("Writable persistent file storage passes")'
           test "$(docker run --rm -v c6-files:/data:ro alpine:3.20 cat /data/files/registry-storage-probe)" = ok
           docker inspect api web db | jq '[.[] | {Name,Image,State:{Status:.State.Status,Health:.State.Health},Mounts:[.Mounts[] | {Type,Name,Destination}]}]' > deployed-containers.json
