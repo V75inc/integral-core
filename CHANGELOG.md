@@ -6,6 +6,20 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Add read-only Tasks visibility to native chat and workspace navigation, using explicitly published task Entry semantics, live Entry permissions and independent resident-assignment readiness. No task execution or duplicated task store.
+
+- Add tracking-only task authoring from Tasks and native-chat multi-task capture through a single explicit review, mapped canonical Entry fields, source provenance, and exact duplicate refusal. Recording a task does not assign, schedule or execute it.
+
+- Add opt-in task semantics v2: explicit domain status, owner/project and dependency links, blockers and revision-checked completion evidence; expose current canonical task reads in native chat and retain admitted source locators in existing working memory. No assignment or task execution authority.
+
+- Add bounded native relational recall of source-linked caller quotations and current published Entry relationships, keeping ambiguous names separate and current task/evidence readback authoritative. Integrate scoped historical archive recovery and canonical metadata refresh corrections.
+
+- Add deterministic direct relational evidence reports with separate same-name candidates, canonical record and historical conversation citations, current permission/revision readback before publication, and bounded output. Keep evidence-only context mode for mixed reviewed workflows.
+
+- Improve bounded historical recall with admitted project-qualified phrase recovery, diverse verified source candidates and exact quotation deduplication. In restored native history, prior relational results require a fresh governed read.
+
+- Preserve a narrow read-only relational workflow nomination for a new authenticated request after a terminal interrupted relational read, using existing scoped Core receipts without changing reconciliation or approvals. Admit a bounded deadline-facet title fallback only for a unique readable task with published due-date semantics.
+
 ## 0.1.1 — proposed final release (unpublished)
 
 - Prepare final package identity after qualification of the rc69 prerelease. Publication and exact-artifact qualification remain separate gates.

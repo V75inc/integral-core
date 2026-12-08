@@ -331,6 +331,13 @@ def _make_handler(
                 "message": "Ask the queued question and wait for the user's answer.",
                 "retryable": False,
             }
+        if call_state.get("relational_report_subjects"):
+            return {
+                "error": True,
+                "error_code": "direct_report_ready",
+                "message": "Direct read-only report ready. No other operation was attempted.",
+                "retryable": False,
+            }
         call_state["attempted"] += 1
         if effective_op_class != "read" and capability_name != "integral_ask_user":
             # A question only queues clarification, not a new workspace write.
@@ -688,6 +695,24 @@ def _make_handler(
                 # the proposal and its requirement for a linked approval.
                 raise CallDeferred()
         model_result = _resource_links_for_model(result.for_model())
+        if (
+            capability_source == "core"
+            and capability_name == "integral_recall_relationships"
+            and arguments.get("presentation", "report") == "report"
+            and work_execution_context is not None
+            and call_state["attempted"] == 1
+            and result.ok
+        ):
+            # The final answer is rendered from a fresh, scoped read, never
+            # from the model's paraphrase or cached tool evidence.
+            call_state["relational_report_subjects"] = list(arguments["subjects"])
+            call_state["turn_progress"].reason = (
+                "Direct relational report collected; Core renders the verified evidence."
+            )
+            return {
+                "relational_report_ready": True,
+                "note": "Core will render the current evidence report. Finish with a brief acknowledgment.",
+            }
         if guard_validation:
             if result.ok:
                 rejected_arguments.clear()
@@ -980,6 +1005,7 @@ def build_brokered_tools(
             {
                 "integral_get_page_context",
                 "integral_recall_prior_conversation",
+                "integral_recall_relationships",
                 "integral_open_view",
                 "integral_query",
                 "integral_governed_query",

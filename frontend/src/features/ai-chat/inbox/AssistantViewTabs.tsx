@@ -4,7 +4,7 @@ import { useAgentInbox } from './useAgentInbox';
 import './inbox.css';
 
 /**
- * Chat | Inbox switch for the assistant surfaces.
+ * Chat | Inbox | Tasks switch for the assistant surfaces.
  *
  * Shared rather than copied: the dock and the full-page `/agent` view are two
  * renderings of the same assistant, and a tab pair that exists in one but not
@@ -49,6 +49,7 @@ export function AssistantViewTabs({ variant = 'plain' }: AssistantViewTabsProps 
         label="Inbox"
         count={actionableCount}
       />
+      <Tab active={view === 'tasks'} onClick={() => setView('tasks')} label="Tasks" />
     </div>
   );
 }

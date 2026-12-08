@@ -119,9 +119,11 @@ remain lazy: metadata indexing does not start an encoder per workspace.
 source digests, lifecycle and derived parent hints. They contain no Entry content
 or permission decisions. A workspace storage index makes reads selective.
 Mutation events refresh the current source after staging/capture checks, even
-when audit-event recording is disabled. A source digest change replaces only that
-projection; unchanged sources do not rewrite it. Conditional writes prevent a
-slow worker from overwriting a newer revision.
+when audit-event recording is disabled. Both canonical App/Track event labels
+and legacy lowercase kinds trigger the same projection refresh. PostgreSQL
+delivers committed mutation events through its outbox worker. A source digest
+change replaces only that projection; unchanged sources do not rewrite it.
+Conditional writes prevent a slow worker from overwriting a newer revision.
 
 The existing indexing worker also repairs missed events and source deletion in
 pages of at most 100. A Walker visits rooted workspace App/Track registries; a

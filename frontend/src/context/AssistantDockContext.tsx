@@ -28,7 +28,7 @@ import {
   type ChatHandoff,
 } from '../features/ai-chat/chatHandoff';
 
-export type AssistantDockView = 'chat' | 'inbox';
+export type AssistantDockView = 'chat' | 'inbox' | 'tasks';
 
 type AssistantDockContextValue = {
   open: boolean;
@@ -89,12 +89,13 @@ export function AssistantDockProvider({ children }: { children: ReactNode }) {
 
   const dockCall = useCallback((session: { surface: string }) => session.surface === "dock", []);
   const setView = useCallback((next: AssistantDockView) => {
-    if (next === "inbox") guardDeparture(() => setViewState(next), dockCall);
+    if (next !== "chat") guardDeparture(() => setViewState(next), dockCall);
     else setViewState(next);
   }, [guardDeparture, dockCall]);
   const openDock = useCallback((opts?: { view?: AssistantDockView }) => {
-    if (opts?.view === "inbox") {
-      guardDeparture(() => { setViewState("inbox"); setOpen(true); }, dockCall);
+    if (opts?.view && opts.view !== "chat") {
+      const next = opts.view;
+      guardDeparture(() => { setViewState(next); setOpen(true); }, dockCall);
     } else {
       if (opts?.view) setViewState(opts.view);
       setOpen(true);

@@ -10,6 +10,7 @@ import { AIChatThreadList } from "../components/ThreadList";
 import { useActiveChatProvider } from "../useActiveChatProvider";
 import { useAssistantDock } from "../../../context/AssistantDockContext";
 import { InboxView } from "../inbox/InboxView";
+import { TasksView } from "../../../components/tasks/TasksView";
 import "../inbox/inbox.css";
 import { OnboardingStrip } from "./OnboardingStrip";
 import { AssistantViewTabs } from "../inbox/AssistantViewTabs";
@@ -151,6 +152,8 @@ export default function AssistantDockBody({ onClose, fullPage, onCollapse }: Ass
           <div className="relative flex min-h-0 flex-1 flex-col">
             {view === "inbox" ? (
               <div className={fullPage ? "mx-auto h-full w-full max-w-3xl" : "h-full"}><InboxView /></div>
+            ) : view === "tasks" ? (
+              <div className={fullPage ? "mx-auto h-full w-full max-w-3xl overflow-y-auto p-4" : "h-full overflow-y-auto p-3"}><TasksView /></div>
             ) : (
               <>
                 {!fullPage && onboarding ? <OnboardingStrip /> : null}

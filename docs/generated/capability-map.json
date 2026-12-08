@@ -402,6 +402,7 @@
         "integral_begin_batch",
         "integral_call_workspace_tool",
         "integral_cancel_batch",
+        "integral_capture_tasks",
         "integral_commit_batch",
         "integral_create_entry",
         "integral_create_tag",
@@ -415,11 +416,13 @@
         "integral_link_entries",
         "integral_list_comments",
         "integral_list_tags",
+        "integral_list_tracked_tasks",
         "integral_list_tracks",
         "integral_list_views",
         "integral_list_workspace_tools",
         "integral_open_view",
         "integral_query_entries",
+        "integral_recall_relationships",
         "integral_remove_entry_tag",
         "integral_resolve_entry",
         "integral_transform_entry",
@@ -430,6 +433,7 @@
         "integral_add_entry_tag",
         "integral_begin_batch",
         "integral_call_workspace_tool",
+        "integral_capture_tasks",
         "integral_commit_batch",
         "integral_create_entry",
         "integral_create_tag",
@@ -441,11 +445,13 @@
         "integral_link_entries",
         "integral_list_comments",
         "integral_list_tags",
+        "integral_list_tracked_tasks",
         "integral_list_tracks",
         "integral_list_views",
         "integral_list_workspace_tools",
         "integral_open_view",
         "integral_query_entries",
+        "integral_recall_relationships",
         "integral_remove_entry_tag",
         "integral_resolve_entry",
         "integral_update_entry"
@@ -458,7 +464,7 @@
         "integral-navigation",
         "integral-workspace"
       ],
-      "intent": "Handles explicit record requests in an existing Track or list: find records by name, ID, or serial number; answer questions about their status or fields; create, update, delete, tag, comment on, or link entries. Batch compatible records supplied together into one review. Use integral-scaffold for a new App; integral-filing for unstructured content with an unknown destination; integral-organize for bulk reorganization.",
+      "intent": "Handles explicit record requests in an existing Track or list: find records by name, ID, or serial number; answer questions about their status or fields; create, update, delete, tag, comment on, or link entries. Capture explicitly requested tasks into published task-semantic types; batch compatible records supplied together into one review. Use integral-scaffold for a new App; integral-filing for unstructured content with an unknown destination; integral-organize for bulk reorganization.",
       "name": "integral-entries",
       "source": "agent/skills/integral-entries/SKILL.md",
       "unresolved_refs": []
@@ -585,6 +591,7 @@
         "integral_query",
         "integral_query_entries",
         "integral_query_spec",
+        "integral_recall_relationships",
         "integral_resolve_entry",
         "integral_resolve_entry_labels",
         "integral_save_view",
@@ -613,6 +620,7 @@
         "integral_query",
         "integral_query_entries",
         "integral_query_spec",
+        "integral_recall_relationships",
         "integral_resolve_entry",
         "integral_resolve_entry_labels",
         "integral_save_view"
@@ -623,7 +631,7 @@
         "integral-models",
         "integral-scheduling"
       ],
-      "intent": "Read workflow instructions. Load with load_capability; this skill name is never a callable tool. Search existing Integral records and current workspace state to answer one-time questions. Find whether information is already filed, search entries by meaning, explain what could hold up work, dependencies, risks, fallback options and stored intra-workspace relationships; summarize, count, rank, compare, or break down current data; optionally save a query as a View. For a new operational app, use integral-scaffold. For automatic periodic reports or repeated checks, use integral-scheduling; for review deliverables, use integral-review.",
+      "intent": "Read workflow instructions. Load with load_capability; this skill name is never a callable tool. Search existing Integral records and current workspace state to answer one-time questions. Find whether information is already filed, search entries by meaning, investigate risks, fallback options and broad work status; summarize, count, rank, compare, or break down current data; optionally save a query as a View. For a direct named relationship, dependency, blocker, ambiguous identity or corrected promise question use integral-relational-recall. For a new operational app, use integral-scaffold. For automatic periodic reports or repeated checks, use integral-scheduling; for review deliverables, use integral-review.",
       "name": "integral-insights",
       "source": "agent/skills/integral-insights/SKILL.md",
       "unresolved_refs": []
@@ -857,6 +865,19 @@
       "intent": "Selects multiple existing Entries or Tracks and stages one approved bulk reorganization, migration, or archival change, including status sweeps, tag migrations, and Track merges or splits. Use only when one request changes a set of records; use integral-entries for one record and integral-model for schema changes.",
       "name": "integral-organize",
       "source": "agent/skills/integral-organize/SKILL.md",
+      "unresolved_refs": []
+    },
+    {
+      "allowed_tools": [
+        "integral_recall_relationships"
+      ],
+      "body_tools": [
+        "integral_recall_relationships"
+      ],
+      "delegates_to": [],
+      "intent": "Read-only direct questions linking named people, projects, commitments or tasks; disambiguate same-name records, cite relationship and dependency/blocker evidence, or compare an earlier promise with its corrected current deadline across conversations and records. Not for general search, aggregate reports, writing or action.",
+      "name": "integral-relational-recall",
+      "source": "agent/skills/integral-relational-recall/SKILL.md",
       "unresolved_refs": []
     },
     {
@@ -1112,15 +1133,15 @@
     }
   ],
   "counts": {
-    "advertised": 136,
+    "advertised": 139,
     "apps": 6,
     "by_op_class": {
       "execute": 1,
-      "propose": 73,
-      "read": 62
+      "propose": 74,
+      "read": 64
     },
-    "core_skills": 19,
-    "tools": 138
+    "core_skills": 20,
+    "tools": 141
   },
   "diagnostics": {
     "advertised_tools_without_skill": [
@@ -1198,6 +1219,27 @@
       "op_class": "read",
       "policy_action": null,
       "skills": [],
+      "status": "existing"
+    },
+    {
+      "advertised": true,
+      "dispatch": {
+        "seam": "service",
+        "targets": [
+          "app.services.relational_recall.recall_relationships_for_dispatch"
+        ]
+      },
+      "domain": "A_discovery",
+      "http": null,
+      "mcp_min_scope": "integral:read",
+      "name": "integral_recall_relationships",
+      "op_class": "read",
+      "policy_action": "entry.read",
+      "skills": [
+        "integral-entries",
+        "integral-insights",
+        "integral-relational-recall"
+      ],
       "status": "existing"
     },
     {
@@ -2263,6 +2305,44 @@
         "integral-onboard",
         "integral-organize",
         "integral-scaffold"
+      ],
+      "status": "existing"
+    },
+    {
+      "advertised": true,
+      "dispatch": {
+        "seam": "service",
+        "targets": [
+          "app.services.task_visibility.list_tasks_for_dispatch"
+        ]
+      },
+      "domain": "C_entry_lifecycle",
+      "http": null,
+      "mcp_min_scope": "integral:read",
+      "name": "integral_list_tracked_tasks",
+      "op_class": "read",
+      "policy_action": "entry.read",
+      "skills": [
+        "integral-entries"
+      ],
+      "status": "existing"
+    },
+    {
+      "advertised": true,
+      "dispatch": {
+        "seam": "stager",
+        "targets": [
+          "app.agentive.tooling.bindings._stage_capture_tasks"
+        ]
+      },
+      "domain": "C_entry_lifecycle",
+      "http": null,
+      "mcp_min_scope": "integral:propose",
+      "name": "integral_capture_tasks",
+      "op_class": "propose",
+      "policy_action": "entry.create",
+      "skills": [
+        "integral-entries"
       ],
       "status": "existing"
     },
