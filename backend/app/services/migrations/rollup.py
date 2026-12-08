@@ -26,13 +26,14 @@ async def rollup_cp_status(
     *,
     published_cp: OperationalModel,
     affected_entries: List[Entry],
+    failed_track_count: int = 0,
 ) -> str:
     """Compute + persist the CP-level migration_status. Returns the new status."""
     statuses = [
         str(getattr(e, "migration_status", "complete") or "complete")
         for e in affected_entries
     ]
-    if any(s == "failed" for s in statuses):
+    if failed_track_count or any(s == "failed" for s in statuses):
         new_status = "failed"
     elif any(s in {"pending", "running"} for s in statuses):
         new_status = "in_progress"

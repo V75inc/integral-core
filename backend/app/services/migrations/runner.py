@@ -193,7 +193,10 @@ async def _async_migration_runner(
     # pending Entries by their durable track_id and execute each op once.
     tracks = await _affected_tracks(published_cp)
     track_by_id = {t.id: t for t in tracks}
-    entries_by_track: Dict[str, List[Entry]] = {}
+    # A track can have saved views before it has any entries. The manifest's
+    # track-scoped operations must still run exactly once for that track.
+    entries_by_track: Dict[str, List[Entry]] = {key: [] for key in track_by_id}
+    failed_track_count = 0
     for entry in affected_entries:
         try:
             entry.migration_status = "running"
@@ -201,14 +204,14 @@ async def _async_migration_runner(
         except Exception as exc:  # noqa: BLE001
             logger.warning("runner: mark running failed for %s: %s", entry.id, exc)
         track_id = str(getattr(entry, "track_id", "") or "")
+        if not track_id and len(track_by_id) == 1:
+            # A legacy entry without a cached parent belongs to the only
+            # affected track. Normalize before grouping to avoid running twice.
+            track_id = next(iter(track_by_id))
         entries_by_track.setdefault(track_id, []).append(entry)
 
     for track_id, track_entries in entries_by_track.items():
         parent_track = track_by_id.get(track_id)
-        if parent_track is None and len(tracks) == 1:
-            # Legacy entries can lack track_id. A singleton affected scope is
-            # unambiguous; otherwise fail closed rather than mutate a sibling.
-            parent_track = tracks[0]
         failure: Optional[str] = None
         try:
             if parent_track is None:
@@ -232,6 +235,7 @@ async def _async_migration_runner(
                     str(entry_id) for entry_id in log["mutated_entries"]
                 )
         except Exception as exc:  # noqa: BLE001 — isolate one Track from siblings
+            failed_track_count += 1
             failure = str(exc)[:500]
             logger.warning("migration runner — track %s failed: %s", track_id, exc)
 
@@ -252,6 +256,7 @@ async def _async_migration_runner(
     final_status = await rollup_cp_status(
         published_cp=published_cp,
         affected_entries=affected_entries,
+        failed_track_count=failed_track_count,
     )
 
     # Single audit emit on runner completion — covers the full lifecycle via
@@ -267,9 +272,10 @@ async def _async_migration_runner(
             after={"migration_status": final_status},
             scope=f"operational_model:{published_cp.id}",
             details={
-                "state": "failed" if failed_total else "complete",
+                "state": final_status,
                 "mutated_entry_count": len(mutated_entry_ids),
                 "failed_entry_count": failed_total,
+                "failed_track_count": failed_track_count,
                 "affected_entry_count": len(affected_entries),
                 "ops_applied": ops_applied,
             },
@@ -280,6 +286,7 @@ async def _async_migration_runner(
         "status": final_status,
         "mutated_entry_count": len(mutated_entry_ids),
         "failed_entry_count": failed_total,
+        "failed_track_count": failed_track_count,
         "affected_entry_count": len(affected_entries),
     }
 
