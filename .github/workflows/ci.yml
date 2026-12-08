@@ -7,32 +7,11 @@
 name: CI
 
 on:
-  # Recover a missed push event without weakening the exact-revision release gate.
+  # Explicit qualification dispatch runs the same full test selection as nightly CI.
   workflow_dispatch:
-  pull_request:
+  pull_request: {}
     # Validate stacked PRs regardless of their target branch.
-    paths:
-      - "backend/**"
-      - "sdk/**"
-      - "frontend/**"
-      - "deploy/**"
-      - ".github/workflows/**"
-      - ".pre-commit-config.yaml"
-      # The guard scripts this workflow runs. Without these, a PR that only
-      # edits a substrate guard or the dependency-audit gate skipped CI
-      # entirely — the gates could be weakened or broken with nothing to
-      # notice. Caught when the Postgres backup PR (scripts/ + docs/ only)
-      # produced no CI run at all.
-      - ".ci/**"
-      - "scripts/**"
-      # Portable resident skills are runtime assets and must trigger CI.
-      - "agent/**"
-      - "examples/**"
-      - "Makefile"
-      - "AGENTS.md"
-      - "CLAUDE.md"
-      - "APP_UI_GUIDE.md"
-      - ".cursor/**"
+    # Required PR check contexts must report for documentation-only changes too.
   push:
     branches:
       - main
@@ -198,7 +177,7 @@ jobs:
           uv pip install --system -r /tmp/ci-requirements.txt
 
       - name: Run smoke tests
-        if: github.event_name != 'schedule'
+        if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
         env:
           TESTING: "1"
         # Pull-request Core gate: smoke only. The scheduled full suite runs
@@ -210,7 +189,7 @@ jobs:
             -m "smoke and not domain_app and not slow"
 
       - name: Run full scheduled Core suite with slow tests
-        if: github.event_name == 'schedule'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         env:
           TESTING: "1"
           INTEGRAL_RUN_SLOW_TESTS: "1"

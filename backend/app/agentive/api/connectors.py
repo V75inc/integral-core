@@ -3074,9 +3074,7 @@ async def post_quickbooks_callback(
 
     # Update existing connector OR create a fresh one.
     if existing_connector is not None:
-        existing_connector.auth_state = encrypt_auth_state(
-            new_auth_state, require_key=True
-        )
+        existing_connector.auth_state = encrypt_auth_state(new_auth_state)
         existing_connector.subclass_slug = "quickbooks"
         from app.connectors.package_runtime import capture_package_snapshot
 
@@ -3432,9 +3430,7 @@ async def post_gmail_oauth_callback(
         "consent_acknowledged": bool(existing_auth.get("consent_acknowledged")),
     }
     if existing_connector is not None:
-        existing_connector.auth_state = encrypt_auth_state(
-            new_auth_state, require_key=True
-        )
+        existing_connector.auth_state = encrypt_auth_state(new_auth_state)
         package_id = (
             catalog_slug if _shares_oauth_token_url(catalog_slug, "gmail") else "gmail"
         )
@@ -3720,7 +3716,7 @@ async def post_gmail_set_labels(
     new_state["consent_acknowledged"] = bool(consent_acknowledged)
     if consent_acknowledged:
         new_state["consent"] = consent_marker
-    c.auth_state = encrypt_auth_state(new_state, require_key=True)
+    c.auth_state = encrypt_auth_state(new_state)
     await c.save()
     await emit_change_event(
         actor_kind="human",

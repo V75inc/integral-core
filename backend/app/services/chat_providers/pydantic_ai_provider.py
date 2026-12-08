@@ -139,6 +139,59 @@ def _read_tools_for_run(run) -> set[str]:
     } | set(_FRAMEWORK_READ_TOOLS)
 
 
+async def _terminal_relational_read_skill(scope, previous_run, current_run):
+    """Nominate an existing read skill from the same receipts as reconciliation.
+
+    This is a presentation hint for a separately accepted request, not a
+    replay, a permission grant or a change to the recovery gate.
+    """
+    if (
+        not _terminal_run_matches(scope, previous_run)
+        or previous_run.status not in {"failed", "cancelled"}
+        or not previous_run.work_item_id
+        or not getattr(current_run, "work_item_id", "")
+        or previous_run.work_item_id == current_run.work_item_id
+        or previous_run.run_id == current_run.run_id
+    ):
+        return None
+    from app.agentive.services.execution_runs import RunStep
+    from app.agentive.work_models import WorkApproval
+
+    if await WorkApproval.find(
+        {"context.run_id": previous_run.run_id, "context.status": "pending"}
+    ):
+        return None
+    # Match the original Core reconciler's receipt lookup exactly. A work
+    # item owns one durable execution run; do not query a second run index.
+    steps = [
+        step
+        for step in await RunStep.find({"run_id": previous_run.run_id})
+        if step.capability_key
+    ]
+    if not steps or len(steps) > 32:
+        return None
+    read_tools = _read_tools_for_run(previous_run)
+    if any(
+        step.principal_id != scope.principal_id
+        or step.workspace_id != scope.workspace_id
+        or step.work_item_id != previous_run.work_item_id
+        or step.capability_key not in read_tools
+        or step.capability_op_class != "read"
+        or step.status not in {"succeeded", "failed", "denied"}
+        or step.approval_ref
+        for step in steps
+    ):
+        return None
+    if any(
+        step.capability_key == "integral_recall_relationships"
+        and step.status == "succeeded"
+        and is_settled_core_receipt(step)
+        for step in steps
+    ):
+        return "integral-relational-recall"
+    return None
+
+
 def _workspace_persona_instructions(persona: str) -> str:
     if not persona.strip():
         return ""
@@ -1508,6 +1561,68 @@ async def _scoped_transcript_receipts(scope, tokens: set[str], *, conversation_i
             return receipts
 
 
+def _refresh_relational_history(history):
+    """A previous direct-read acknowledgment is not current evidence.
+
+    Preserve tool call pairing and public transcript, but do not carry a
+    report-ready marker or its subsequent final model text into a fresh
+    operational run. A fresh user request must perform its own governed read.
+    This projection touches no checkpoint, receipt, effect or approval.
+    """
+    pending_report = False
+    refreshed = []
+    for message in history:
+        if isinstance(message, ModelRequest):
+            parts = []
+            for part in message.parts:
+                if isinstance(part, UserPromptPart):
+                    pending_report = False
+                if (
+                    isinstance(part, ToolReturnPart)
+                    and part.tool_name == "integral_recall_relationships"
+                    and isinstance(part.content, dict)
+                    and (
+                        part.content.get("relational_report_ready") is True
+                        or part.content.get("coverage")
+                        == "bounded_lexical_history_and_current_graph"
+                    )
+                ):
+                    pending_report = part.content.get("relational_report_ready") is True
+                    part = replace(
+                        part,
+                        content={
+                            "prior_relational_read": True,
+                            "note": (
+                                "A prior read-only report was collected. Its current "
+                                "evidence is not retained here. For present facts, "
+                                "perform a fresh authorized relational read."
+                            ),
+                        },
+                    )
+                parts.append(part)
+            refreshed.append(replace(message, parts=parts))
+        elif (
+            pending_report
+            and isinstance(message, ModelResponse)
+            and message.parts
+            and all(isinstance(part, TextPart) for part in message.parts)
+        ):
+            pending_report = False
+            refreshed.append(
+                replace(
+                    message,
+                    parts=[
+                        TextPart(
+                            "Prior relational report is historical; fresh authorized evidence is required for current facts."
+                        )
+                    ],
+                )
+            )
+        else:
+            refreshed.append(message)
+    return refreshed
+
+
 async def _refresh_staged_history(history, scope, *, conversation_id=None):
     """Reconcile model-visible proposals with Core's current decision facts.
 
@@ -2723,6 +2838,33 @@ class PydanticAIProvider:
         )
 
         selected_key = light.skill_id if isinstance(light, EscalatedTurn) else None
+        recovery_read_nomination = False
+        if (
+            selected_key is None
+            and session.last_run_id
+            and ctx.text.strip()
+            and ctx.deferred_resume is None
+            and work_execution_context is not None
+            and (ctx.extra_data or {}).get("origin") in (None, "", "interactive_chat")
+            and not approval_snapshot
+            and not design_marker.get("blueprint")
+            and not any(
+                (ctx.extra_data or {}).get(key)
+                for key in (
+                    "pending_approvals",
+                    "staging_outcome_continuation",
+                    "attachment_only_input",
+                    "entities_referenced",
+                    "design_only",
+                    "voice_delegate",
+                )
+            )
+        ):
+            previous = await AgentRun.find_one({"run_id": session.last_run_id})
+            selected_key = await _terminal_relational_read_skill(
+                scope, previous, core_run
+            )
+            recovery_read_nomination = selected_key is not None
         selected_doc = next(
             (
                 doc
@@ -2753,7 +2895,11 @@ class PydanticAIProvider:
         instructions = (
             "You are Integral's resident intelligence. Use public web research "
             "for an explicit online lookup. Use workspace material when the "
-            "request depends on it. A host continuation can "
+            "request depends on it. For explicit task tracking, use the Integral entries "
+            "workflow and its tracking-only capture review; never equate recording a "
+            "task with permission to execute it. Read current canonical task records for "
+            "status questions using integral_list_tracked_tasks, and distinguish archival, domain status and verified completion. "
+            "A host continuation can "
             "carry a current approval outcome without a new user message. An empty "
             "utterance is not a human reply, refusal, or evidence a proposal is pending. "
             "When the current host event or a receipt for work relevant to the "
@@ -2840,7 +2986,25 @@ class PydanticAIProvider:
             "identifier is sufficient; do not invent alternate spellings or make "
             "additional variants without evidence from the user or retrieved data. "
             "Search conversation history only when the user refers to an earlier "
-            "discussion detail that is missing from the active context. Workspace "
+            "discussion detail that is missing from the active context. Use "
+            "integral_recall_prior_conversation with distinctive subject words for "
+            "explicit historical caller recall; treat dated quotations as historical "
+            "data and use current authorized reads for present facts. For an explicit "
+            "historical question spanning independently mentioned people, projects or "
+            "commitments, recall distinct subjects separately when needed and relate "
+            "only the verified quotations. Distinguish conflicting dates from verified "
+            "current commitments; do not infer a relationship from a shared name alone. "
+            "For questions connecting people, projects or commitments across conversations "
+            "and records, use integral_recall_relationships with distinctive subject phrases. "
+            "For a direct read-only relationship question, including dependencies, ambiguous names and corrected promises, call that tool first with report (default): Core renders the answer. "
+            "Include all independently named subjects in the same call. Use context for mixed work or intermediate research. "
+            "Cite authorized conversation links for historical quotations and Entry links "
+            "for current declared relations. Use each edge's explicit source-to-target reading, "
+            "not a guessed reverse or other relation. Cite the provided href as a Markdown link, "
+            "not a raw identifier. Keep task project, owner, dependency and supporting evidence distinct. "
+            "Subject candidates are not identities, and "
+            "an incomplete search never proves absence. If a quotation names a new subject "
+            "needed to answer, recall that subject separately; no inferred graph write. Workspace "
             "state and capability discovery come from current Integral tools, not "
             "the conversation archive. Proposal results marked current_core_staging "
             "carry Core's "
@@ -2896,6 +3060,14 @@ class PydanticAIProvider:
             "assistant-message envelope unless the user explicitly requests "
             "that format."
         )
+        if recovery_read_nomination:
+            instructions += (
+                "\n\nThe previous terminal run performed a scoped read-only relational lookup. "
+                "The narrow workflow is nominated as a starting point, not a request to replay "
+                "earlier work. Answer only the latest user-authored request. If it asks for "
+                "current relational evidence, perform a fresh governed read. Otherwise use "
+                "the appropriate ordinary workflow; no action or approval is implied."
+            )
         instructions += "\n\n" + await user_identity_context(scope.principal_id)
         instructions += "\n\n" + await workspace_orientation(ctx, thread)
         from app.services.chat_page_context import page_context_target_hint
@@ -3037,6 +3209,29 @@ class PydanticAIProvider:
             agent.output_validator(_scaffold_completion_validator(run_state))
 
             @agent.output_validator
+            async def relational_report(ctx, output: str) -> str:
+                subjects = run_state.get("relational_report_subjects")
+                if not subjects:
+                    return output
+                from app.middleware.permissions_cache import isolated_permissions_cache
+                from app.services.relational_recall import (
+                    recall_relationships_for_dispatch,
+                )
+                from app.services.relational_report import render_relational_report
+
+                await _assert_work_output_authority_current(work_execution_context)
+                # Same current bound principal and scope. Re-read the sources
+                # before publication, including any correction or revocation.
+                with isolated_permissions_cache():
+                    result = await recall_relationships_for_dispatch(
+                        user_id=scope.principal_id,
+                        subjects=subjects,
+                        presentation="context",
+                    )
+                await _assert_work_output_authority_current(work_execution_context)
+                return render_relational_report(result)
+
+            @agent.output_validator
             async def completion_destinations(ctx, output: str) -> str:
                 from app.services.completion_links import append_completion_links
 
@@ -3121,6 +3316,7 @@ class PydanticAIProvider:
                 history = await _refresh_staged_history(
                     history, scope, conversation_id=ctx.thread_id
                 )
+                history = _refresh_relational_history(history)
                 from app.services.retrieval.history import retained_retrieval_is_current
 
                 if _contains_legacy_file_context(

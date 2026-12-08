@@ -5,10 +5,7 @@
 - **Key configured** → every credential-bearing value (``is_auth_state_secret_key``,
   applied recursively) becomes ``v1:`` AES-256-GCM ciphertext; the rest of the
   dict stays readable.
-- **No key** → it stores plaintext and logs a warning instead of raising, so a
-  key-less install keeps its connector mounts. ``decrypt_auth_state`` passes
-  plaintext through, so rows written before and after a key is configured both
-  read back.
+- **No key** → credential-bearing writes fail closed. Legacy rows remain readable.
 
 Every test sets or clears the key itself. Whether a developer's .env happens to
 carry ``INTEGRAL_CREDENTIAL_ENC_KEY`` (CI has no .env at all) must not decide
@@ -17,8 +14,6 @@ the outcome — that is how the at-rest assertion in
 """
 
 from __future__ import annotations
-
-import logging
 
 import pytest
 
@@ -78,25 +73,9 @@ def test_key_configured_encrypts_every_secret_at_rest(enc_key):
     assert crn.decrypt_auth_state(stored) == _auth_state()
 
 
-def test_no_key_stores_plaintext_warns_and_reads_back(no_enc_key, caplog):
-    """The degraded path is deliberate: plaintext + a warning, never a raise."""
-    with caplog.at_level(logging.WARNING, logger=crn.logger.name):
-        stored = crn.encrypt_auth_state(_auth_state())
-
-    assert stored == _auth_state()
-    warnings = [
-        r
-        for r in caplog.records
-        if r.name == crn.logger.name and r.levelno == logging.WARNING
-    ]
-    assert any("stored in plaintext" in r.getMessage() for r in warnings), warnings
-
-    assert crn.decrypt_auth_state(stored) == _auth_state()
-
-
 def test_mixed_row_reads_back_once_a_key_is_configured(no_enc_key, monkeypatch):
     """A secret written key-less and one written after the key was added coexist."""
-    legacy = crn.encrypt_auth_state({"env": {"MCP_SECRET": _SECRET}})
+    legacy = {"env": {"MCP_SECRET": _SECRET}}
     assert legacy["env"]["MCP_SECRET"] == _SECRET
 
     monkeypatch.setenv("INTEGRAL_CREDENTIAL_ENC_KEY", _TEST_KEY)
@@ -119,12 +98,10 @@ def test_ciphertext_without_its_key_fails_closed(no_enc_key, monkeypatch):
     assert crn.decrypt_auth_state(stored) == {"env": {"MCP_SECRET": ""}}
 
 
-def test_required_encryption_refuses_to_store_sync_tokens_without_key(no_enc_key):
+def test_credentials_require_a_key_but_public_fields_do_not(no_enc_key):
     """Sync writers refuse credential-bearing state without an encryption key."""
     from app.api.errors import ServiceUnavailableError
 
     with pytest.raises(ServiceUnavailableError, match="require encryption"):
-        crn.encrypt_auth_state({"access_token": _SECRET}, require_key=True)
-    assert crn.encrypt_auth_state({"labels": ["inbox"]}, require_key=True) == {
-        "labels": ["inbox"]
-    }
+        crn.encrypt_auth_state({"access_token": _SECRET})
+    assert crn.encrypt_auth_state({"labels": ["inbox"]}) == {"labels": ["inbox"]}

@@ -237,6 +237,35 @@ domains:
           query: {type: string, required: true, desc: "Distinctive historical subject words, not a scope or resource identifier."}
         returns: {coverage: str, statements: array, verified_resource_locators: array, ambiguous: bool, requires_current_lookup: bool}
         privacy: "Bound native WorkItem principal, workspace and profile only; source reauthorized. No unbound MCP or public access."
+      - name: integral_recall_relationships
+        status: existing
+        op_class: read
+        priority: P0
+        summary: >-
+          Discover bounded source-grounded context for people, projects and commitments
+          in separate prior native conversations and current workspace records. Supply
+          one to three distinctive subject phrases, not a whole question. Returns
+          dated caller quotations with conversation links, distinct title candidates,
+          current declared Entry relation edges (up to two hops), and compact mapped
+          task status/evidence. No name-based entity merging or inferred links; historical
+          quotes are not current facts, and missing rows do not prove absence.
+          For a second independently mentioned subject, recall it explicitly. For a direct read-only question use report (default); for intermediate research or mixed requests use context.
+        http: "(bound native conversation; bounded historical and current graph read)"
+        policy_action: entry.read
+        params:
+          subjects:
+            type: array
+            required: true
+            minItems: 1
+            maxItems: 3
+            items: {type: string, desc: "Distinctive subject phrase, max 120 characters."}
+          presentation:
+            type: string
+            enum: [report, context]
+            required: false
+            desc: "Report renders a direct read-only answer with canonical citations. Context returns evidence for intermediate or mixed work."
+        returns: {coverage: str, complete: bool, subjects: array, records: array, relationships: array, tasks: array, note: str}
+        privacy: "Native human conversation only. Every quote and both ends of every current declared relation reauthorized; no installed-App generic queries."
       - name: integral_get_page_context
         status: existing
         op_class: read
@@ -296,7 +325,7 @@ domains:
           title: Accessible workspaces
           terms: where am i current workspace workspaces membership
           collection: workspaces
-          label_field: name
+          display_key: name
           mark_current_workspace: true
           page_limit: true
         privacy: "Membership-filtered. PC-2: listing a workspace != reading inside it."
@@ -349,7 +378,7 @@ domains:
           title: Visible apps here
           terms: list apps application applications app workspace installed available
           collection: apps
-          label_field: name
+          display_key: name
           page_limit: true
         privacy: "Per-app role cascade (I-ROLE-01). PC-3, PC-4."
       - name: integral_get_app
@@ -416,7 +445,7 @@ domains:
           title: Visible tracks here
           terms: tracks track tables lists records find structure
           collection: tracks
-          label_field: title
+          display_key: title
           page_limit: true
         privacy: "Permission-filtered per track. PC-3, PC-4."
       - name: integral_get_track_schema
@@ -1486,7 +1515,7 @@ domains:
         http: "(conversation control)"
         params:
           target_app_id: {type: string, required: false, desc: "For an approved addition to an existing App, supply its real ID from integral_list_apps. The first operation must create a Track in that App; do not create the App again."}
-          operations: {type: array, required: true, items: {type: object}, desc: "Ordered array of {tool, args}. ONLY these tool names are valid: integral_create_app, integral_register_track_template, integral_create_app_track, integral_create_tag, integral_save_view, integral_create_entry, integral_create_dashboard, integral_author_skill, integral_schedule_task. New App: first create_app, then create_app_track with app_id '{{app.id}}'. Existing App: first create_app_track with the real app_id and optional top-level target_app_id; never create a second App. Put fields inline in create_app_track.args.entry_types. Use published argument names name, description, and save_view.args.config; Wiki needs config.parent_field naming a relation field. Never use integral_author_model inside this plan: it creates a detached library package. Use '{{track.id:Name}}' and '{{entry.id:Title}}' for backward references. App and Track names must occur in the approved proposal. At most 64 operations. The server adds a table only when the approved design asks for one and a dashboard only when the design asks for one and the plan omits it; it never invents demo records. Every entry the design names must appear as integral_create_entry. Put each Track's tag groups inline in create_app_track.args.taxonomy; a seed lists tag names in args.tags; a view filters by tag with {field: 'tags', operator: 'eq', value: '{{tag.id:Name}}'}. Use integral_create_tag with track_id '{{track.id:Name}}' only for a tag added outside the inline groups. For a per-record detail Track (expansion reference), first integral_register_track_template with app_id '{{app.id}}', name and entry_types, then on the parent Track a relation field {target: 'track', target_track_template: '<slug of the template name>'}; seeds leave that field out, since each parent entry gets its own detail Track when it is created."}
+          operations: {type: array, required: true, items: {type: object}, desc: "Ordered array of {tool, args}. ONLY these tool names are valid: integral_create_app, integral_register_track_template, integral_create_app_track, integral_create_tag, integral_save_view, integral_create_entry, integral_create_dashboard, integral_author_skill, integral_schedule_task. New App: first create_app, then create_app_track with app_id '{{app.id}}'. Existing App: first create_app_track with the real app_id and optional top-level target_app_id; never create a second App. Put fields inline in create_app_track.args.entry_types. For a reviewed relation into another existing App, include the approved relation.target_app, relation.allow_cross_app=true, and relation.resolution in the field spec; retain the target Track and EntryType declarations. Use published argument names name, description, and save_view.args.config; Wiki needs config.parent_field naming a relation field. Never use integral_author_model inside this plan: it creates a detached library package. Use '{{track.id:Name}}' and '{{entry.id:Title}}' for backward references. App and Track names must occur in the approved proposal. At most 64 operations. The server adds a table only when the approved design asks for one and a dashboard only when the design asks for one and the plan omits it; it never invents demo records. Every entry the design names must appear as integral_create_entry. Put each Track's tag groups inline in create_app_track.args.taxonomy; a seed lists tag names in args.tags; a view filters by tag with {field: 'tags', operator: 'eq', value: '{{tag.id:Name}}'}. Use integral_create_tag with track_id '{{track.id:Name}}' only for a tag added outside the inline groups. For a per-record detail Track (expansion reference), first integral_register_track_template with app_id '{{app.id}}', name and entry_types, then on the parent Track a relation field {target: 'track', target_track_template: '<slug of the template name>'}; seeds leave that field out, since each parent entry gets its own detail Track when it is created."}
         returns: { _kind: str, applied: bool, execute_result: object, error_code: str }
       - name: integral_commit_batch
         status: existing
@@ -1514,6 +1543,55 @@ domains:
         http: "(conversation control)"
         params: {}
         returns: { cancelled: bool }
+      - name: integral_list_tracked_tasks
+        status: existing
+        op_class: read
+        priority: P0
+        summary: >-
+          Read current published task records (including explicit status, owner/project links,
+          direct dependency state, recorded blockers and verified completion evidence).
+          Native conversation only, current workspace and ordinary read permissions.
+          Installed App records require declared App reads, not this generic tool.
+          Use for outstanding task questions; never treat archived as completed or unknown as done.
+        http: "(native conversation current task projection)"
+        policy_action: entry.read
+        params:
+          limit: {type: integer, optional: true, default: 10, min: 1, max: 10}
+          cursor: {type: string, optional: true, desc: "Continuation from the prior page."}
+          track_id: {type: string, optional: true, desc: "Optional current authorized Track ID."}
+        returns: {items: list, next_cursor: str, coverage: str, note: str}
+      - name: integral_capture_tasks
+        status: existing
+        op_class: propose
+        priority: P1
+        summary: >-
+          Capture one to ten explicitly requested tasks as one review in the active native conversation.
+          Only use published task_semantics types returned by current Track schema reads.
+          Records outcomes, explicit due dates and requested context. No assignment, execution, schedule,
+          or external effect is authorized. Do not capture an ordinary question or unrelated requested action.
+          For corrections to an existing task use the ordinary Entry update workflow. If a pending capture
+          needs changes, reject it and request a fresh review.
+        http: "(native conversation proposal; canonical Entry batch)"
+        policy_action: entry.create
+        staging_kind: batch
+        params:
+          tasks:
+            type: array
+            required: true
+            minItems: 1
+            maxItems: 10
+            items:
+              type: object
+              required: [track_id, entry_type_id, outcome]
+              additionalProperties: false
+              properties:
+                track_id: {type: string}
+                entry_type_id: {type: string}
+                outcome: {type: string}
+                due_date: {type: string, desc: "Explicit ISO date only. Leave absent if unresolved."}
+                notes: {type: string, desc: "Only requested context, qualifiers or uncertainties to store on this task; not an entire private conversation."}
+        returns: { staged_token: str, preview: object }
+        privacy: "Requires a server-bound interactive native caller turn. Current published task declarations, scope and per-record create policy checked at staging and execution. Never creates a resident assignment or grants task execution."
       - name: integral_bulk_update_entries
         status: existing
         op_class: propose
@@ -2208,12 +2286,12 @@ domains:
         http: "GET /api/apps/{app_id}/dashboards/suggest"
         policy_action: app.read
         params: { app_id: {type: string, required: true} }
-        returns: { name: str, widgets: list, rationale: str, home: "object|null" }
+        returns: { name: str, layout: object, widgets: list, rationale: str, sources: list, home: "object|null" }
       - name: integral_create_dashboard
         status: existing
         op_class: propose
         priority: P2
-        summary: "Create a NEW app dashboard WITH widgets (charts, KPI tiles, digests). Stages for approval. Prefer integral_suggest_dashboard first. Use integral_update_dashboard instead when a board already exists."
+        summary: "Create a NEW app dashboard WITH widgets (charts, KPI tiles, digests). Stages for approval. Use integral_suggest_dashboard once for source bindings. If the user explicitly asks for a new or second named dashboard, create it even when another board exists; set is_default false to preserve the existing default. Only use integral_update_dashboard when the requested action targets an existing board. Reuse already grounded fields and palette; do not repeat successful metadata reads."
         http: "POST /api/apps/{app_id}/dashboards"
         policy_action: app.update
         staging_kind: create_dashboard
@@ -2228,7 +2306,7 @@ domains:
         status: existing
         op_class: propose
         priority: P2
-        summary: "Adjust / edit / update an existing dashboard — add or remove widgets, change layout, rename, bar/pie/line charts, KPI tiles. Stages for approval. Prefer over create when a board already exists; pass the full widgets list."
+        summary: "Adjust / edit / update an existing dashboard — add or remove widgets, change layout, rename, bar/pie/line charts, KPI tiles. Stages for approval. Use only when the user requests a change to an existing board; never substitute for an explicitly requested new dashboard. Pass the full widgets list."
         http: "PATCH /api/apps/{app_id}/dashboards/{dashboard_id}"
         policy_action: app.update
         staging_kind: update_dashboard

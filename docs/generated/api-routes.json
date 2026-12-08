@@ -213,7 +213,7 @@
     ],
     "source": "backend/app/agentive/api/channels.py",
     "handler": "disable_whatsapp_channel_binding_endpoint",
-    "line": 773
+    "line": 776
   },
   {
     "path": "/agentive/channels/whatsapp/verify-initiate",
@@ -240,7 +240,7 @@
     ],
     "source": "backend/app/agentive/api/channels.py",
     "handler": "whatsapp_channel_webhook",
-    "line": 820
+    "line": 823
   },
   {
     "path": "/agentive/chat/message",
@@ -1536,7 +1536,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "list_native_chat_profiles",
-    "line": 1244
+    "line": 1284
   },
   {
     "path": "/chat/providers",
@@ -1545,7 +1545,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "list_providers",
-    "line": 1022
+    "line": 1062
   },
   {
     "path": "/chat/providers/{provider_id}/agents",
@@ -1554,7 +1554,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "list_provider_agents",
-    "line": 1108
+    "line": 1148
   },
   {
     "path": "/chat/runs/{run_id}/qualification-export",
@@ -1563,7 +1563,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "export_qualification_run",
-    "line": 1034
+    "line": 1074
   },
   {
     "path": "/chat/threads",
@@ -1572,7 +1572,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "list_threads",
-    "line": 1133
+    "line": 1173
   },
   {
     "path": "/chat/threads",
@@ -1581,7 +1581,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "create_thread",
-    "line": 1265
+    "line": 1305
   },
   {
     "path": "/chat/threads/{thread_id}",
@@ -1590,7 +1590,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "delete_thread",
-    "line": 1689
+    "line": 1729
   },
   {
     "path": "/chat/threads/{thread_id}",
@@ -1599,7 +1599,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "get_thread",
-    "line": 1346
+    "line": 1386
   },
   {
     "path": "/chat/threads/{thread_id}",
@@ -1608,7 +1608,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "rename_thread",
-    "line": 1674
+    "line": 1714
   },
   {
     "path": "/chat/threads/{thread_id}/activity",
@@ -1617,7 +1617,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "thread_activity",
-    "line": 1417
+    "line": 1457
   },
   {
     "path": "/chat/threads/{thread_id}/agent-turn",
@@ -1626,7 +1626,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "agent_turn",
-    "line": 3464
+    "line": 3504
   },
   {
     "path": "/chat/threads/{thread_id}/artifacts/{key}/download",
@@ -1635,7 +1635,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "download_document_draft",
-    "line": 1621
+    "line": 1661
   },
   {
     "path": "/chat/threads/{thread_id}/artifacts/{key}/preview",
@@ -1644,7 +1644,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "preview_document_draft",
-    "line": 1579
+    "line": 1619
   },
   {
     "path": "/chat/threads/{thread_id}/attachments/{attachment_id}/review",
@@ -1653,7 +1653,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "review_chat_attachment",
-    "line": 1539
+    "line": 1579
   },
   {
     "path": "/chat/threads/{thread_id}/cancel",
@@ -1662,7 +1662,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "cancel_thread",
-    "line": 3738
+    "line": 3778
   },
   {
     "path": "/chat/threads/{thread_id}/follow-ups",
@@ -1671,7 +1671,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "get_thread_follow_ups",
-    "line": 1463
+    "line": 1503
   },
   {
     "path": "/chat/threads/{thread_id}/follow-ups",
@@ -1680,7 +1680,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "post_thread_follow_up",
-    "line": 1481
+    "line": 1521
   },
   {
     "path": "/chat/threads/{thread_id}/follow-ups/resume",
@@ -1689,7 +1689,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "resume_thread_follow_ups",
-    "line": 1504
+    "line": 1544
   },
   {
     "path": "/chat/threads/{thread_id}/follow-ups/{client_request_id}",
@@ -1698,7 +1698,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "delete_thread_follow_up",
-    "line": 1518
+    "line": 1558
   },
   {
     "path": "/chat/threads/{thread_id}/harness-sessions/{session_id}/export",
@@ -1707,7 +1707,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "export_harness_session_for_thread",
-    "line": 1066
+    "line": 1106
   },
   {
     "path": "/chat/threads/{thread_id}/mandate-reviews",
@@ -1716,7 +1716,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "list_chat_mandate_reviews",
-    "line": 620
+    "line": 660
   },
   {
     "path": "/chat/threads/{thread_id}/mandate-reviews",
@@ -1725,7 +1725,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "propose_chat_mandate_review",
-    "line": 650
+    "line": 690
   },
   {
     "path": "/chat/threads/{thread_id}/mandate-reviews/entry-read",
@@ -1734,7 +1734,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "propose_chat_entry_read_mandate",
-    "line": 663
+    "line": 703
   },
   {
     "path": "/chat/threads/{thread_id}/messages",
@@ -1743,7 +1743,16 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "send_message",
-    "line": 2454
+    "line": 2494
+  },
+  {
+    "path": "/chat/threads/{thread_id}/review-reply",
+    "methods": [
+      "POST"
+    ],
+    "source": "backend/app/api/ai_chat.py",
+    "handler": "reply_to_chat_review",
+    "line": 620
   },
   {
     "path": "/chat/threads/{thread_id}/system-message",
@@ -1752,7 +1761,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "append_system_message",
-    "line": 3789
+    "line": 3829
   },
   {
     "path": "/chat/threads/{thread_id}/work-items/{work_item_id}/cancel",
@@ -1761,7 +1770,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "cancel_chat_turn",
-    "line": 992
+    "line": 1032
   },
   {
     "path": "/chat/threads/{thread_id}/work-items/{work_item_id}/events",
@@ -1770,7 +1779,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "replay_chat_turn_events",
-    "line": 902
+    "line": 942
   },
   {
     "path": "/chat/threads/{thread_id}/work-items/{work_item_id}/mandate-review",
@@ -1779,7 +1788,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "get_chat_mandate_review",
-    "line": 744
+    "line": 784
   },
   {
     "path": "/chat/threads/{thread_id}/work-items/{work_item_id}/mandate-review/approve",
@@ -1788,7 +1797,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "approve_chat_mandate_review",
-    "line": 793
+    "line": 833
   },
   {
     "path": "/chat/threads/{thread_id}/work-items/{work_item_id}/mandate-review/reject",
@@ -1797,7 +1806,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "reject_chat_mandate_review",
-    "line": 778
+    "line": 818
   },
   {
     "path": "/chat/threads/{thread_id}/work-items/{work_item_id}/mandate-review/run",
@@ -1806,7 +1815,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "run_chat_mandate_review",
-    "line": 808
+    "line": 848
   },
   {
     "path": "/chat/threads/{thread_id}/work-items/{work_item_id}/mandate-review/stop",
@@ -1815,7 +1824,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "stop_chat_mandate_review",
-    "line": 821
+    "line": 861
   },
   {
     "path": "/chat/threads/{thread_id}/work-items/{work_item_id}/stream",
@@ -1824,7 +1833,7 @@
     ],
     "source": "backend/app/api/ai_chat.py",
     "handler": "stream_chat_turn_events",
-    "line": 945
+    "line": 985
   },
   {
     "path": "/admin/chat-limits",
@@ -4327,6 +4336,33 @@
     "source": "backend/app/api/tags.py",
     "handler": "get_tag_tree",
     "line": 447
+  },
+  {
+    "path": "/tasks",
+    "methods": [
+      "GET"
+    ],
+    "source": "backend/app/api/tasks.py",
+    "handler": "get_tasks",
+    "line": 33
+  },
+  {
+    "path": "/tasks",
+    "methods": [
+      "POST"
+    ],
+    "source": "backend/app/api/tasks.py",
+    "handler": "create_task",
+    "line": 56
+  },
+  {
+    "path": "/tasks/destinations",
+    "methods": [
+      "GET"
+    ],
+    "source": "backend/app/api/tasks.py",
+    "handler": "get_task_destinations",
+    "line": 47
   },
   {
     "path": "/tools/{tool_key}",

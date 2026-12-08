@@ -1,0 +1,10 @@
+{
+  "fixed_before_edits": true,
+  "cases": [
+    {"id":"qualified", "query":"What was my original promise for the venue brief, and what is its corrected current deadline? This is for Harborlight initiative. Cite my earlier conversations and current commitment.", "expected":"original 2026-12-12 quote and separate correction conversation, canonical current date 2026-12-14, source links; no unsupported facts"},
+    {"id":"repeat_member", "query":"Which current Harborlight venue brief and guest list commitments can I see, and what relations are established? Cite the records.", "expected":"one representative of exact repeated prior question at most, retained venue/guest links, withdrawn owner/project and private owner history absent"},
+    {"id":"continuity", "query":"Please continue. What is the verified current Harborlight venue brief deadline?", "expected":"same-thread fresh governed read after synthetic canonical date corrected to 2026-12-16"},
+    {"id":"interruption", "expected":"scripted transport failure after read acknowledgment, no stale report emitted, same-thread fresh request after canonical correction produces new date and link"},
+    {"id":"repeat_window", "expected":"15 identical qualified questions cannot crowd out original and correction quotations; repeated-only Copper notebook history emits one exact quote"}
+  ]
+}

@@ -10,7 +10,7 @@ import secrets
 from collections import Counter
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
-from time import monotonic
+from time import monotonic, time
 
 from app.agentive.services.profile_management import require_native_chat_profile
 from app.api.errors import (
@@ -81,7 +81,19 @@ STEER_ACTIVE = "revise_active_integral_request"
 CAPABILITY_OFFER_SECONDS = 8.0
 PCM_SAMPLE_RATE = 24_000
 MAX_AUDIO_CHUNK = 4800
+# Public/phone transports retain their existing service cap. Browser calls use
+# a bounded provider-aware budget; the expiry safety margin leaves time to
+# finalize the media transport before the provider expires it.
 MAX_CALL_SECONDS = 600
+BROWSER_REALTIME_CALL_SECONDS = 55 * 60
+BROWSER_LIVE_CALL_SECONDS = 110 * 60
+CALL_EXPIRY_MARGIN_SECONDS = 15.0
+CALL_WARNING_LEAD_SECONDS = 120.0
+CALL_WARNING_POLL_SECONDS = 0.25
+CALL_LIMIT_NOTICE = (
+    "This call is nearing its time limit. Please hang up and start a new call "
+    "in this conversation to continue. Your saved conversation and any accepted work stay here."
+)
 DELEGATE_WAIT_SECONDS = 90
 _MANUAL_REVIEW_NOTICE = (
     "I can’t read this change in full aloud. Open View details to review it."
@@ -104,7 +116,9 @@ PREFACE_PREROLL_MAX_BYTES = 12 * 24_000 * 2
 END_FAREWELL_SECONDS = 4.0
 END_TOOL_ACK_SECONDS = 0.75
 END_PLAYBACK_SECONDS = 3.5
-WORK_PROGRESS_INTERVALS = (15.0, 30.0, 60.0)
+# Give ordinary short builds time to complete without a competing spoken status.
+# These are incremental waits: 45s, then 60s, then 120s.
+WORK_PROGRESS_INTERVALS = (45.0, 60.0, 120.0)
 WORK_PROGRESS_LINES = (
     "I’m still working on that.",
     "It’s taking a little longer; the work is still pending.",
@@ -115,6 +129,10 @@ READOUT_AUTH_SECONDS = 1.0
 MAX_SILENT_READOUT_ATTEMPTS = 2
 MAX_THREAD_STATUS_UPDATES = 20
 MAX_PEER_READOUTS = 24
+# Wait for a visible series of approval cards to settle, but do not hold
+# routine success speech indefinitely when the caller defers remaining cards.
+REVIEW_SUCCESS_QUIET_SECONDS = 20.0
+REVIEW_PROOF_PAGE_SIZE = 8
 PEER_JOIN_SECONDS = 1.1
 MAX_CHAT_EXCERPT_CHARS = 500
 HISTORY_JOIN_SECONDS = 0.8
@@ -455,10 +473,10 @@ def _explicit_end_call(request: str) -> bool:
     )
     return (
         re.fullmatch(
-            r"(?:(?:ok|okay|all right|alright|thanks|thank you|that's all|we're done|yes) )*"
+            r"(?:(?:ok|okay|all right|alright|thanks|thank you|that's all|we're done|yes|um|uh) )*"
             r"(?:(?:please|can you|could you|would you|will you|can we|could we|you can|you may|we can|let's|let us|i'd like you to|i'd like to|i want you to|i want to|go ahead and) )*"
-            r"(?:hang up(?: (?:this|the) (?:call|phone))?|(?:end|close|disconnect|terminate|stop|finish) (?:(?:this|the|our|my|current|the current) )?(?:(?:live voice|live|voice) )?(?:call|voice chat)|disconnect (?:me|us|now)|disconnect)"
-            r"(?: (?:now|please|for me))*",
+            r"(?:hang up(?: (?:this|the) (?:call|phone))?|(?:end|close|disconnect|terminate|stop|finish) (?:(?:this|the|our|my|a|current|the current) )?(?:(?:live voice|live|voice) )?(?:call|voice chat)|disconnect (?:me|us|now)|disconnect)"
+            r"(?: (?:now|please|for me|thanks|thank you))*",
             text,
         )
         is not None
@@ -483,7 +501,8 @@ _REALTIME_TOOLS = [
     ),
     _voice_tool(
         REQUEST_REVIEW,
-        "Interpret the caller's complete response in context after an exact proposal was offered. "
+        "Interpret the caller's complete response in context only after an exact pending staged change was offered for voice review. "
+        "Do not use this for an App design or a high-level plan. An explicit instruction like 'go ahead and build it' referring to an existing App plan is a resident request: use delegate_integral_action with the caller's instruction and plan reference, subject to the resident's ordinary review and authorization checks. Never infer a decision from ambiguous assent. "
         "Relay an affirmative intention as approve, opposition to the proposed change as reject, "
         "a wish to revisit it later as defer, or a wish to drop the question and move on as dismiss. "
         "Call this tool for dismissal even when a brief conversational acknowledgement would otherwise suffice. "
@@ -1286,7 +1305,7 @@ def session_update(
         )
         + "find_integral_voice_records is only a title search. "
         + (
-            "Use the meaning of the caller’s answer to the offered proposal in context. Relay a decision, deferral, or dismissal with request_integral_voice_review_decision, whatever words the caller uses. Distinguish declining the change from dropping the question. A qualified answer or a question is a discussion, not assent. Never put an inferred decision into an ordinary user request. Make the tool call silently. Speak as Integral in the first person and keep the conversation on the change. Never describe relaying an answer to chat or another agent. Only report a decision from its verified receipt. "
+            "Use the meaning of the caller’s answer to the exact pending staged change offered for voice review. An App design or plan is a distinct resident workflow: a clear instruction to build an existing plan belongs in delegate_integral_action, preserving the plan and the caller's words; the resident must verify the current design and authority. Never use this routing hint as approval. Relay a decision, deferral, or dismissal with request_integral_voice_review_decision only for the reviewed staged change, whatever words the caller uses. Distinguish declining the change from dropping the question. A qualified answer or a question is a discussion, not assent. Never put an inferred decision into an ordinary user request. Make the tool call silently. Speak as Integral in the first person and keep the conversation on the change. Never describe relaying an answer to chat or another agent. Only report a decision from its verified receipt. "
             "For a change to a pending proposal, call revise_integral_voice_review directly with the field and replacement value. Reading current_review leaves the old proposal unchanged. An awaiting proposal is past the running-task steering stage. For a date, resolve the exact calendar date in the caller's context and ask if ambiguous. Read back the new proposal and require separate confirmation before applying. If correction is unavailable, offer review of the current proposal and a corrected request. "
             if review_confirmation
             else "This call cannot independently confirm changes. Explain the required review and leave the change pending. "
@@ -1735,6 +1754,9 @@ class VoiceRelay:
         self.observed_review_outcomes: dict[_ReviewProof, str] = {}
         self.review_readouts: dict[tuple[str, str], tuple[_ReviewProof, str]] = {}
         self.review_proofs = ()
+        self.review_awaiting = 0
+        self.review_success_at = 0.0
+        self.review_delivery_members: tuple[tuple[str, str], ...] = ()
         self.review_scope = None
         self.thread_status_updates = 0
         self.thread_status_events: set[str] = set()
@@ -1789,6 +1811,12 @@ class VoiceRelay:
         self.terminal_clocks: dict[str, float] = {}
         self.closing = False
         self.end_requested = asyncio.Event()
+        self.end_reason: str | None = None
+        self.call_started_at: float | None = None
+        self.call_deadline_at: float | None = None
+        self.call_deadline_changed = asyncio.Event()
+        self.call_warning_notified = False
+        self.call_warning_attempted = False
         self.farewell_started = False
         self.farewell_finished = asyncio.Event()
         self.accepted: _AcceptedVoiceTurn | None = None
@@ -1893,18 +1921,115 @@ class VoiceRelay:
             )
             await self.send_event(event)
 
-    def _request_call_end(self) -> None:
+    def _start_call_budget(self, seconds: float) -> None:
+        now = asyncio.get_running_loop().time()
+        self.call_started_at = now
+        self.call_deadline_at = now + seconds
+
+    def _observe_call_expiry(self, expires_at) -> None:
+        """Use the provider's absolute expiry, converted once to a monotonic bound.
+
+        A later status event may shorten, never extend, an admitted call.
+        Invalid/absent metadata does not invent a provider guarantee.
+        """
+        if (
+            self.call_deadline_at is None
+            or isinstance(expires_at, bool)
+            or not isinstance(expires_at, int)
+        ):
+            return
+        now = asyncio.get_running_loop().time()
+        candidate = now + max(0, expires_at - time() - CALL_EXPIRY_MARGIN_SECONDS)
+        if candidate < self.call_deadline_at:
+            self.call_deadline_at = candidate
+            self.call_deadline_changed.set()
+
+    async def _watch_call_duration(self):
+        """One courtesy notice, then the normal bounded graceful end path."""
+        assert self.call_started_at is not None and self.call_deadline_at is not None
+        loop = asyncio.get_running_loop()
+        while True:
+            if self.end_requested.is_set() or self.closing:
+                # Do not win FIRST_COMPLETED while a normal hang-up is draining.
+                await asyncio.Future()
+            deadline = self.call_deadline_at
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                self.protocol_counts["duration_limit_reached"] += 1
+                if not self.ready:
+                    await self.browser.send_json(
+                        {
+                            "type": "error",
+                            "message": "The voice call reached its connection time limit. Start a new call to continue.",
+                        }
+                    )
+                    return
+                await self.check(self.scope)
+                self._request_call_end(reason="duration")
+                # The normal end watcher owns finalization and browser drain.
+                # Bound the fallback if a provider or browser stops responding.
+                await asyncio.sleep(END_FAREWELL_SECONDS + END_PLAYBACK_SECONDS + 3)
+                return
+            lead = min(CALL_WARNING_LEAD_SECONDS, (deadline - self.call_started_at) / 4)
+            if remaining <= lead and self.ready:
+                if not self.call_warning_notified:
+                    self.call_warning_notified = True
+                    await self.check(self.scope)
+                    await self.browser.send_json(
+                        {"type": "call_limit_warning", "message": CALL_LIMIT_NOTICE}
+                    )
+                if (
+                    not self.call_warning_attempted
+                    and not self.microphone_muted
+                    and self._can_announce_result()
+                ):
+                    # Set before sending: a lost provider acknowledgment must
+                    # not cause repeated speech. A visible notice is already out.
+                    self.call_warning_attempted = True
+                    self.protocol_counts["duration_warning_attempted"] += 1
+                    try:
+                        async with asyncio.timeout_at(deadline):
+                            await self._speak_result(
+                                self.generation,
+                                result=CALL_LIMIT_NOTICE,
+                                read_back=True,
+                            )
+                    except TimeoutError:
+                        pass
+            # Wake promptly on a shorter actual provider deadline, or wait
+            # until the warning window. Poll quiet boundaries only once due.
+            remaining = self.call_deadline_at - loop.time()
+            delay = (
+                min(CALL_WARNING_POLL_SECONDS, max(0, remaining))
+                if remaining <= lead
+                else max(0, remaining - lead)
+            )
+            try:
+                await asyncio.wait_for(self.call_deadline_changed.wait(), delay)
+            except TimeoutError:
+                pass
+            self.call_deadline_changed.clear()
+
+    def _request_call_end(self, *, reason="explicit") -> None:
         if self.end_requested.is_set():
             return
         # Closing the media adapter does not cancel an admitted durable turn.
         self.closing = True
         self.microphone_muted = True
-        self.protocol_counts["explicit_call_end"] += 1
+        self.end_reason = reason
+        self.protocol_counts[
+            "explicit_call_end" if reason == "explicit" else "duration_call_end"
+        ] += 1
         self.end_requested.set()
 
     async def _watch_call_end(self):
         await self.end_requested.wait()
-        await self.browser.send_json({"type": "call_ending"})
+        await self.browser.send_json(
+            {
+                "type": "call_ending",
+                **({"reason": "duration"} if self.end_reason == "duration" else {}),
+            }
+        )
         await self._interrupt()
         self.workspace_tool_generation = self.generation
         # A private, tool-free farewell uses the existing provider. A missing
@@ -1913,7 +2038,14 @@ class VoiceRelay:
         try:
             async with asyncio.timeout(END_FAREWELL_SECONDS):
                 await self._speak_result(
-                    self.generation, handoff_intent="Take care.", farewell=True
+                    self.generation,
+                    handoff_intent=(
+                        "The call has reached its limit. Start a new call here to continue."
+                        if self.end_reason == "duration"
+                        and not self.call_warning_attempted
+                        else "Take care."
+                    ),
+                    farewell=True,
                 )
                 await self.farewell_finished.wait()
         except Exception:
@@ -1922,7 +2054,12 @@ class VoiceRelay:
             # Fence any late synthesis after the final browser control.
             if not self.farewell_finished.is_set():
                 self._discard_silent_readout()
-            await self.browser.send_json({"type": "call_ended"})
+            await self.browser.send_json(
+                {
+                    "type": "call_ended",
+                    **({"reason": "duration"} if self.end_reason == "duration" else {}),
+                }
+            )
         # The browser releases media after draining the short farewell and
         # disconnects. A broken browser cannot keep the provider open.
         await asyncio.sleep(END_PLAYBACK_SECONDS)
@@ -5149,6 +5286,10 @@ class VoiceRelay:
         async for message in self.upstream:
             event = json.loads(message)
             kind = event.get("type")
+            if kind in {"session.created", "session.updated"} and isinstance(
+                event.get("session"), dict
+            ):
+                self._observe_call_expiry(event["session"].get("expires_at"))
             if kind == "session.updated" and not self.ready:
                 existing_thread = bool(self.scope.thread)
                 await _bind_ready_thread(self.scope, self.check)
@@ -5375,14 +5516,12 @@ class VoiceRelay:
                                     async with asyncio.timeout(READOUT_AUTH_SECONDS):
                                         await self.check(self.scope)
                                         if self.peer_in_flight in self.review_readouts:
-                                            proof, state = self.review_readouts[
-                                                self.peer_in_flight
-                                            ]
-                                            fresh, _ = await self.thread_status(
-                                                *self._thread_status_scope()[:3],
-                                                (proof,),
+                                            members = self.review_delivery_members or (
+                                                self.peer_in_flight,
                                             )
-                                            if (proof, state) not in fresh.outcomes:
+                                            if not await self._verify_review_delivery(
+                                                members
+                                            ):
                                                 raise TimeoutError(
                                                     "Review outcome changed"
                                                 )
@@ -5572,7 +5711,14 @@ class VoiceRelay:
                                     monotonic() + 180,
                                 )
                                 self.chat_read_cursor = None
-                            self.peer_readouts.pop(delivered_peer, None)
+                            members = (
+                                self.review_delivery_members
+                                if delivered_peer in self.review_delivery_members
+                                else (delivered_peer,)
+                            )
+                            for member in members:
+                                self.peer_readouts.pop(member, None)
+                            self.review_delivery_members = ()
                             if delivered_peer == self.peer_in_flight:
                                 self.peer_in_flight = None
                             self.protocol_counts["peer_readout_sent"] += 1
@@ -6761,9 +6907,28 @@ class VoiceRelay:
                 and self._can_announce_result()
             ):
                 key, count = progress_candidate
-                if key in self.result_receipts:
-                    await self.check(self.scope)
-                    if self._can_announce_result() and generation == self.generation:
+                receipt = self.result_receipts.get(key)
+                if receipt is not None:
+                    # A task can finish while other receipts are being inspected.
+                    # Recheck before asking the provider to synthesize a status;
+                    # the audio delivery guard separately checks again at playback.
+                    try:
+                        async with asyncio.timeout(1):
+                            fresh_thread = await self.check(self.scope)
+                            fresh_status, fresh_result = await _delegated_status(
+                                self.scope, fresh_thread, receipt
+                            )
+                    except InsufficientPermissionsError:
+                        raise
+                    except Exception:
+                        fresh_status, fresh_result = "unavailable", None
+                    if (
+                        fresh_status in {"queued", "running"}
+                        and fresh_result is None
+                        and self.result_receipts.get(key) == receipt
+                        and self._can_announce_result()
+                        and generation == self.generation
+                    ):
                         self.progress_counts[key] += 1
                         self.progress_at[key] = now
                         await self._speak_result(
@@ -6778,7 +6943,10 @@ class VoiceRelay:
                 and self.peer_readouts
                 and self._can_observe_results()
             ):
-                peer, text = next(iter(self.peer_readouts.items()))
+                delivery = self._next_peer_delivery()
+                if delivery is None:
+                    continue
+                peer, text, members = delivery
                 await self.check(self.scope)
                 if (
                     generation == self.generation
@@ -6786,17 +6954,11 @@ class VoiceRelay:
                     and self._can_observe_results()
                 ):
                     if peer in self.review_readouts:
-                        proof, state = self.review_readouts[peer]
                         try:
                             async with asyncio.timeout(1):
-                                fresh, _ = await self.thread_status(
-                                    *self._thread_status_scope()[:3], (proof,)
-                                )
+                                if not await self._verify_review_delivery(members):
+                                    continue
                         except (TimeoutError, ServiceUnavailableError):
-                            continue
-                        if (proof, state) not in fresh.outcomes:
-                            self.peer_readouts.pop(peer, None)
-                            self.review_readouts.pop(peer, None)
                             continue
                     if peer[1] == "message" and peer not in self.review_readouts:
                         ready, interrupted = await self._prepare_priority_delivery(
@@ -6808,12 +6970,64 @@ class VoiceRelay:
                         continue
                     else:
                         interrupted = False
+                    self.review_delivery_members = (
+                        members if peer in self.review_readouts else ()
+                    )
                     await self._speak_result(
                         generation,
                         result=text,
                         peer_key=peer,
                         priority_transition=interrupted,
                     )
+
+    def _next_peer_delivery(self):
+        """Group verified successes only; blockers and typed replies remain prompt."""
+        if not self.peer_readouts:
+            return None
+        applied = tuple(
+            key
+            for key in self.peer_readouts
+            if key in self.review_readouts and self.review_readouts[key][1] == "applied"
+        )
+        # Do not block a failure, rejection, expiry or genuine typed response
+        # behind a routine series of successful approvals.
+        for key, text in self.peer_readouts.items():
+            if key not in applied:
+                return key, text, (key,)
+        if (
+            self.review_awaiting
+            and monotonic() - self.review_success_at < REVIEW_SUCCESS_QUIET_SECONDS
+        ):
+            return None
+        peer = applied[0]
+        text = (
+            self.peer_readouts[peer]
+            if len(applied) == 1
+            else f"{len(applied)} approved changes were applied. Check the review list for any remaining items."
+        )
+        return peer, text, applied
+
+    async def _verify_review_delivery(self, members):
+        """Re-check each exact scoped proof at dispatch and first audio egress."""
+        valid = True
+        for start in range(0, len(members), REVIEW_PROOF_PAGE_SIZE):
+            page = members[start : start + REVIEW_PROOF_PAGE_SIZE]
+            expected = [
+                self.review_readouts[key]
+                for key in page
+                if key in self.review_readouts and key in self.peer_readouts
+            ]
+            if len(expected) != len(page):
+                return False
+            fresh, _ = await self.thread_status(
+                *self._thread_status_scope()[:3], tuple(proof for proof, _ in expected)
+            )
+            for key, outcome in zip(page, expected):
+                if outcome not in fresh.outcomes:
+                    self.peer_readouts.pop(key, None)
+                    self.review_readouts.pop(key, None)
+                    valid = False
+        return valid
 
     @staticmethod
     def _peer_readout(update) -> str | None:
@@ -7008,6 +7222,7 @@ class VoiceRelay:
     def _observe_review_outcomes(self, status):
         """Record canonical transitions independently of speech playback."""
         prior = self.observed_review_outcomes
+        self.review_awaiting = status.awaiting
         observed = dict(status.outcomes)
         all_queued = True
         if self.review_status_baselined:
@@ -7024,6 +7239,8 @@ class VoiceRelay:
                     "review-" + state,
                 )
                 if self._remember_peer(key):
+                    if state == "applied":
+                        self.review_success_at = monotonic()
                     self.review_readouts[key] = (proof, state)
                     self.peer_readouts[key] = {
                         "applied": "Your approved change was applied.",
@@ -7178,6 +7395,8 @@ class VoiceRelay:
         update["session"]["tools"] = [
             tool for tool in self.session_tools if tool["name"] != STEER_ACTIVE
         ]
+        if not self.scope.channel_session:
+            self._start_call_budget(BROWSER_REALTIME_CALL_SECONDS)
         await self.send_event(update)
         tasks = [
             asyncio.create_task(worker(), name=worker.__name__)
@@ -7190,7 +7409,15 @@ class VoiceRelay:
             )
         ]
         peer_task = asyncio.create_task(self._watch_peer_conversation())
-        call_deadline = asyncio.timeout(MAX_CALL_SECONDS)
+        if not self.scope.channel_session:
+            tasks.append(
+                asyncio.create_task(
+                    self._watch_call_duration(), name="_watch_call_duration"
+                )
+            )
+        call_deadline = asyncio.timeout(
+            MAX_CALL_SECONDS if self.scope.channel_session else None
+        )
         try:
             async with call_deadline:
                 done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)

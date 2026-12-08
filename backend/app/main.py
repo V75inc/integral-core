@@ -10,11 +10,12 @@ from pathlib import Path
 from typing import Optional
 
 from app.config import embedding_model_warmup_enabled, settings
-from app.logging_config import configure_db_operation_logging
+from app.logging_config import configure_db_operation_logging, configure_request_logging
 
 # Apply before database bootstrap, so startup queries are quiet too. The
 # standard console setup below preserves named logger levels.
 configure_db_operation_logging(settings.DB_OPERATION_LOG_LEVEL)
+configure_request_logging()
 
 
 def _running_under_pytest() -> bool:
@@ -723,6 +724,10 @@ async def _startup() -> None:
 
     discover_and_register_plugins()
 
+    from app.services.attachment_scanner import get_attachment_scanner
+
+    get_attachment_scanner()
+
     if os.getenv("PYTEST_CURRENT_TEST") or os.getenv("TESTING"):
         return
 
@@ -903,9 +908,9 @@ async def _startup() -> None:
             "host background tasks failed to start: %s", _exc
         )
 
-    # Migration tasks are intentionally in-process, so a process exit cannot
-    # resume their coroutine. Reconcile any durable pending/running rows into
-    # an explicit retryable failure before accepting new work.
+    # The work kernel resumes active durable migrations. Reconcile only
+    # abandoned queued/in-progress tracker state, including migrations with
+    # no Entry rows, into an explicit failure before accepting new work.
     try:
         from app.services.migrations.runner import reconcile_orphaned_migrations
 
@@ -1601,8 +1606,10 @@ register_routes(app)
 # a contextvar COPY, so ObservableDatabase's db_op_counter increments made in
 # the endpoint task are only visible to middleware sharing that task. With no
 # BaseHTTPMiddleware below it, the counter reads true.
+from app.middleware.browser_session import BrowserSessionMiddleware
 from app.middleware.perf_header import PerfHeaderMiddleware
 
+app.add_middleware(BrowserSessionMiddleware)
 app.add_middleware(PerfHeaderMiddleware)
 
 if os.getenv("INTEGRAL_SERVICE_KEY"):
@@ -1656,7 +1663,10 @@ from starlette.middleware.cors import CORSMiddleware
 for middleware in list(app.user_middleware):
     if middleware.cls is CORSMiddleware:
         for option, additions in (
-            ("allow_headers", ["traceparent", "tracestate"]),
+            (
+                "allow_headers",
+                ["traceparent", "tracestate", "X-Integral-Browser-Session"],
+            ),
             (
                 "expose_headers",
                 [

@@ -102,3 +102,19 @@ describe('workspace list response integrity', () => {
     spy.mockRestore();
   });
 });
+
+describe('explicit workspace deletion', () => {
+  it('does not request cascade by default or for explicit false', async () => {
+    const spy = vi.spyOn(client.default, 'delete').mockResolvedValue({ data: {} });
+    await workspacesApi.delete('ws1');
+    await workspacesApi.delete('ws1', { cascade: false });
+    expect(spy.mock.calls).toEqual([['/workspaces/ws1'], ['/workspaces/ws1']]);
+    spy.mockRestore();
+  });
+  it('requests cascade only for explicit true', async () => {
+    const spy = vi.spyOn(client.default, 'delete').mockResolvedValue({ data: {} });
+    await workspacesApi.delete('ws1', { cascade: true });
+    expect(spy).toHaveBeenCalledExactlyOnceWith('/workspaces/ws1', { params: { cascade_delete: true } });
+    spy.mockRestore();
+  });
+});

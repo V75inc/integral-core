@@ -29,6 +29,8 @@ function Shell() {
     <button onClick={() => navigate(-1)}>Back</button>
     <button onClick={dock.closeDock}>Close dock</button>
     <button onClick={() => dock.setView("inbox")}>Inbox</button>
+    <button onClick={() => dock.setView("tasks")}>Tasks</button>
+    <button onClick={() => dock.setView("chat")}>Chat</button>
     <output aria-label="Dock">{dock.open ? dock.view : "closed"}</output>
   </>;
 }
@@ -66,7 +68,7 @@ it("allows ordinary internal navigation and POP without prompting or ending the 
   expect(screen.getByLabelText("Dock")).toHaveTextContent("chat");
 });
 
-it.each(["Login", "Other thread", "Other workspace", "Back", "Close dock", "Inbox"])(
+it.each(["Login", "Other thread", "Other workspace", "Back", "Close dock"])(
   "requires confirmation for %s, cancel retains the call and confirm closes exactly once", async action => {
     const close = setup();
     click(action);
@@ -127,4 +129,28 @@ it("uses the Integral dialog for an app-owned reload and only acts after cleanup
   await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
   expect(close).toHaveBeenCalledTimes(1);
   expect(peekVoiceSession()).toBeNull();
+});
+
+
+it("does not treat changing the visible dock panel as leaving the call", () => {
+  const close = setup();
+  const session = peekVoiceSession();
+  click("Inbox");
+  expect(screen.getByLabelText("Dock")).toHaveTextContent("inbox");
+  expect(peekVoiceSession()).toBe(session);
+  expect(close).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+
+it("preserves the same live call while switching Inbox, Tasks and Chat", () => {
+  const close = setup();
+  const session = peekVoiceSession();
+  for (const panel of ["Inbox", "Tasks", "Chat"]) {
+    click(panel);
+    expect(screen.getByLabelText("Dock")).toHaveTextContent(panel.toLowerCase());
+    expect(peekVoiceSession()).toBe(session);
+    expect(close).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  }
 });

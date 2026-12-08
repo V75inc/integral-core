@@ -736,8 +736,10 @@ async def test_live_browser_relay_media_admission_requires_more_than_append_ack(
     assert not any(frame["type"].startswith("response.") for frame in socket.sent)
 
 
+@pytest.mark.parametrize("hangup", [None, "delegated", "local"])
 def test_live_browser_endpoint_uses_protocol_specific_media_and_keeps_scope(
     monkeypatch,
+    hangup,
 ):
     """Inject only a synthetic resolved credential at the normal browser entry point."""
     from fastapi import FastAPI
@@ -746,7 +748,46 @@ def test_live_browser_endpoint_uses_protocol_specific_media_and_keeps_scope(
     from app.agentive.api import native_voice as api
     from app.services.native_live_voice_relay import NativeLiveVoiceRelay
 
-    socket = FakeSocket()
+    class EndingSocket(FakeSocket):
+        async def send(self, message):
+            await super().send(message)
+            kind = self.sent[-1]["type"]
+            if kind == "session.input_audio.append" and not self.speech_sent:
+                self.speech_sent = True
+                self.enqueue(
+                    {
+                        "type": "session.input_transcript.delta",
+                        "event_id": "caller-hangup",
+                        "start_ms": 0,
+                        "end_ms": 100,
+                        "delta": "All right, could you go ahead and end a call for me?",
+                    }
+                )
+                if hangup == "delegated":
+                    self.enqueue(
+                        {
+                            "type": "session.delegation.created",
+                            "event_id": "delegate-hangup",
+                            "offset_ms": 110,
+                            "delegation": {
+                                "id": "end-request",
+                                "target": "client",
+                                "type": "delegation",
+                            },
+                        }
+                    )
+            if kind == "session.close":
+                self.enqueue(
+                    {
+                        "type": "session.closed",
+                        "session": {"id": "live-synthetic"},
+                        "reason": "close_requested",
+                    }
+                )
+
+        speech_sent = False
+
+    socket = EndingSocket() if hangup else FakeSocket()
     socket.enqueue(started())
     dial = AsyncMock(return_value=socket)
     from app.services import openai_voice_protocol
@@ -787,6 +828,8 @@ def test_live_browser_endpoint_uses_protocol_specific_media_and_keeps_scope(
         await asyncio.Event().wait()
 
     monkeypatch.setattr(NativeLiveVoiceRelay, "_watch_peer_conversation", wait_for_peer)
+    submit = AsyncMock()
+    monkeypatch.setattr(NativeLiveVoiceRelay, "_submit", submit)
     app = FastAPI()
     app.include_router(api.router)
     with TestClient(app) as client:
@@ -805,6 +848,15 @@ def test_live_browser_endpoint_uses_protocol_specific_media_and_keeps_scope(
                 "thread_id": "fixture-thread",
                 "audio_protocol": "live",
             }
+            if hangup:
+                browser.send_bytes(b"\xff\x7f" * 2400)
+                for _ in range(15):
+                    browser.send_bytes(bytes(4800))
+                assert browser.receive_json() == {"type": "call_ending"}
+                assert browser.receive_json() == {"type": "call_ended"}
+    submit.assert_not_awaited()
+    if hangup:
+        assert sum(frame["type"] == "session.close" for frame in socket.sent) == 1
     dial.assert_awaited_once_with(
         "gpt-live-1.1", "synthetic", protocol=VoiceWireProtocol.LIVE
     )
@@ -1314,6 +1366,50 @@ async def test_live_host_explicit_end_uses_relay_terminal_path_without_delegatio
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "block", ["revoked", "muted", "new_speech", "disabled", "review"]
+)
+async def test_live_explicit_end_respects_current_call_authority(block):
+    """Recheck call controls after the asynchronous authority check."""
+    from app.api.errors import InsufficientPermissionsError
+    from app.services.native_voice import VoiceCallActions
+
+    scope = VoiceScope("caller", "workspace", "", "thread")
+    end = AsyncMock()
+    submit = AsyncMock()
+    host = NativeLiveVoiceHost(
+        OpenAILiveSession(FakeSocket(), "gpt-live-1.1"),
+        scope,
+        acknowledge=AsyncMock(),
+        submit=submit,
+        request_end=end,
+    )
+    host.ready = True
+
+    async def check(_scope):
+        if block == "revoked":
+            raise InsufficientPermissionsError(message="Revoked")
+        if block == "muted":
+            host.microphone_muted = True
+        if block == "review":
+            host.review_capture = True
+        if block == "new_speech":
+            host.turns.speech_revision += 1
+        if block == "disabled":
+            scope.actions = VoiceCallActions()
+
+    host.check = check
+    turn = CompletedCallerTurn("end", 0, 1500, "Could you end a call for me?")
+    if block == "revoked":
+        with pytest.raises(InsufficientPermissionsError):
+            await host.commit_completed_turn(turn)
+    else:
+        await host.commit_completed_turn(turn)
+    end.assert_not_awaited()
+    submit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_live_relay_notifies_browser_end_even_without_provider_finalization():
     from app.services.native_live_voice_relay import NativeLiveVoiceRelay
     from tests.test_native_voice import Browser
@@ -1563,3 +1659,139 @@ async def test_live_long_result_stays_spoken_until_visual_review_is_needed():
     direction = relay._append.await_args.args[0]
     assert "Open View details" in direction
     assert "private detail" not in direction
+
+
+@pytest.mark.asyncio
+async def test_live_intake_catches_up_after_slow_authorization_without_reordering():
+    """A slow local check must not prevent receiving later provider media."""
+    from app.services.native_live_voice_relay import NativeLiveVoiceRelay
+    from tests.test_native_voice import Browser
+
+    browser = Browser()
+    session = OpenAILiveSession(FakeSocket(), "gpt-live-1.1")
+    blocked = asyncio.Event()
+    release = asyncio.Event()
+    calls = 0
+
+    async def check(_scope):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            blocked.set()
+            await release.wait()
+
+    relay = NativeLiveVoiceRelay(
+        browser,
+        session,
+        VoiceScope("caller", "workspace", "", "thread"),
+        check=check,
+    )
+    relay.host.ready = True
+    events = asyncio.Queue()
+    session.receive = events.get
+    packets = [bytes([i, 0]) * 2400 for i in range(1, 7)]
+    await events.put(LiveAudio(packets[0]))
+    task = asyncio.create_task(relay._read_provider())
+    try:
+        await asyncio.wait_for(blocked.wait(), 1)
+        for pcm in packets[1:]:
+            await events.put(LiveAudio(pcm))
+        await events.put(LiveClosed("normal", {}))
+        for _ in range(25):
+            if relay.protocol_counts["live_provider_audio_packets"] == 6:
+                break
+            await asyncio.sleep(0)
+        assert relay.protocol_counts["live_provider_audio_packets"] == 6
+        release.set()
+        await asyncio.wait_for(task, 1)
+        delivered = []
+        while not browser.outbox.empty():
+            value = browser.outbox.get_nowait()
+            if isinstance(value, bytes):
+                delivered.append(value)
+        assert b"".join(delivered) == b"".join(packets)
+        assert len(delivered) == 2
+        assert calls == 4  # unchanged two authorization checks per bounded batch
+        assert relay.protocol_counts["live_pcm_frames_offered"] == 6
+    finally:
+        release.set()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_live_queued_audio_cannot_cross_an_interruption_generation():
+    from app.services.native_live_voice_relay import NativeLiveVoiceRelay
+    from tests.test_native_voice import Browser
+
+    browser = Browser()
+    session = OpenAILiveSession(FakeSocket(), "gpt-live-1.1")
+    blocked = asyncio.Event()
+    release = asyncio.Event()
+
+    async def check(_scope):
+        blocked.set()
+        await release.wait()
+
+    relay = NativeLiveVoiceRelay(
+        browser,
+        session,
+        VoiceScope("caller", "workspace", "", "thread"),
+        check=check,
+    )
+    relay.host.ready = True
+    events = asyncio.Queue()
+    session.receive = events.get
+    events.put_nowait(LiveAudio(b"\xff\x7f" * 2400))
+    task = asyncio.create_task(relay._read_provider())
+    try:
+        await asyncio.wait_for(blocked.wait(), 1)
+        events.put_nowait(LiveAudio(b"\xfe\x7f" * 2400))
+        for _ in range(25):
+            if relay.protocol_counts["live_provider_audio_packets"] == 2:
+                break
+            await asyncio.sleep(0)
+        assert relay.protocol_counts["live_provider_audio_packets"] == 2
+        relay.generation += 1
+        events.put_nowait(LiveClosed("normal", {}))
+        release.set()
+        await asyncio.wait_for(task, 1)
+        assert relay.protocol_counts["live_pcm_frames_offered"] == 0
+        assert relay.protocol_counts["live_pcm_voiced_samples_suppressed"] == 4800
+    finally:
+        release.set()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_live_delivery_telemetry_counts_audio_invalidated_by_final_check():
+    from app.services.native_live_voice_relay import NativeLiveVoiceRelay
+    from tests.test_native_voice import Browser
+
+    browser = Browser()
+    session = OpenAILiveSession(FakeSocket(), "gpt-live-1.1")
+    calls = 0
+
+    async def check(_scope):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            relay.generation += 1
+
+    relay = NativeLiveVoiceRelay(
+        browser,
+        session,
+        VoiceScope("caller", "workspace", "", "thread"),
+        check=check,
+    )
+    relay.host.ready = True
+    events = asyncio.Queue()
+    session.receive = events.get
+    events.put_nowait(LiveAudio(b"\xff\x7f" * 2400))
+    events.put_nowait(LiveClosed("normal", {}))
+    await asyncio.wait_for(relay._read_provider(), 1)
+    assert relay.protocol_counts["live_provider_audio_samples"] == 2400
+    assert relay.protocol_counts["live_pcm_frames_offered"] == 0
+    assert relay.protocol_counts["live_pcm_frames_suppressed_after_check"] == 1
+    assert relay.protocol_counts["live_pcm_voiced_samples_suppressed"] == 2400

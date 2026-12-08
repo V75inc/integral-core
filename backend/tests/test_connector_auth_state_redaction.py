@@ -41,6 +41,7 @@ def test_redactor_drops_token_and_secret_keys_only():
 @pytest.mark.asyncio
 async def test_connector_wire_responses_never_echo_tokens(
     authenticated_client: AsyncClient,
+    connector_test_key,
 ):
     """POST / GET / LIST / PATCH responses carry no token material."""
     r = await authenticated_client.post(
@@ -71,16 +72,22 @@ async def test_connector_wire_responses_never_echo_tokens(
 
     # Stored state is intact server-side — only the wire copy is redacted.
     from app.agentive.nodes import Connector
+    from app.agentive.services.connector_registry_node import decrypt_auth_state
 
     node = await Connector.get(connector_id)
     assert node is not None
-    assert node.auth_state["access_token"] == "ya29.secret"
+    assert node.auth_state["access_token"].startswith("v1:")
+    assert (
+        decrypt_auth_state(node.auth_state, strict=True)["access_token"]
+        == _SECRETS["access_token"]
+    )
 
 
 @pytest.mark.smoke
 @pytest.mark.asyncio
 async def test_create_change_event_snapshot_carries_no_auth_state(
     authenticated_client: AsyncClient,
+    connector_test_key,
 ):
     """The connector.create ChangeEvent snapshot has no auth_state."""
     r = await authenticated_client.post(

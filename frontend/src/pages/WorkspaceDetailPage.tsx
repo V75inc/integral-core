@@ -9,6 +9,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { workspacesApi, appsApi, tracksApi } from '../api';
+import { errorMessageFromAxios } from '../api/helpers';
 import {
   isOwnedPersonalWorkspace,
   type Workspace,
@@ -29,13 +30,13 @@ import { AvatarUploadControl } from '../components/ui/AvatarUploadControl';
 import { StorageUsageBar } from '../components/workspace/StorageUsageBar';
 import { EditWorkspaceModal } from '../components/workspace/EditWorkspaceModal';
 import { LeaveWorkspaceButton } from '../components/workspace/LeaveWorkspaceButton';
+import { WorkspaceDeleteConfirmation } from '../components/workspace/WorkspaceDeleteConfirmation';
 import { useAuth } from '../context/AuthContext';
 import { useSetCrumbs } from '../context/CrumbsContext';
 import { useScope } from '../context/ScopeContext';
 import { invalidateWorkspaceListCaches } from '../queryKeys';
 import type { App, Track } from '../types';
 import { isSamePrincipal, resolveIdentityColor } from '../utils';
-import { Text } from '../ui';
 import { usePublishPageContext } from '../hooks/usePublishPageContext';
 
 export function WorkspaceDetailPage() {
@@ -67,7 +68,6 @@ export function WorkspaceDetailPage() {
 
   // Delete confirmation state
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -212,12 +212,12 @@ export function WorkspaceDetailPage() {
     [workspaceId, qc],
   );
 
-  const handleDelete = useCallback(async () => {
+  const handleDelete = useCallback(async (cascade: boolean) => {
     if (!workspaceId) return;
     setDeleting(true);
     setDeleteError(null);
     try {
-      await workspacesApi.delete(workspaceId);
+      await workspacesApi.delete(workspaceId, { cascade });
       qc.setQueryData<Workspace[]>(['workspaces'], old =>
         (old ?? []).filter(w => w.id !== workspaceId),
       );
@@ -233,10 +233,7 @@ export function WorkspaceDetailPage() {
       }
       navigate('/');
     } catch (e: unknown) {
-      const msg =
-        (e as { response?: { data?: { detail?: string } } })?.response?.data
-          ?.detail || 'Failed to delete workspace';
-      setDeleteError(String(msg));
+      setDeleteError(errorMessageFromAxios(e, 'Failed to delete workspace'));
       setDeleting(false);
     }
   }, [workspaceId, navigate, qc, scope?.workspaceId, setScope]);
@@ -488,7 +485,7 @@ export function WorkspaceDetailPage() {
               </p>
               <p className="text-xs text-[var(--text-muted)] mt-0.5">
                 {deleteBlockedReason ??
-                  'Permanently removes the workspace and all its contents. This cannot be undone.'}
+                  'Review whether to delete only the workspace or permanently delete its contents as well.'}
               </p>
             </div>
             {canDelete ? (
@@ -497,7 +494,6 @@ export function WorkspaceDetailPage() {
                 size="sm"
                 icon={<Trash2 size={14} strokeWidth={LINE_ICON_STROKE} />}
                 onClick={() => {
-                  setDeleteConfirmText('');
                   setDeleteError(null);
                   setShowDeleteConfirm(true);
                 }}
@@ -522,79 +518,15 @@ export function WorkspaceDetailPage() {
 
       {/* ── Delete Confirmation Modal ────────────────────────────── */}
       {showDeleteConfirm && (
-        <div
-          className="fixed inset-0 z-overlay flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Confirm workspace deletion"
-          onClick={e => { if (e.target === e.currentTarget && !deleting) setShowDeleteConfirm(false); }}
-        >
-          <div className="bg-[var(--surface)] rounded-[var(--radius-dialog,12px)] shadow-2xl w-full max-w-md p-6 space-y-4">
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--danger-bg,#fef2f2)]">
-                <Trash2 size={15} className="text-[var(--danger-fg,#b91c1c)]" strokeWidth={LINE_ICON_STROKE} />
-              </span>
-              <div>
-                <Text variant="heading-md" weight="semibold" as="h2">
-                  Delete workspace?
-                </Text>
-                <p className="text-sm text-[var(--text-muted)] mt-1">
-                  This will permanently delete <strong className="font-medium">{workspace.name}</strong> and all of its apps, tracks, and entries. This action cannot be undone.
-                </p>
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="ws-delete-confirm"
-                className="block text-xs font-medium text-[var(--text-subtle)] mb-1.5"
-              >
-                Type <strong className="font-medium text-[var(--text)]">{workspace.name}</strong> to confirm
-              </label>
-              <input
-                id="ws-delete-confirm"
-                type="text"
-                className="
-                  w-full rounded-[var(--radius-input,6px)] border border-[var(--border)]
-                  bg-[var(--input-bg,var(--surface))] px-3 py-2 text-sm text-[var(--text)]
-                  placeholder:text-[var(--text-subtle)]
-                  focus:outline-none focus:ring-2 focus:ring-[var(--danger-fg,#ef4444)]/40
-                  disabled:opacity-50
-                "
-                value={deleteConfirmText}
-                onChange={e => setDeleteConfirmText(e.target.value)}
-                disabled={deleting}
-                placeholder={workspace.name}
-                autoFocus
-              />
-            </div>
-
-            {deleteError && (
-              <p className="text-xs text-[var(--danger-fg,#b91c1c)]" role="alert">
-                {deleteError}
-              </p>
-            )}
-
-            <div className="flex justify-end gap-2 pt-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowDeleteConfirm(false)}
-                disabled={deleting}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={handleDelete}
-                disabled={deleting || deleteConfirmText !== workspace.name}
-              >
-                {deleting ? 'Deleting…' : 'Delete workspace'}
-              </Button>
-            </div>
-          </div>
-        </div>
+        <WorkspaceDeleteConfirmation
+          key={workspace.id}
+          workspaceName={workspace.name}
+          hasKnownContents={apps.length > 0 || workspaceTracks.length > 0}
+          deleting={deleting}
+          error={deleteError}
+          onCancel={() => setShowDeleteConfirm(false)}
+          onConfirm={handleDelete}
+        />
       )}
     </PageShell>
   );

@@ -1127,7 +1127,7 @@ async def _handle_migration(
         item, worker_id=worker_id, lease_seconds=lease_seconds, body=_body
     )
     await work_execution.assert_effect_boundary_allowed(ctx)
-    if str(result.get("status") or "") == "failed":
+    if str(result.get("status") or "") != "complete":
         return await work_items.transition_leased(
             item.work_item_id,
             lease_token=item.lease_token,
@@ -1147,7 +1147,7 @@ async def _handle_migration(
                 "failure": work_items.normalize_failure(
                     class_="permanent",
                     code="work.migration_failed",
-                    message="migration completed with failed entries",
+                    message="migration did not confirm durable completion",
                     retryable=False,
                 ),
             },
@@ -1624,7 +1624,7 @@ async def _execute_claimed_work(
             retryable=retryable,
         )
         if retryable:
-            return await work_items.schedule_retry(
+            updated = await work_items.schedule_retry(
                 item.work_item_id,
                 lease_token=item.lease_token,
                 lease_fence=int(item.lease_fence or 0),
@@ -1633,6 +1633,28 @@ async def _execute_claimed_work(
                     exc.retry_after if kind == "email_dispatch" else 0.0
                 ),
             )
+            if kind == "migration" and updated.status == "dead_letter":
+                # Once bounded attempts are exhausted, reconcile only this
+                # exact obsolete tracker. If storage is still unavailable,
+                # startup reconciliation remains the fallback.
+                payload = dict(updated.input_payload or {})
+                profile_id = str(payload.get("operational_model_id") or "")
+                fingerprint = str(payload.get("manifest_fingerprint") or "")
+                if profile_id and fingerprint:
+                    try:
+                        from app.services.migrations.runner import (
+                            reconcile_orphaned_migrations,
+                        )
+
+                        await reconcile_orphaned_migrations(
+                            profile_id=profile_id,
+                            expected_manifest_fingerprint=fingerprint,
+                        )
+                    except Exception:
+                        log.exception(
+                            "Exhausted migration tracker could not be reconciled"
+                        )
+            return updated
         return await work_items.transition_leased(
             item.work_item_id,
             lease_token=item.lease_token,

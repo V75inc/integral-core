@@ -183,8 +183,14 @@ remain separate voice lifecycle tools.
 
 To add a quick capability, review a local, scoped, paginated GET binding and
 its data classification, then enroll its one label-only collection in the
-canonical manifest with `voice_quick_read`. No per-tool realtime schema
-is needed. The dispatcher compares the offered manifest row with the
+canonical manifest with `voice_quick_read` and `display_key`, the string key in
+the already-authorized collection's returned row to project for display. This
+is separate from the cross-App relation-label resolver. Existing custom
+manifests using the older `label_field` spelling in `voice_quick_read` must
+be migrated before upgrading: change only that key to `display_key`,
+preserving its value and all other metadata. Runtime validation rejects old
+or mixed spellings instead of silently changing an override. See the
+migration utility below. No per-tool realtime schema is needed. The dispatcher compares the offered manifest row with the
 current row, applies normal tool/route policy, and reads one capped page.
 The model selects one single-use opaque offer in a correlated text-only
 response; it cannot send free tool arguments, target selectors, raw tool
@@ -194,6 +200,22 @@ per-field schema and binds that never accept identity, scope, URLs, or
 permissions from model input. Arbitrary app/connector queries, mutations,
 approval tools, and selected profiles are not enabled by this change.
 Unmatched or heavier work is still handed off to durable chat.
+
+For a custom manifest configured through `INTEGRAL_TOOL_MANIFEST`, prepare a
+new file, preserve the original, and review the semantic diff before pointing
+the environment setting at the new file. From the source checkout with
+PyYAML installed:
+
+```sh
+python backend/scripts/migrate_voice_quick_read_manifest.py old.yaml migrated.yaml
+```
+
+The utility rewrites only the nested voice metadata key, rejects mixed
+spellings, and refuses to overwrite either file. It serializes YAML, so
+comments and formatting are not copied. The runtime still validates the
+new manifest with its existing strict schema and reviewed route catalogue;
+no access policy or relation-label rule is changed. Review the new file in
+a disposable environment before switching the live configuration.
 
 Provider tool summaries record fixed categories and counts only. They do not
 record names returned by the tools, requests, transcripts, or identifiers.

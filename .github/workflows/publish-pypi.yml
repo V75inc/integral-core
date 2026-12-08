@@ -1,8 +1,8 @@
 name: Publish integral-core to PyPI
 
-# A successful CI run on main publishes when backend/pyproject.toml is a final
+# A successful full CI run on main publishes when backend/pyproject.toml is a final
 # version that is not already on PyPI, then records v<version>. Manual
-# dispatch is permitted only for a revision with successful source CI.
+# dispatch is permitted only for a revision with current successful full source CI.
 # Pre-releases are handled by publish-testpypi.yml.
 #
 # Trusted Publishing (OIDC) — no API token in this repo.
@@ -36,14 +36,15 @@ jobs:
     outputs:
       source_sha: ${{ steps.source.outputs.source_sha }}
     if: >-
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+       (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch')) ||
       github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       actions: read
       contents: read
     steps:
-      - name: Verify exact source revision passed CI
+      - name: Verify latest exact source CI and full-suite evidence
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
@@ -57,9 +58,19 @@ jobs:
           else
             SOURCE_SHA=$(gh api "repos/$REPOSITORY/commits/$DISPATCH_TAG" --jq .sha)
           fi
-          gh run list --repo "$REPOSITORY" --workflow ci.yml --commit "$SOURCE_SHA" --limit 100 \
-            --json headSha,status,conclusion \
-            | jq -e --arg sha "$SOURCE_SHA" 'any(.[]; .headSha == $sha and .status == "completed" and .conclusion == "success")'
+          # Only the authoritative main-branch source runs count. A more
+          # recent failed, cancelled, or in-progress run must not be
+          # displaced by old success. Dispatch runs now exercise the full suite.
+          gh run list --repo "$REPOSITORY" --workflow ci.yml --branch main --commit "$SOURCE_SHA" --limit 100 \
+            --json headSha,status,conclusion,event,createdAt,databaseId \
+            | jq -e --arg sha "$SOURCE_SHA" '
+                map(select(.headSha == $sha and
+                  (.event == "push" or .event == "schedule" or .event == "workflow_dispatch")))
+                | sort_by(.createdAt, .databaseId)
+                | (last | .status == "completed" and .conclusion == "success")
+                  and (map(select(.event == "schedule" or .event == "workflow_dispatch"))
+                    | last | .status == "completed" and .conclusion == "success")
+              '
           echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
 
   build:

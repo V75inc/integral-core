@@ -473,7 +473,7 @@ async def test_fourth_catalogue_enrollment_is_usable_without_new_realtime_tool(
                     "title": title,
                     "terms": "weather observation stations observatory",
                     "collection": "stations",
-                    "label_field": "name",
+                    "display_key": "name",
                     "page_limit": True,
                 },
             }

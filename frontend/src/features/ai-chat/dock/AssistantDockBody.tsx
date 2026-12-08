@@ -1,5 +1,6 @@
 import { useVoiceSession } from "../nativeVoiceSession";
 import { useEffect, useRef, useState } from "react";
+import { VoiceControlsHost } from "./VoiceControlsHost";
 import { Link, useLocation } from "react-router-dom";
 import { Maximize2, Menu, Minimize2, X } from "lucide-react";
 import { peekLastActiveChatThreadId } from "../chatHandoff";
@@ -10,6 +11,7 @@ import { AIChatThreadList } from "../components/ThreadList";
 import { useActiveChatProvider } from "../useActiveChatProvider";
 import { useAssistantDock } from "../../../context/AssistantDockContext";
 import { InboxView } from "../inbox/InboxView";
+import { TasksView } from "../../../components/tasks/TasksView";
 import "../inbox/inbox.css";
 import { OnboardingStrip } from "./OnboardingStrip";
 import { AssistantViewTabs } from "../inbox/AssistantViewTabs";
@@ -79,6 +81,7 @@ export default function AssistantDockBody({ onClose, fullPage, onCollapse }: Ass
   }
   const { onboarding, view, setView } = useAssistantDock();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [voiceControlsHost, setVoiceControlsHost] = useState<HTMLDivElement | null>(null);
   useEffect(() => setDrawerOpen(false), [fullPage, isMdUp]);
   useEffect(() => {
     if (!fullPage || isMdUp || !drawerOpen) return;
@@ -136,6 +139,7 @@ export default function AssistantDockBody({ onClose, fullPage, onCollapse }: Ass
               </div>
             )}
           </header>
+          <div ref={setVoiceControlsHost} className="flex shrink-0 items-center justify-end gap-2 px-3 [&:not(:empty)]:py-1" />
           {!rail && drawerOpen && <button type="button" aria-label="Close conversations" onClick={() => setDrawerOpen(false)}
             className="absolute inset-0 z-40 bg-black/40" />}
           {!rail && <div role="dialog" aria-modal={drawerOpen} aria-label="Conversations" aria-hidden={!drawerOpen}
@@ -149,13 +153,17 @@ export default function AssistantDockBody({ onClose, fullPage, onCollapse }: Ass
             <div className="min-h-0 flex-1 overflow-hidden"><AIChatThreadList /></div>
           </div>}
           <div className="relative flex min-h-0 flex-1 flex-col">
-            {view === "inbox" ? (
-              <div className={fullPage ? "mx-auto h-full w-full max-w-3xl" : "h-full"}><InboxView /></div>
-            ) : (
-              <>
+            <div hidden={view !== "chat"} className={view === "chat" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+              <VoiceControlsHost.Provider value={voiceControlsHost}>
                 {!fullPage && onboarding ? <OnboardingStrip /> : null}
                 <AIChatThread showHeader={false} />
-              </>
+              </VoiceControlsHost.Provider>
+            </div>
+            {view === "inbox" && (
+              <div className={fullPage ? "mx-auto h-full w-full max-w-3xl" : "h-full"}><InboxView /></div>
+            )}
+            {view === "tasks" && (
+              <div className={fullPage ? "mx-auto h-full w-full max-w-3xl overflow-y-auto p-4" : "h-full overflow-y-auto p-3"}><TasksView /></div>
             )}
           </div>
         </div>

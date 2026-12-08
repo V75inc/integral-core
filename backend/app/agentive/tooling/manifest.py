@@ -190,7 +190,7 @@ class VoiceQuickReadSpec(BaseModel):
     title: str = Field(min_length=1, max_length=80)
     terms: str = Field(min_length=1, max_length=180)
     collection: str = Field(pattern=r"^[a-z][a-z_]{0,40}$")
-    label_field: str = Field(pattern=r"^[a-z][a-z_]{0,40}$")
+    display_key: str = Field(pattern=r"^[a-z][a-z_]{0,40}$")
     page_limit: bool = False
     mark_current_workspace: bool = False
 

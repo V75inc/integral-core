@@ -266,6 +266,49 @@ def plan_fidelity_errors(
                     f"Field {spec['key']} must be {spec['type']}, not {hit['type']}."
                 )
             relation = spec.get("relation") or {}
+            raw_relation = hit.get("relation")
+            got = raw_relation if isinstance(raw_relation, dict) else {}
+            if any(
+                rel.get(key)
+                for rel in (relation, got)
+                for key in ("target_app", "allow_cross_app", "resolution")
+            ):
+                # Names are membership constraints, not ordered preferences.
+                # Malformed plan values fail closed rather than raising here.
+                def same_names(actual: Any, expected: List[str]) -> bool:
+                    return (
+                        isinstance(actual, list)
+                        and all(isinstance(name, str) for name in actual)
+                        and set(actual) == set(expected)
+                    )
+
+                if (
+                    any(
+                        got.get(key) != relation.get(key)
+                        for key in (
+                            "target",
+                            "target_app",
+                            "target_track",
+                            "target_track_template",
+                            "resolution",
+                            "allow_cross_track",
+                            "allow_cross_app",
+                        )
+                    )
+                    or got.get("many", False) is not relation.get("many", False)
+                    or not same_names(
+                        got.get("target_entry_types", []),
+                        relation.get("target_entry_types") or [],
+                    )
+                    or not same_names(
+                        got.get("target_track_types", []),
+                        relation.get("target_track_types") or [],
+                    )
+                ):
+                    errors.append(
+                        f"Field {spec['key']} must retain its approved cross-App "
+                        "relation declaration."
+                    )
             if relation.get("target") == "track":
                 want = template_keys.get(relation["target_track_template"])
                 got = hit.get("relation") or {}
