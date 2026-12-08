@@ -12,6 +12,9 @@ import { resetThreadSessions } from '../features/ai-chat/threadSessionStore';
 import { authApi } from '../api';
 import {
   clearTokens,
+  currentAccessCredential,
+  getBrowserSession,
+  restoreBrowserAccess,
   getAccessToken,
   getSessionGeneration,
   installActivityListeners,
@@ -92,6 +95,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // An explicit sign-out/account change in another tab must also retire
     // this tab's retained page and invalidate pending renewal responses.
     const onStorage = (event: StorageEvent) => {
+      if (event.key === 'integral.browser-session' && event.oldValue && event.newValue !== event.oldValue) {
+        window.location.reload();
+        return;
+      }
       if (event.key === 't75_token' || event.key === 't75_token_expires_at') {
         onTokensUpdated();
         scheduleProactiveRefresh();
@@ -126,6 +133,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
       }
+      if (!isHostManagedSession()) await restoreBrowserAccess();
       const t = getAccessToken();
       if (!t || !active) { setLoading(false); return; }
       setToken(t);
@@ -269,7 +277,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     // Retire local authority immediately, including while the idle lock is open.
     // Revocation uses the captured token so a late response cannot affect a new login.
-    const accessToken = localStorage.getItem('t75_token');
+    const accessToken = currentAccessCredential();
+    const browserSession = getBrowserSession();
     setUiSessionEpoch(epoch => epoch + 1);
     clearTokens();
     enableSessionRecovery(null);
@@ -280,7 +289,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     resetThreadSessions();
     await Promise.allSettled([
       Promise.resolve().then(() => getHostSession()?.signOut?.()),
-      Promise.resolve().then(() => accessToken ? authApi.logout(accessToken) : undefined),
+      Promise.resolve().then(() => {
+        if (!accessToken) return;
+        if (browserSession) return authApi.logout(accessToken, browserSession);
+        return authApi.logout(accessToken);
+      }),
     ]);
   }, [queryClient]);
 

@@ -35,6 +35,9 @@ import { clearAllSingleFlights } from './singleFlight';
 const ACCESS_TOKEN_KEY = 't75_token';
 const REFRESH_TOKEN_KEY = 't75_refresh_token';
 const USER_KEY = 't75_user';
+const BROWSER_SESSION_KEY = 'integral.browser-session';
+const BROWSER_RENEWABLE_KEY = 'integral.browser-renewable';
+let browserAccess: { handle: string; token: string; expiresAt: number } | null = null;
 const ACCESS_EXPIRES_AT_KEY = 't75_token_expires_at';
 const ACCESS_TTL_MS_KEY = 't75_token_ttl_ms';
 const LAST_ACTIVITY_KEY = 't75_last_activity_at';
@@ -65,6 +68,8 @@ class LocalSessionIdentityError extends Error {}
 export interface TokenPayload {
   access_token: string;
   token_type?: string;
+  browser_session?: string;
+  browser_renewable?: boolean;
   expires_in?: number;
   refresh_token?: string | null;
   refresh_expires_in?: number | null;
@@ -94,10 +99,41 @@ let currentAccessTtlMs = DEFAULT_ACCESS_TTL_MS;
 // Token storage
 // ────────────────────────────────────────────────────────────────────
 
+export function getBrowserSession(): string | null {
+  return localStorage.getItem(BROWSER_SESSION_KEY);
+}
+
+export function browserRequest(handle = "1") {
+  return { withCredentials: true, headers: { "X-Integral-Browser-Session": handle } };
+}
+
+export function requireBrowserResponse<T extends TokenPayload>(tokens: T): T {
+  if (!/^[a-f0-9]{32}$/.test(tokens.browser_session ?? "") || tokens.refresh_token) {
+    throw new Error("The server must support secure browser sessions. Update the server and sign in again.");
+  }
+  return tokens;
+}
+
+export function currentAccessCredential(): string | null {
+  const handle = getBrowserSession();
+  if (handle) return browserAccess?.handle === handle ? browserAccess.token : null;
+  return localStorage.getItem(ACCESS_TOKEN_KEY);
+}
+
+export function hasRefreshCredential(): boolean {
+  return getBrowserSession() ? localStorage.getItem(BROWSER_RENEWABLE_KEY) === "1" : !!getRefreshToken();
+}
+
+export function accessDeadline(): number {
+  return browserAccess && browserAccess.handle === getBrowserSession()
+    ? browserAccess.expiresAt
+    : Number(localStorage.getItem(ACCESS_EXPIRES_AT_KEY));
+}
+
 export function getAccessToken(): string | null {
   if (isSessionPaused()) return null;
-  if (isHostManagedSession() && Number(localStorage.getItem(ACCESS_EXPIRES_AT_KEY)) <= Date.now()) return null;
-  return localStorage.getItem(ACCESS_TOKEN_KEY);
+  if (isHostManagedSession() && accessDeadline() <= Date.now()) return null;
+  return currentAccessCredential();
 }
 
 export function getRefreshToken(): string | null {
@@ -106,18 +142,28 @@ export function getRefreshToken(): string | null {
 
 export function setTokens(payload: TokenPayload, { preserveActivity = false } = {}): void {
   if (!payload.access_token) return;
-  if (localStorage.getItem(ACCESS_TOKEN_KEY) !== payload.access_token) clearAllSingleFlights();
+  if (currentAccessCredential() !== payload.access_token) clearAllSingleFlights();
   if (!preserveActivity) {
     hostSessionEnabled = true;
     sessionGeneration += 1;
     lastActivityAt = Date.now();
     localStorage.setItem(LAST_ACTIVITY_KEY, String(lastActivityAt));
   }
-  localStorage.setItem(ACCESS_TOKEN_KEY, payload.access_token);
-  if (payload.refresh_token) {
-    localStorage.setItem(REFRESH_TOKEN_KEY, payload.refresh_token);
-  } else if (!preserveActivity) {
+  if (payload.browser_session) {
+    requireBrowserResponse(payload);
+    browserAccess = { handle: payload.browser_session, token: payload.access_token,
+      expiresAt: Date.now() + (payload.expires_in ?? getSessionPolicy().access_token_ttl_seconds) * 1000 };
+    localStorage.setItem(BROWSER_SESSION_KEY, payload.browser_session);
+    localStorage.setItem(BROWSER_RENEWABLE_KEY, payload.browser_renewable ? "1" : "0");
+    localStorage.removeItem(ACCESS_TOKEN_KEY);
     localStorage.removeItem(REFRESH_TOKEN_KEY);
+  } else {
+    browserAccess = null;
+    localStorage.removeItem(BROWSER_SESSION_KEY);
+    localStorage.removeItem(BROWSER_RENEWABLE_KEY);
+    localStorage.setItem(ACCESS_TOKEN_KEY, payload.access_token);
+    if (payload.refresh_token) localStorage.setItem(REFRESH_TOKEN_KEY, payload.refresh_token);
+    else if (!preserveActivity) localStorage.removeItem(REFRESH_TOKEN_KEY);
   }
   if (typeof payload.expires_in === 'number' && payload.expires_in > 0) {
     currentAccessTtlMs = payload.expires_in * 1000;
@@ -145,6 +191,9 @@ export function setTokens(payload: TokenPayload, { preserveActivity = false } = 
  * Device-level prefs (theme) are deliberately preserved.
  */
 export function clearTokens(): void {
+  browserAccess = null;
+  localStorage.removeItem(BROWSER_SESSION_KEY);
+  localStorage.removeItem(BROWSER_RENEWABLE_KEY);
   clearAllSingleFlights();
   sessionGeneration += 1;
   hostSessionEnabled = false;
@@ -201,7 +250,7 @@ export function markActivity(): void {
     scheduleIdleLock();
     // A previously idle tab may become active again before access expires.
     // Re-arm a skipped silent refresh so that return does not force a prompt.
-    if (!refreshTimer && getRefreshToken() && getSessionPolicy().silent_refresh_activity_seconds > 0) {
+    if (!refreshTimer && hasRefreshCredential() && getSessionPolicy().silent_refresh_activity_seconds > 0) {
       scheduleProactiveRefresh();
     }
   }
@@ -277,8 +326,8 @@ export function cancelScheduledRefresh(): void {
 /** Only a verified, unexpired session can enter the inactivity lock. */
 export function pauseForSessionRenewal(): void {
   if (isHostManagedSession()) return;
-  const expiresAt = Number(localStorage.getItem(ACCESS_EXPIRES_AT_KEY));
-  if (!localStorage.getItem(ACCESS_TOKEN_KEY) || isPublicAuthPath(window.location.pathname)) return;
+  const expiresAt = accessDeadline();
+  if (!currentAccessCredential() || isPublicAuthPath(window.location.pathname)) return;
   if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) { redirectToLogin(); return; }
   const idleMs = getSessionPolicy().idle_timeout_seconds * 1000;
   if (idleMs <= 0 || Date.now() < Math.max(lastActivityAt, storedActivityAt()) + idleMs) return;
@@ -292,21 +341,21 @@ export function pauseForSessionRenewal(): void {
 
 /** Also checked before requests and on wake-up, since timers can be throttled. */
 export function checkSessionDeadline(): Promise<string | null> | void {
-  const expiresAt = Number(localStorage.getItem(ACCESS_EXPIRES_AT_KEY));
+  const expiresAt = accessDeadline();
   if (isHostManagedSession()) {
-    if (hostSessionEnabled && (!localStorage.getItem(ACCESS_TOKEN_KEY) || expiresAt <= Date.now())) return renewHostSession();
+    if (hostSessionEnabled && (!currentAccessCredential() || expiresAt <= Date.now())) return renewHostSession();
     return;
   }
-  if (!localStorage.getItem(ACCESS_TOKEN_KEY)) return;
+  if (!currentAccessCredential()) return;
   if (expiresAt > 0 && expiresAt <= Date.now()) {
     // Public auth pages must remain usable even with stale stored credentials.
     if (isSessionPaused() || isPublicAuthPath(window.location.pathname)) { redirectToLogin(); return; }
     const activeWindow = activeRefreshWindowMs();
-    if (inflightRefresh || (getRefreshToken() && wasActiveWithin(activeWindow))) {
+    if (inflightRefresh || (hasRefreshCredential() && wasActiveWithin(activeWindow))) {
       const generation = sessionGeneration;
       const pending = inflightRefresh ?? exchangeRefreshToken();
       return pending.then(token => {
-        if (!token && generation === sessionGeneration && localStorage.getItem(ACCESS_TOKEN_KEY)) redirectToLogin();
+        if (!token && generation === sessionGeneration && currentAccessCredential()) redirectToLogin();
         return token;
       });
     }
@@ -322,7 +371,7 @@ export function checkSessionDeadline(): Promise<string | null> | void {
  * back to the configured TTL.
  */
 function computeDelaySeconds(): number {
-  const rawExpiry = Number(localStorage.getItem(ACCESS_EXPIRES_AT_KEY));
+  const rawExpiry = accessDeadline();
   const secondsUntilExpiry = rawExpiry > 0 && Number.isFinite(rawExpiry)
     ? Math.floor((rawExpiry - Date.now()) / 1000)
     : Math.floor(currentAccessTtlMs / 1000);
@@ -337,7 +386,7 @@ function computeDelaySeconds(): number {
 
 export function scheduleProactiveRefresh(): void {
   cancelScheduledRefresh();
-  if (!localStorage.getItem(ACCESS_TOKEN_KEY)) return;
+  if (!currentAccessCredential()) return;
   if (isHostManagedSession()) {
     if (!hostSessionEnabled) return;
     refreshTimer = setTimeout(() => {
@@ -346,7 +395,7 @@ export function scheduleProactiveRefresh(): void {
     }, Math.min(MAX_TIMER_DELAY_MS, Math.max(1000, hostRetryAt > Date.now() ? hostRetryAt - Date.now() : computeDelaySeconds() * 1000)));
     return;
   }
-  const expiresAt = Number(localStorage.getItem(ACCESS_EXPIRES_AT_KEY));
+  const expiresAt = accessDeadline();
   if (expiresAt > 0 && Number.isFinite(expiresAt)) {
     expiryTimer = setTimeout(() => {
       expiryTimer = null;
@@ -357,7 +406,7 @@ export function scheduleProactiveRefresh(): void {
   }
   if (isSessionPaused()) return;
   scheduleIdleLock();
-  if (!getRefreshToken()) return;
+  if (!hasRefreshCredential()) return;
   const delayMs = computeDelaySeconds() * 1000;
   refreshTimer = setTimeout(() => {
     refreshTimer = null;
@@ -375,7 +424,7 @@ export function scheduleProactiveRefresh(): void {
       if (generation !== sessionGeneration || isSessionPaused() || !getAccessToken()) return;
       if (!token) {
         // A transient outage must not lock a still-valid active session.
-        const expiry = Number(localStorage.getItem(ACCESS_EXPIRES_AT_KEY));
+        const expiry = accessDeadline();
         if (expiry > Date.now()) scheduleProactiveRefresh();
         else redirectToLogin();
       }
@@ -391,13 +440,16 @@ export function scheduleProactiveRefresh(): void {
  * Bare axios call — bypasses `apiClient` interceptors to avoid the
  * recursion of "401 on refresh → trigger refresh → 401 → …".
  */
-async function callRefreshEndpoint(refreshToken: string): Promise<TokenPayload> {
+async function callRefreshEndpoint(refreshToken: string | null, handle: string | null): Promise<TokenPayload> {
   const res = await axios.post<TokenPayload>(
     `${getApiBaseURL()}/auth/refresh`,
-    { refresh_token: refreshToken },
-    { headers: { 'Content-Type': 'application/json' }, timeout: getSessionPolicy().renewal_request_timeout_seconds * 1000 },
+    handle ? {} : { refresh_token: refreshToken },
+    {
+      ...(handle ? browserRequest(handle) : { headers: { 'Content-Type': 'application/json' } }),
+      timeout: getSessionPolicy().renewal_request_timeout_seconds * 1000,
+    },
   );
-  return res.data;
+  return handle ? requireBrowserResponse(res.data) : res.data;
 }
 
 /**
@@ -420,16 +472,29 @@ async function withRefreshLock<T>(operation: () => Promise<T>): Promise<T> {
   return operation();
 }
 
+/** Manual recovery shares the same cookie rotation lock as active tabs. */
+export async function refreshBrowserForRecovery(handle: string): Promise<TokenPayload> {
+  return withRefreshLock(async () => {
+    if (handle !== getBrowserSession()) throw new Error('The browser session changed.');
+    const payload = await callRefreshEndpoint(null, handle);
+    if (handle !== getBrowserSession() || payload.browser_session !== handle) {
+      throw new Error('The browser session changed.');
+    }
+    return payload;
+  });
+}
+
 function exchangeRefreshToken(): Promise<string | null> {
   if (inflightRefresh) return inflightRefresh;
   const refreshToken = getRefreshToken();
-  if (!refreshToken) return Promise.resolve(null);
+  const handle = getBrowserSession();
+  if (!hasRefreshCredential()) return Promise.resolve(null);
   const generation = sessionGeneration;
   const account = storedAccountId();
   const adoptRotatedToken = (): string | null => {
     if (generation !== sessionGeneration || !account || storedAccountId() !== account || isSessionPaused()) return null;
     if (getRefreshToken() === refreshToken) return null;
-    const expires = Number(localStorage.getItem(ACCESS_EXPIRES_AT_KEY));
+    const expires = accessDeadline();
     const token = expires > Date.now() ? getAccessToken() : null;
     if (token) {
       scheduleProactiveRefresh();
@@ -440,11 +505,12 @@ function exchangeRefreshToken(): Promise<string | null> {
   inflightRefresh = (async () => {
     try {
       return await withRefreshLock(async () => {
-        if (generation !== sessionGeneration) return null;
+        if (generation !== sessionGeneration || handle !== getBrowserSession()) return null;
         if (getRefreshToken() !== refreshToken) return adoptRotatedToken();
-        const payload = await callRefreshEndpoint(refreshToken);
-        if (generation !== sessionGeneration) return null;
+        const payload = await callRefreshEndpoint(refreshToken, handle);
+        if (generation !== sessionGeneration || handle !== getBrowserSession()) return null;
         if (getRefreshToken() !== refreshToken) return adoptRotatedToken();
+        if (handle && payload.browser_session !== handle) throw new Error("Browser session changed");
         if (!payload?.access_token) throw new Error('Refresh response missing access_token');
         setTokens(payload, { preserveActivity: true });
         return payload.access_token;
@@ -453,7 +519,7 @@ function exchangeRefreshToken(): Promise<string | null> {
       const shared = adoptRotatedToken();
       if (shared) return shared;
       const status = (err as AxiosError | undefined)?.response?.status;
-      if (generation === sessionGeneration && getRefreshToken() === refreshToken
+      if (generation === sessionGeneration && handle === getBrowserSession() && getRefreshToken() === refreshToken
           && (status === 400 || status === 401 || status === 403)) redirectToLogin();
       return null;
     } finally {
@@ -461,6 +527,25 @@ function exchangeRefreshToken(): Promise<string | null> {
     }
   })();
   return inflightRefresh;
+}
+
+export async function restoreBrowserAccess(): Promise<string | null> {
+  if (!getBrowserSession()) {
+    // Browser releases predating cookie transport persisted both credentials.
+    // Retire that state on upgrade, including its old principal-scoped caches.
+    if (localStorage.getItem(ACCESS_TOKEN_KEY) || localStorage.getItem(REFRESH_TOKEN_KEY)) clearTokens();
+    return null;
+  }
+  if (currentAccessCredential()) return currentAccessCredential();
+  if (!hasRefreshCredential()) return null;
+  // Reloads must not turn an expired or idle session into a new one.
+  const idle = getSessionPolicy().idle_timeout_seconds * 1000;
+  if (accessDeadline() <= Date.now() ||
+      (idle > 0 && Date.now() - storedActivityAt() >= idle)) {
+    redirectToLogin();
+    return null;
+  }
+  return exchangeRefreshToken();
 }
 
 export function refreshAccessToken(): Promise<string | null> {

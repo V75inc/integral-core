@@ -1601,8 +1601,10 @@ register_routes(app)
 # a contextvar COPY, so ObservableDatabase's db_op_counter increments made in
 # the endpoint task are only visible to middleware sharing that task. With no
 # BaseHTTPMiddleware below it, the counter reads true.
+from app.middleware.browser_session import BrowserSessionMiddleware
 from app.middleware.perf_header import PerfHeaderMiddleware
 
+app.add_middleware(BrowserSessionMiddleware)
 app.add_middleware(PerfHeaderMiddleware)
 
 if os.getenv("INTEGRAL_SERVICE_KEY"):
@@ -1656,7 +1658,7 @@ from starlette.middleware.cors import CORSMiddleware
 for middleware in list(app.user_middleware):
     if middleware.cls is CORSMiddleware:
         for option, additions in (
-            ("allow_headers", ["traceparent", "tracestate"]),
+            ("allow_headers", ["traceparent", "tracestate", "X-Integral-Browser-Session"]),
             (
                 "expose_headers",
                 [
