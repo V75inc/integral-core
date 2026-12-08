@@ -9,12 +9,12 @@ argument.
 Fail-closed: with no authenticated principal the server lists no tools and
 refuses every dispatch.
 
-OAuth token scopes (Full Sweep B2 / S6) filter the advertised catalogue when
+OAuth token scopes (Full Sweep B2 / S6) bound both discovery and dispatch when
 present on the principal. Mapping (most permissive wins):
 
 * ``integral:execute`` → read + propose + execute
 * ``integral:propose`` OR bare ``integral`` alone → read + propose
-* ``integral:read`` (or other ``integral*`` without propose/execute) → read
+* ``integral:read`` → read
 
 When no OAuth scopes are available on the request (in-app session JWT /
 resident parity), the full catalogue is advertised.
@@ -117,9 +117,6 @@ def allowed_op_classes_for_scopes(
         return None
 
     scope_set = {str(s).strip() for s in scopes if s and str(s).strip()}
-    if not scope_set:
-        # Authenticated OAuth client with empty grant — fail soft to read+propose.
-        return _READ_PROPOSE
 
     if "integral:execute" in scope_set:
         return _ALL_OP_CLASSES
@@ -128,12 +125,9 @@ def allowed_op_classes_for_scopes(
     # Bare ``integral`` alone → read+propose (external MCP safety default).
     if scope_set == {"integral"}:
         return _READ_PROPOSE
-    if "integral:read" in scope_set or any(
-        s == "integral" or s.startswith("integral:") for s in scope_set
-    ):
+    if "integral:read" in scope_set or "integral" in scope_set:
         return _READ_ONLY
-    # No integral* scopes — still default to read+propose rather than empty.
-    return _READ_PROPOSE
+    return frozenset()
 
 
 async def _list_tools_impl(
@@ -166,6 +160,7 @@ async def _call_tool_impl(
     *,
     principal_id: Optional[str],
     scope: Optional[str],
+    oauth_scopes: Optional[Sequence[str]] = None,
 ) -> Any:
     """Route a tool call through the Core capability broker.
 
@@ -186,7 +181,19 @@ async def _call_tool_impl(
             ],
         )
 
-    source, op_class = await asyncio.to_thread(infer_source_and_op_class, name)
+    allowed = allowed_op_classes_for_scopes(oauth_scopes)
+    if allowed is None:
+        source, op_class = await asyncio.to_thread(infer_source_and_op_class, name)
+    else:
+        catalogue = await asyncio.to_thread(build_tool_catalogue)
+        op_class = next((t["op_class"] for t in catalogue if t["name"] == name), None)
+        if op_class not in allowed:
+            return types.CallToolResult(
+                isError=True,
+                content=[types.TextContent(type="text", text="insufficient_scope")],
+            )
+        source = "core"
+
     result = await invoke_declared_capability(
         principal_id=principal_id,
         workspace_id=scope or "",
@@ -231,7 +238,7 @@ def build_mcp_server() -> MCPServer:
             req = mcp.request_context.request
         except LookupError:
             req = None
-        if req is not None and not resolve_principal_id(req):
+        if req is None or not resolve_principal_id(req):
             # Fail-closed: an unauthenticated request lists no tools.
             return []
         scopes = _oauth_scopes_from_request(req) if req is not None else None
@@ -250,7 +257,11 @@ def build_mcp_server() -> MCPServer:
             else None
         )
         return await _call_tool_impl(
-            name, arguments, principal_id=principal_id, scope=scope
+            name,
+            arguments,
+            principal_id=principal_id,
+            scope=scope,
+            oauth_scopes=_oauth_scopes_from_request(req),
         )
 
     return mcp
