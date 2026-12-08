@@ -12,9 +12,7 @@ Coverage:
     - Content sniffer accepts compatible MIME pairs and flags
       mismatches.
     - SHA-256 dedup helper finds a prior attachment on the same entry.
-    - Scanner registry returns NoopScanner by default, honours an
-      override registration, and falls back when an unknown name is
-      configured.
+    - Scanner registry requires an explicit opt-out or a registered engine.
     - Metadata extractor framework dispatches the highest-priority
       matching extractor, persists results, marks status correctly,
       and is idempotent on re-run.
@@ -144,7 +142,8 @@ def test_sniffer_flags_obvious_mismatch_when_libmagic_available():
 
 
 @pytest.mark.asyncio
-async def test_default_scanner_is_noop_and_marks_skipped():
+async def test_explicit_noop_marks_skipped(monkeypatch):
+    monkeypatch.setattr(settings, "ATTACHMENT_SCANNER", "noop")
     reset_scanner()
     scanner = get_attachment_scanner()
     verdict = await scanner.scan(content=b"hello", mime_type="text/plain", filename="x")
@@ -420,3 +419,51 @@ async def test_required_scanner_needs_a_definitive_verdict(status):
             mime_type="text/plain",
             filename="file",
         )
+
+
+@pytest.mark.asyncio
+async def test_unconfigured_installation_defers_file_publication(monkeypatch):
+    from app.api.errors import ServiceUnavailableError
+    from app.services.attachment_scanner import scan_for_publication
+
+    assert type(settings).model_fields["ATTACHMENT_SCANNER"].default == ""
+    monkeypatch.setattr(settings, "ATTACHMENT_SCANNER", "")
+    reset_scanner()
+    try:
+        with pytest.raises(ServiceUnavailableError):
+            await scan_for_publication(
+                get_attachment_scanner(),
+                content=b"hello",
+                mime_type="text/plain",
+                filename="file",
+            )
+    finally:
+        reset_scanner()
+
+
+@pytest.mark.asyncio
+async def test_waiting_for_scanner_yields_to_other_work():
+    import asyncio
+
+    from app.services.attachment_scanner import scan_for_publication
+
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    class WaitingScanner(NoopScanner):
+        async def scan(self, **kwargs):
+            entered.set()
+            await release.wait()
+            return ScanResult(status=SCAN_STATUS_CLEAN, engine="fixture")
+
+    verdict = asyncio.create_task(
+        scan_for_publication(
+            WaitingScanner(), content=b"hello", mime_type="text/plain", filename="file"
+        )
+    )
+    try:
+        await asyncio.wait_for(entered.wait(), timeout=2)
+        assert not verdict.done()
+    finally:
+        release.set()
+    assert (await verdict).status == SCAN_STATUS_CLEAN

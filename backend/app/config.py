@@ -530,7 +530,7 @@ class Settings(BaseSettings):
     # Antivirus / malware scanner identifier. ``noop`` disables scanning
     # (status flips to ``skipped``). Wire a real engine (e.g. ``clamav``)
     # via the AttachmentScanner registry when ready.
-    ATTACHMENT_SCANNER: str = "noop"
+    ATTACHMENT_SCANNER: str = ""
 
     # ===== Avatar pipeline (Phase 9 Plan 09-01, AVT-01) =====
     # Dedicated cap per locked decision A4. NOT shared with

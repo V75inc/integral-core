@@ -97,6 +97,8 @@ os.environ["JVSPATIAL_DB_LOGGING_DB_NAME"] = "logs"
 # + one time.monotonic() call — negligible for the suite.
 os.environ["JVSPATIAL_OBSERVABILITY_ENABLED"] = "1"
 os.environ["TESTING"] = "1"
+# Synthetic upload fixtures explicitly select the supported unscreened mode.
+os.environ.setdefault("ATTACHMENT_SCANNER", "noop")
 # bcrypt dominates fast-auth bootstrap (~700ms/register+login at rounds=12).
 # Tests still exercise hashing; production default stays 12 via jvspatial.
 os.environ["JVSPATIAL_BCRYPT_ROUNDS"] = "4"
