@@ -123,6 +123,14 @@ A Core wheel contains the web interface and CLI. Install the exact reviewed whee
 
 Do not replace the frozen source lock with an unrestricted extra package index. Runtime dependencies resolve from PyPI, including the built-in native harness. Choose release artifacts from the reviewed release lane rather than inferring a publication from source metadata.
 
+### API image dependency verification
+
+The image builder syncs production dependencies from the hashed backend lock
+and installs the local SDK and Core without resolving dependencies again.
+Registry qualification compares both installed package versions with the
+manifests at the source revision. Run package consistency checks in the image
+with `/opt/venv/bin/uv pip check --python /opt/venv/bin/python`.
+
 ## Production setup
 
 Provision a qualified PostgreSQL deployment and persistent file storage. Keep `DEBUG=false`, `TESTING` unset, and rate limiting active. Start with one worker until the intended shared-state and browser journeys are qualified.
@@ -434,11 +442,3 @@ Existing native desktop homes use the separate
 [offline native storage upgrade](NATIVE-STORAGE-UPGRADES.md) command with an
 exact wheel, whole-file approval and retained cold snapshot. Ordinary startup
 does not migrate a populated legacy database automatically.
-
-### API image dependency verification
-
-The image builder syncs production dependencies from the hashed backend lock
-and installs the local SDK and Core without resolving dependencies again.
-Registry qualification compares both installed package versions with the
-manifests at the source revision. Run package consistency checks in the image
-with `/opt/venv/bin/uv pip check --python /opt/venv/bin/python`.
