@@ -38,13 +38,13 @@ from app.services.native_voice import (
 from app.services.native_voice_review import VoiceReviewReadout
 from app.services.native_voice_review_audio import CALL_VOICE
 from app.services.openai_voice_protocol import (
+    MAX_PCM_BYTES,
     PCM_RATE,
     LiveAppendAccepted,
     LiveAudio,
     LiveClosed,
     LiveDelegation,
     LiveEvent,
-    MAX_PCM_BYTES,
     LiveTaskRequest,
     LiveTranscript,
 )
@@ -696,11 +696,17 @@ class NativeLiveVoiceRelay(VoiceRelay):
                     # Account for frames invalidated during the final awaited
                     # authorization. Never weaken that authorization fence.
                     self.protocol_counts["live_pcm_frames_suppressed"] += frame.packets
-                    self.protocol_counts["live_pcm_voiced_samples_suppressed"] += frame.voiced_samples
-                    self.protocol_counts["live_pcm_frames_suppressed_after_check"] += frame.packets
+                    self.protocol_counts[
+                        "live_pcm_voiced_samples_suppressed"
+                    ] += frame.voiced_samples
+                    self.protocol_counts[
+                        "live_pcm_frames_suppressed_after_check"
+                    ] += frame.packets
         elif isinstance(event, LiveAudio) and not pcm:
             self.protocol_counts["live_pcm_frames_not_observed"] += frame.packets
-            self.protocol_counts["live_pcm_voiced_samples_not_observed"] += frame.voiced_samples
+            self.protocol_counts[
+                "live_pcm_voiced_samples_not_observed"
+            ] += frame.voiced_samples
         return False
 
     async def _notify_ended(self):

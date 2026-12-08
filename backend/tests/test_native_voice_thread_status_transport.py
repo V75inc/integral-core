@@ -203,11 +203,14 @@ async def test_series_successes_wait_then_coalesce_and_preserve_failure():
     # Recheck before audio: one changed proof invalidates the group rather
     # than speaking an unverified count; the next pass can regroup the rest.
     async def changed(*args):
-        return VoiceThreadStatus(
-            outcomes=tuple(
-                (p, "failed" if p == proofs[2] else "applied") for p in args[3]
-            )
-        ), ()
+        return (
+            VoiceThreadStatus(
+                outcomes=tuple(
+                    (p, "failed" if p == proofs[2] else "applied") for p in args[3]
+                )
+            ),
+            (),
+        )
 
     service.thread_status = AsyncMock(side_effect=changed)
     assert not await service._verify_review_delivery(members)
@@ -294,7 +297,11 @@ async def test_grouped_peer_audio_rechecks_and_consumes_all_members(monkeypatch)
 
 
 def test_review_tool_distinguishes_plan_followthrough_from_exact_staged_change():
-    review = next(tool for tool in native_voice._REALTIME_TOOLS if tool["name"] == native_voice.REQUEST_REVIEW)
+    review = next(
+        tool
+        for tool in native_voice._REALTIME_TOOLS
+        if tool["name"] == native_voice.REQUEST_REVIEW
+    )
     description = review["description"]
     assert "exact pending staged change" in description
     assert "Do not use this for an App design" in description

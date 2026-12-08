@@ -1780,7 +1780,9 @@ async def test_live_delivery_telemetry_counts_audio_invalidated_by_final_check()
             relay.generation += 1
 
     relay = NativeLiveVoiceRelay(
-        browser, session, VoiceScope("caller", "workspace", "", "thread"),
+        browser,
+        session,
+        VoiceScope("caller", "workspace", "", "thread"),
         check=check,
     )
     relay.host.ready = True

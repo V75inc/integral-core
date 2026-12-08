@@ -310,8 +310,8 @@ async def test_duration_ends_endpoint_without_cancelling_admitted_work(monkeypat
     """The duration end uses the same endpoint cleanup as explicit hangup."""
     from types import SimpleNamespace
 
-    from app.agentive.services import work_items
     from app.agentive.api import native_voice as endpoint
+    from app.agentive.services import work_items
     from app.services import chat_turn_submissions
     from tests.test_native_voice_completion import _send_tool
     from tests.test_native_voice_endpoint_delivery import (
