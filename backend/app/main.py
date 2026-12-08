@@ -1658,7 +1658,10 @@ from starlette.middleware.cors import CORSMiddleware
 for middleware in list(app.user_middleware):
     if middleware.cls is CORSMiddleware:
         for option, additions in (
-            ("allow_headers", ["traceparent", "tracestate", "X-Integral-Browser-Session"]),
+            (
+                "allow_headers",
+                ["traceparent", "tracestate", "X-Integral-Browser-Session"],
+            ),
             (
                 "expose_headers",
                 [
