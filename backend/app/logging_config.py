@@ -17,9 +17,9 @@ class _RequestTargetFilter(logging.Filter):
             return True
         if record.name == "uvicorn.access" and len(args) == 5:
             index = 2
-        elif record.name == "uvicorn.error" and '"WebSocket %s"' in str(record.msg):
-            index = 1
-        elif record.name == "httpx" and str(record.msg).startswith("HTTP Request: "):
+        elif (
+            record.name == "uvicorn.error" and '"WebSocket %s"' in str(record.msg)
+        ) or (record.name == "httpx" and str(record.msg).startswith("HTTP Request: ")):
             index = 1
         else:
             return True
@@ -38,5 +38,6 @@ _REQUEST_TARGET_FILTER = _RequestTargetFilter()
 
 
 def configure_request_logging() -> None:
+    """Install the query-string filter on supported HTTP request loggers."""
     for name in ("uvicorn.access", "uvicorn.error", "httpx"):
         logging.getLogger(name).addFilter(_REQUEST_TARGET_FILTER)
