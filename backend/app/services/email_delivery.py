@@ -13,13 +13,19 @@ from jvspatial.api.exceptions import InsufficientPermissionsError
 from jvspatial.core.context import get_default_context
 
 from app.exceptions import BadRequestError
-from app.schemas.workspace_email import EmailConfiguration, EmailEnqueueResult
+from app.schemas.workspace_email import EmailEnqueueResult
 from app.services.app_operations.transaction_scope import postgres_graph_transaction
 from app.services.credential_crypto import (
     decrypt_secret_from_storage,
     encrypt_secret_for_storage,
 )
-from app.services.email_configuration import delivery_binding, require_admin, unseal
+from app.services.email_configuration import (
+    delivery_binding,
+    platform_configuration,
+    require_admin,
+    require_delivery_configuration,
+    unseal,
+)
 from app.services.email_providers import DeliveryOutcome, deliver, validate_message
 from app.utils.time import utc_now_iso
 
@@ -43,27 +49,6 @@ def _content_fingerprint(payload: dict) -> str:
     return hashlib.sha256(
         json.dumps(content, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
-
-
-def platform_configuration() -> EmailConfiguration:
-    """Validate platform sending configuration from operator settings."""
-    from app.config import settings
-
-    return EmailConfiguration(
-        provider=settings.EMAIL_PROVIDER,
-        from_email=settings.EMAIL_FROM,
-        from_name=settings.EMAIL_FROM_NAME,
-        api_key=(
-            settings.RESEND_API_KEY
-            if settings.EMAIL_PROVIDER == "resend"
-            else settings.SENDGRID_API_KEY
-        ),
-        smtp_host=settings.SMTP_HOST,
-        smtp_port=settings.SMTP_PORT,
-        smtp_username=settings.SMTP_USERNAME,
-        smtp_password=settings.SMTP_PASSWORD,
-        smtp_tls=settings.SMTP_TLS,
-    )
 
 
 async def _admit(actor: str, workspace: str, *, notification: bool = False) -> None:
@@ -206,13 +191,8 @@ async def enqueue_email(message: Any, *, idempotency_key: str) -> EmailEnqueueRe
         else:
             config = platform_configuration()
             connection = "platform"
-        # Fail before retaining a queued intent if delivery is unconfigured.
-        if (
-            not config.from_email
-            or (config.provider != "smtp" and not config.api_key)
-            or (config.provider == "smtp" and not config.smtp_host)
-        ):
-            raise BadRequestError("Email delivery is not configured")
+        # Reject incomplete settings before retaining a queued intent.
+        require_delivery_configuration(config)
         row = {
             "id": message_object(identity),
             "entity": "EmailMessage",
