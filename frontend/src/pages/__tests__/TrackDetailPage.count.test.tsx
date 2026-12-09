@@ -1,12 +1,14 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
+import type { Entry } from '../../types';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const track = { id: 't1', title: 'Work', collaborators: [], visibility: 'private' };
+const { updateEntry } = vi.hoisted(() => ({ updateEntry: vi.fn() }));
 const entry = (n: number, type: string, tags: { id: string }[]) => ({
-  id: `e${n}`, track_id: 't1', title: `Entry ${n}`, type, tags, custom_fields: {},
+  id: `e${n}`, track_id: 't1', title: `Entry ${n}`, type, type_id: `type-${type}`, tags, custom_fields: {},
   created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
 });
 // The first page of a twelve-entry Track: two tasks and one tagged note.
@@ -27,6 +29,7 @@ vi.mock('../../api', async original => ({
     getEntriesTotal: async () => 12,
     list: async () => [],
   },
+  entriesApi: { update: updateEntry },
   entryTypesApi: { list: async () => [] },
   trackViewsApi: { list: async () => [] },
 }));
@@ -59,9 +62,14 @@ vi.mock('../../components/tracks/detail', async original => ({
   TrackCollaboratorsModal: () => null,
   // Stands in for the filter controls: the page owns the selections.
   TrackDetailMainColumn: (props: {
-    filteredEntries: unknown[]; setFilterType: (v: string) => void; setFilterTags: (v: string[]) => void;
+    filteredEntries: Entry[]; onEntryPersist: (item: Entry) => Promise<unknown>; setFilterType: (v: string) => void; setFilterTags: (v: string[]) => void;
   }) => (
     <div>
+      <button type="button" onClick={() => {
+        const current = props.filteredEntries[0];
+        if (current) void props.onEntryPersist({ ...current, custom_fields: { stage: 'contacted' } });
+      }}>Move card</button>
+      <span data-testid="moved">{props.filteredEntries.find(row => row.id === 'e1')?.custom_fields?.stage as string}</span>
       <span data-testid="rows">{props.filteredEntries.length}</span>
       <button type="button" onClick={() => props.setFilterType('task')}>Pick type</button>
       <button type="button" onClick={() => props.setFilterTags(['urgent'])}>Pick tag</button>
@@ -81,6 +89,28 @@ afterAll(() => vi.unstubAllGlobals());
 afterEach(cleanup);
 
 describe('TrackDetailPage entry count on a paginated Track', () => {
+  it('keeps the moved card in its filtered view after the mutation returns a display type', async () => {
+    let resolveUpdate!: (entry: Entry) => void;
+    updateEntry.mockImplementationOnce(() => new Promise<Entry>(resolve => { resolveUpdate = resolve; }));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/tracks/t1']}>
+          <Routes><Route path="/tracks/:id" element={<TrackDetailPage />} /></Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByText(/12 entries/);
+    fireEvent.click(screen.getByRole('button', { name: 'Pick type' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move card' }));
+    await waitFor(() => expect(updateEntry).toHaveBeenCalledWith('e1', { custom_fields: { stage: 'contacted' } }));
+    await waitFor(() => expect(screen.getByTestId('moved')).toHaveTextContent('contacted'));
+    resolveUpdate({ ...page.entries[0], type: 'Task display label',
+      custom_fields: { stage: 'contacted/saved' } } as unknown as Entry);
+    // Read the server's value, not merely the optimistic interim value.
+    await waitFor(() => expect(screen.getByTestId('moved')).toHaveTextContent('contacted/saved'));
+    expect(screen.getByTestId('rows')).toHaveTextContent('2');
+  });
+
   it('follows type and tag choices and returns to the whole count when cleared', async () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
