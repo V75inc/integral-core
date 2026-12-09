@@ -48,6 +48,7 @@ def _stdio_auth() -> Dict[str, Any]:
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("connector_test_key")
 async def test_resident_actor_kind_agent_can_invoke_mcp_tool(
     authenticated_client: AsyncClient,
     monkeypatch,

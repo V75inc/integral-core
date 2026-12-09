@@ -521,6 +521,7 @@ async def test_deleting_mcp_connector_removes_the_stdio_token_file(
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("connector_test_key")
 async def test_mcp_lifecycle_routes_require_workspace_authority(
     authenticated_client: AsyncClient, second_user_client: AsyncClient
 ):
@@ -577,6 +578,7 @@ async def test_mcp_lifecycle_routes_require_workspace_authority(
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("connector_test_key")
 async def test_mounted_connector_is_reachable_from_its_workspace(
     authenticated_client: AsyncClient,
 ):
