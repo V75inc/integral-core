@@ -3003,11 +3003,11 @@ domains:
 # SUMMARY COUNTS (for review convenience; keep in sync)
 # =============================================================================
 summary:
-  total_tools: 138
-  existing_tools: 136    # status: existing
+  total_tools: 141
+  existing_tools: 139    # status: existing
   gap_tools_proposed: 2  # status: gap (workspace_setup, onboard_user deferred)
-  by_op_class: { read: 62, propose: 75, execute: 1 }
-  by_priority: { P0: 19, P1: 47, P2: 72 }
+  by_op_class: { read: 64, propose: 76, execute: 1 }
+  by_priority: { P0: 21, P1: 48, P2: 72 }
   domains: 17
   policy_actions_canonical: "comprehensive (~115 members in schemas/policy.py PolicyAction Literal)"
   policy_actions_genuinely_absent: 2   # tag.assign, workspace.read (both optional)
