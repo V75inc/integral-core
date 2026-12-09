@@ -8,6 +8,8 @@ import { Button } from '../ui/Button';
 import { Surface, Text } from '../../ui';
 import type { ViewWidgetProps } from './types';
 import { humanizeEnumValue } from '../../utils/humanizeFieldKey';
+import { formatDateFieldDisplay } from '../../utils/dateFieldValue';
+import { RelationValue } from '../entries/relations';
 import { PLATFORM_ENTRY_FIELD_KEYS, resolveEntryFieldValue } from '../../utils/entryFieldValue';
 
 type ReportMetric = { label: string; field: string; aggregate?: 'count' | 'sum' | 'avg' | 'max' | 'min'; format?: 'number' | 'currency' };
@@ -30,7 +32,10 @@ export function displayValue(
   if (value == null || value === '') return '—';
   if (format === 'currency') return Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (format === 'number') return Number(value).toLocaleString();
-  if (format === 'date') return new Date(String(value)).toLocaleDateString();
+  if (format === 'date') {
+    const text = String(value);
+    return formatDateFieldDisplay(text, text.includes('T') ? 'datetime' : 'date', { compact: true }) || text;
+  }
   // Report columns declare no field-type info of their own (just a bare
   // `field` key + optional date/currency/number `format`), so a select
   // field's raw stored enum value (e.g. pay_run `status`: "approved")
@@ -75,6 +80,27 @@ export function ReportCenterWidget({ view, entries, isLoading, fields }: ViewWid
     }
     return out;
   }, [fields, sourceFields]);
+
+  const fieldsByPath = useMemo(() => {
+    const out = new Map<string, OperationalModelFieldSpec>();
+    for (const field of [...(fields ?? []), ...(sourceFields ?? [])]) {
+      if (!PLATFORM_ENTRY_FIELD_KEYS.has(field.key)) out.set(field.key, field);
+      out.set(`custom_fields.${field.key}`, field);
+    }
+    return out;
+  }, [fields, sourceFields]);
+
+  function renderReportValue(entry: Entry, column: ReportColumn) {
+    const value = fieldValue(entry, column.field);
+    const spec = fieldsByPath.get(column.field);
+    if (spec?.type === 'relation' && spec.relation && value != null && value !== '') {
+      return <RelationValue value={value} relation={spec.relation} variant="cell" stopPropagation />;
+    }
+    if ((spec?.type === 'date' || spec?.type === 'datetime') && typeof value === 'string') {
+      return formatDateFieldDisplay(value, spec.type, { compact: true }) || value;
+    }
+    return displayValue(value, column.format, selectFieldTypes.get(column.field));
+  }
 
   useEffect(() => {
     const sourceTrack = config.source_track;
@@ -161,7 +187,7 @@ export function ReportCenterWidget({ view, entries, isLoading, fields }: ViewWid
         {cards.map(report => <Surface key={report.key} tone="panel" border="default" radius="card" padding="md">
           <Text as="h3" variant="heading-sm">{report.title}</Text>
           {report.description && <Text variant="body-sm" tone="muted">{report.description}</Text>}
-          {report.kind === 'table' && report.columns?.length ? <div className="mt-4 overflow-x-auto"><table className="min-w-full text-left text-sm"><thead><tr>{report.columns.map(column => <th key={column.field} className="px-2 py-2"><Text as="span" variant="label" tone="muted">{column.label}</Text></th>)}</tr></thead><tbody>{[...reportEntries].sort((a: Entry, b: Entry) => String(fieldValue(b, 'pay_date') || fieldValue(b, 'period_start') || '').localeCompare(String(fieldValue(a, 'pay_date') || fieldValue(a, 'period_start') || ''))).slice(0, 12).map((entry: Entry) => <tr key={entry.id} className="border-t border-[var(--panel-border)]">{report.columns!.map(column => <td key={column.field} className="whitespace-nowrap px-2 py-2">{displayValue(fieldValue(entry, column.field), column.format, selectFieldTypes.get(column.field))}</td>)}</tr>)}</tbody></table></div>
+          {report.kind === 'table' && report.columns?.length ? <div className="mt-4 overflow-x-auto"><table className="min-w-full text-left text-sm"><thead><tr>{report.columns.map(column => <th key={column.field} className="px-2 py-2"><Text as="span" variant="label" tone="muted">{column.label}</Text></th>)}</tr></thead><tbody>{[...reportEntries].sort((a: Entry, b: Entry) => String(fieldValue(b, 'pay_date') || fieldValue(b, 'period_start') || '').localeCompare(String(fieldValue(a, 'pay_date') || fieldValue(a, 'period_start') || ''))).slice(0, 12).map((entry: Entry) => <tr key={entry.id} className="border-t border-[var(--panel-border)]">{report.columns!.map(column => <td key={column.field} className="whitespace-nowrap px-2 py-2">{renderReportValue(entry, column)}</td>)}</tr>)}</tbody></table></div>
             : report.kind === 'trend' && report.x_field && report.y_field ? <div className="mt-4 space-y-2">{[...reportEntries].sort((a: Entry, b: Entry) => String(fieldValue(a, report.x_field!) || '').localeCompare(String(fieldValue(b, report.x_field!) || ''))).slice(-12).map((entry: Entry) => { const value = Number(fieldValue(entry, report.y_field!)) || 0; const max = Math.max(...reportEntries.map((item: Entry) => Number(fieldValue(item, report.y_field!)) || 0), 1); return <div key={entry.id} className="flex items-center gap-3"><Text variant="meta" className="w-24 shrink-0">{displayValue(fieldValue(entry, report.x_field!), 'date')}</Text><Surface tone="panel-2" border="none" radius="pill" className="h-2 flex-1"><div className="h-2 rounded-full bg-[var(--link)]" style={{ width: `${Math.max(3, value / max * 100)}%` }} /></Surface><Text variant="meta" className="w-28 text-right">{displayValue(value, 'currency')}</Text></div> })}</div>
             : report.kind === 'composition' && report.values.length ? <div className="mt-4 space-y-3">{(() => { const max = Math.max(...report.values.map(v => v.value), 1); return report.values.map((metric, i) => <div key={metric.field} className="flex items-center gap-3"><Text variant="meta" className="w-32 shrink-0">{metric.label}</Text><Surface tone="panel-2" border="none" radius="pill" className="h-3 flex-1"><div className={`h-3 rounded-full ${COMPOSITION_COLORS[i % COMPOSITION_COLORS.length]}`} style={{ width: `${Math.max(4, metric.value / max * 100)}%` }} /></Surface><Text variant="meta" className="w-32 text-right">{displayValue(metric.value, metric.format)}</Text></div>); })()}</div>
             : <div className="mt-4 grid grid-cols-2 gap-3">{report.values.map(metric => <div key={metric.field}><Text variant="label" tone="muted">{metric.label}</Text><Text variant="heading-sm">{displayValue(metric.value, metric.format)}</Text></div>)}</div>}
