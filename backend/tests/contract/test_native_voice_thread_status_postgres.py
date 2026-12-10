@@ -111,7 +111,9 @@ async def test_pending_is_exact_typed_work_not_own_voice_or_foreign_scope(
     ):
         await postgres_raw_db.save("object", record)
     status, seen = await read_voice_thread_status(*SCOPE)
-    assert status == VoiceThreadStatus(typed_turn="finished", awaiting=1)
+    assert status == VoiceThreadStatus(
+        typed_turn="finished", recent_work=(("finished", 1),), awaiting=1
+    )
     assert len(seen) == 1 and TOKEN not in repr(seen)
     text = status.as_context()
     assert "1 awaiting review" in text
@@ -256,3 +258,31 @@ async def test_receipt_cursor_drains_burst_with_equal_timestamps(postgres_raw_db
     )
     assert first.declined == 8 and second.declined == 4
     assert len(set(first.outcomes + second.outcomes)) == 12
+
+
+async def test_reconnected_status_counts_eligible_typed_and_voice_work(postgres_raw_db):
+    """Scope the current work view to recent genuine resident admissions."""
+    now = datetime.now(timezone.utc)
+    for identity, state, voice in (
+        ("queued", "queued", True),
+        ("running", "running", True),
+        ("typed", "succeeded", False),
+        ("waiting", "waiting_for_human", False),
+    ):
+        work = _work(identity, now, typed=not voice)
+        work["context"]["status"] = state
+        if voice:
+            work["context"]["input_payload"]["request_fingerprint"] = "8" * 64
+        await postgres_raw_db.save("object", work)
+    status, _ = await read_voice_thread_status(*SCOPE)
+    assert dict(status.recent_work) == {
+        "queued": 1,
+        "in progress": 1,
+        "waiting for review": 1,
+        "finished": 1,
+    }
+    assert "1 queued" in status.as_context()
+    assert "1 in progress" in status.as_context()
+    assert "1 waiting for review" in status.as_context()
+    assert "1 finished" in status.as_context()
+    assert len(status.as_context().encode()) <= 480

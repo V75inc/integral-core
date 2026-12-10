@@ -38,6 +38,7 @@ from app.services.native_voice import (
 )
 from app.services.native_voice_review import VoiceReviewReadout
 from app.services.native_voice_review_audio import CALL_VOICE
+from app.services.native_voice_thread_status import VoiceThreadStatus
 from app.services.openai_voice_protocol import (
     MAX_PCM_BYTES,
     PCM_RATE,
@@ -893,9 +894,20 @@ class NativeLiveVoiceRelay(VoiceRelay):
         self.continuity = continuity
         self.greeting_period = greeting_period
         history = await self._conversation_history_context()
+        status = (
+            await self._poll_review_outcomes(startup=True)
+            if self.scope.thread and not self.scope.channel_session
+            else None
+        )
+        if status is not None and status != VoiceThreadStatus():
+            startup_context = " ".join(
+                text for text in (status.as_context(), history) if text
+            )
+        else:
+            startup_context = history
         await self.host.start(
             voice=CALL_VOICE,
-            startup_message=history,
+            startup_message=startup_context,
             instructions=(
                 VOICE_CONVERSATION
                 + "Speak like a friendly familiar colleague. Greet once at the start. Speak directly, without generic opening filler or references to the chat transcript. "
@@ -932,6 +944,8 @@ class NativeLiveVoiceRelay(VoiceRelay):
         )
         if history is not None:
             self.history_seed_sent = True
+        if status is not None:
+            self.last_thread_status = status
         # Live's primary WebSocket declares expires_at in session.started.
         # Without valid expiry metadata retain the old conservative 10-minute
         # cap, rather than assume the SIP/WebRTC two-hour cap applies here.

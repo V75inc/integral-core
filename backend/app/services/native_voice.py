@@ -5267,7 +5267,14 @@ class VoiceRelay:
                 if existing_thread:
                     await self._seed_conversation_history()
                 self.ready = True
-                await self._poll_review_outcomes()
+                status = await self._poll_review_outcomes()
+                if (
+                    existing_thread
+                    and not self.scope.channel_session
+                    and status is not None
+                    and status != VoiceThreadStatus()
+                ):
+                    await self._offer_thread_status(status)
                 self.conversation_ready.set()
                 try:
                     async with asyncio.timeout(PEER_JOIN_SECONDS):
@@ -7248,9 +7255,9 @@ class VoiceRelay:
         self.peer_readouts.pop(key, None)
         self.review_readouts.pop(key, None)
 
-    async def _poll_review_outcomes(self):
-        if not self.ready or not self.scope.thread:
-            return
+    async def _poll_review_outcomes(self, *, startup=False) -> VoiceThreadStatus | None:
+        if self.closing or (not self.ready and not startup) or not self.scope.thread:
+            return None
         scope = self._thread_status_scope()
         previous = self.review_proofs if self.review_scope == scope else ()
         try:
@@ -7269,8 +7276,11 @@ class VoiceRelay:
         if scope != self._thread_status_scope() or self.closing:
             return
         await self.check(self.scope)
+        if scope != self._thread_status_scope() or self.closing:
+            return None
         self.review_proofs, self.review_scope = proofs, scope
         self._observe_review_outcomes(status)
+        return status
 
     async def _sync_thread_status(self) -> None:
         """Feed authorized status silently; never start a response or a chat turn."""
@@ -7317,6 +7327,10 @@ class VoiceRelay:
             or not self._can_sync_thread_status()
         ):
             return
+        await self._offer_thread_status(status)
+
+    async def _offer_thread_status(self, status: VoiceThreadStatus) -> None:
+        """Send a bounded quiet snapshot without starting a response."""
         text = status.as_context()
         if self.thread_status_updates + 1 == MAX_THREAD_STATUS_UPDATES:
             text = (

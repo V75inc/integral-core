@@ -157,6 +157,25 @@ require implementation or real qualification. In particular the
 conversation-only persistence and active-work rehydration gates remain
 unimplemented. Do not close the engineering goal from these results.
 
+## Work-status startup slice (2026-12-10)
+
+The next dev candidate reuses the bounded, authorized thread-status reader
+before the browser becomes ready. Both Realtime and GPT-Live receive the
+same quiet current snapshot: the latest typed state, counts of eligible
+recent typed/voice work by canonical lifecycle state, and verified review
+counts. The snapshot is advisory, not an action, review decision or complete
+list. The latest-eight selection remains bounded and does not identify an
+eligible steering target. Existing phone startup and exact review admission
+are unchanged. The read does not create a turn or execute work.
+
+The normal authenticated PostgreSQL/WebSocket contract establishes two
+active synthetic jobs and one completed job, switches providers and asserts
+identical pre-ready context; it then updates one job while offline and
+reconnects to verify refreshed counts without creating messages. This is
+protocol/read-model evidence, not proof that the caller receives an actual
+offline result in speech. Current status and source-grounded task identity
+rehydration, target ambiguity and complete real result delivery remain open.
+
 ## Acceptance matrix
 
 Use a disposable workspace and synthetic business dialogue. For each case

@@ -381,3 +381,75 @@ async def test_native_socket_fences_first_normal_audio_after_archive(
         assert "bytes" not in frame
         assert json.loads(frame["text"])["type"] == "error"
         assert (await event(outgoing))["code"] == 4400
+
+
+async def test_first_call_context_includes_prior_work_on_both_routes(
+    authenticated_client, test_user, monkeypatch
+):
+    """A new provider session receives quiet, current work context before ready."""
+    from datetime import datetime, timezone
+
+    from app.services.app_operations.transaction_scope import postgres_graph_transaction
+    from tests.contract.test_native_voice_thread_status_postgres import _work
+
+    me = test_user.user_id
+    workspace, thread = await _thread(authenticated_client, me, "Voice work fixture")
+    now = datetime.now(timezone.utc)
+    for identity, state, voice in (
+        ("fixture-job-1", "queued", True),
+        ("fixture-job-2", "running", True),
+        ("fixture-job-3", "succeeded", False),
+    ):
+        row = _work(identity, now, typed=not voice, scope=(me, workspace, thread.id))
+        row["context"]["status"] = state
+        if voice:
+            row["context"]["input_payload"]["request_fingerprint"] = "8" * 64
+        async with postgres_graph_transaction() as db:
+            await db.save("object", row)
+    realtime = Provider()
+    async with _open_socket(monkeypatch, me, workspace, thread, realtime) as (
+        _incoming,
+        outgoing,
+    ):
+        assert (await event(realtime.outbox))["type"] == "session.update"
+        await realtime.inbox.put({"type": "session.updated"})
+        assert json.loads((await event(outgoing))["text"])["thread_id"] == thread.id
+        seed = realtime.outbox.get_nowait()
+        assert seed["type"] == "conversation.item.create"
+        context = seed["item"]["content"][0]["text"]
+        assert (
+            "1 queued" in context
+            and "1 in progress" in context
+            and "1 finished" in context
+        )
+        assert "fixture-job-" not in context
+        assert realtime.outbox.empty()
+    wire, provider = _live_provider()
+    async with _open_socket(monkeypatch, me, workspace, thread, provider) as (
+        _incoming,
+        outgoing,
+    ):
+        assert json.loads((await event(outgoing))["text"])["thread_id"] == thread.id
+        start = wire.sent[0]
+        assert start["session"]["input"][0]["content"][0]["text"] == context
+        assert start["session"]["store"] is False
+
+    # A fixture job finishes while disconnected. Reopen through a new normal
+    # WebSocket and verify that the provider sees fresh durable status, not
+    # the first call's stale counts. No chat turn is admitted by the read.
+    async with postgres_graph_transaction() as db:
+        updated = await db.get("object", "o.WorkItem.fixture-job-2")
+        updated["context"]["status"] = "succeeded"
+        await db.save("object", updated)
+    realtime = Provider()
+    async with _open_socket(monkeypatch, me, workspace, thread, realtime) as (
+        _incoming,
+        outgoing,
+    ):
+        assert (await event(realtime.outbox))["type"] == "session.update"
+        await realtime.inbox.put({"type": "session.updated"})
+        assert json.loads((await event(outgoing))["text"])["thread_id"] == thread.id
+        updated_context = realtime.outbox.get_nowait()["item"]["content"][0]["text"]
+        assert "1 queued" in updated_context and "2 finished" in updated_context
+        assert "in progress" not in updated_context
+    assert not await list_messages(thread)

@@ -76,6 +76,7 @@ class VoiceThreadStatus:
     """Only generic counts and a typed-turn state may enter speech context."""
 
     typed_turn: str = ""
+    recent_work: tuple[tuple[str, int], ...] = ()
     awaiting: int = 0
     authorized: int = 0
     applied: int = 0
@@ -92,15 +93,23 @@ class VoiceThreadStatus:
     )
 
     def as_context(self) -> str:
+        work = (
+            " Recent work: "
+            + ", ".join(f"{count} {label}" for label, count in self.recent_work)
+            + "."
+            if self.recent_work
+            else ""
+        )
         return (
-            "Quiet status update from the same Integral conversation. This replaces earlier "
-            "status snapshots; do not proactively speak it or treat it as a request or approval. "
-            f"Latest observed typed turn: {self.typed_turn or 'no current update'}. "
-            f"Recent verified review states: {self.awaiting} awaiting review, "
+            "Quiet same-conversation status; replaces earlier snapshots. "
+            "Do not act on it; do not proactively speak it. "
+            f"Latest typed turn: {self.typed_turn or 'no current update'}."
+            + work
+            + f" Verified reviews: {self.awaiting} awaiting review, "
             f"{self.authorized} approved but not confirmed applied, "
             f"{self.applied} applied, {self.declined} declined, {self.expired} expired; "
-            f"{self.failed} failed to apply, {self.unverified} unverified. These are bounded observations, not a complete "
-            "conversation or permission grant. For details, direct the caller to the chat."
+            f"{self.failed} failed to apply, {self.unverified} unverified. "
+            "Bounded observations, not permission. Verify current details in chat."
         )
 
 
@@ -387,9 +396,15 @@ async def read_voice_thread_status(
         ),
         {},
     )
+    states = Counter(work.get("status") for work in works.values())
     return (
         VoiceThreadStatus(
             typed_turn=_TYPED_STATUS.get(latest.get("status"), ""),
+            recent_work=tuple(
+                (label, states[state])
+                for state, label in _TYPED_STATUS.items()
+                if states[state]
+            ),
             **Counter(label for _proof, label in outcomes.values()),
             outcomes=tuple(outcomes.values()),
             receipt_cursor=next_cursor,
