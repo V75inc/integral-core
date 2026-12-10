@@ -124,7 +124,7 @@ dependencies = [
     # bridge below; the upstream openai extra selects a different SDK major.
     "pydantic-ai-slim==2.59.0",
     # Shared provider routing and immutable usage observations.
-    "litellm>=1.101.0,<1.102",
+    "litellm>=1.113.0,<1.114",
     # HTML extraction for the native standard skill library.
     "beautifulsoup4>=4.12,<5",
     # CVE-2026-126190: bound selector matching work on untrusted documents.
