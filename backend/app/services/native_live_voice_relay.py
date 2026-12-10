@@ -892,8 +892,10 @@ class NativeLiveVoiceRelay(VoiceRelay):
         self.workspace_label = workspace_label
         self.continuity = continuity
         self.greeting_period = greeting_period
+        history = await self._conversation_history_context()
         await self.host.start(
             voice=CALL_VOICE,
+            startup_message=history,
             instructions=(
                 VOICE_CONVERSATION
                 + "Speak like a friendly familiar colleague. Greet once at the start. Speak directly, without generic opening filler or references to the chat transcript. "
@@ -928,6 +930,8 @@ class NativeLiveVoiceRelay(VoiceRelay):
                 + persona
             ),
         )
+        if history is not None:
+            self.history_seed_sent = True
         # Live's primary WebSocket declares expires_at in session.started.
         # Without valid expiry metadata retain the old conservative 10-minute
         # cap, rather than assume the SIP/WebRTC two-hour cap applies here.

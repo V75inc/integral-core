@@ -10,6 +10,8 @@ Close current provider, BYOK, approval, isolation, browser, artifact, and recove
 
 Qualify native durable chat admission, interruption, replay, cancellation, current-permission checks, and final transcripts. Expand shared-worker operation only when process-local state and user journeys have been accounted for.
 
+Complete the [durable voice conversation continuity goal](VOICE_CONTINUITY.md) across calls, text and qualified provider switches. Gate readiness on persisted dialogue, current resident work, and actual spoken resumption in the same chat. Measure media latency separately.
+
 ## Complete bounded work
 
 Build the dedicated approved-mandate admission and complete physical/tool authority, shared limits, child lineage, reconciliation, and authenticated controls. Keep it non-runnable until these pieces work together. Synthetic budget tests are not an unattended outcome.

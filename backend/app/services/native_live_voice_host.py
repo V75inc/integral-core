@@ -63,10 +63,16 @@ class NativeLiveVoiceHost:
         self.review_capture = False
         self.capture_generation = 0
 
-    async def start(self, *, instructions: str, voice: str) -> None:
+    async def start(
+        self, *, instructions: str, voice: str, startup_message: str | None = None
+    ) -> None:
         """Bind a thread only after the selected provider accepts the session."""
         await self.check(self.scope)
-        await self.session.start(instructions=instructions, voice=voice)
+        await self.session.start(
+            instructions=instructions,
+            voice=voice,
+            **({"startup_message": startup_message} if startup_message else {}),
+        )
         try:
             await self.bind_thread(self.scope, self.check)
         except BaseException:

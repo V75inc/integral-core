@@ -934,6 +934,14 @@ def test_live_browser_endpoint_uses_protocol_specific_media_and_keeps_scope(
         await asyncio.Event().wait()
 
     monkeypatch.setattr(NativeLiveVoiceRelay, "_watch_peer_conversation", wait_for_peer)
+    # The endpoint fixture mocks the thread object; the PostgreSQL contract
+    # exercises the real saved dialogue projection.
+    monkeypatch.setattr(
+        NativeLiveVoiceRelay,
+        "_current_conversation_history",
+        AsyncMock(return_value=[]),
+    )
+
     submit = AsyncMock()
     monkeypatch.setattr(NativeLiveVoiceRelay, "_submit", submit)
     app = FastAPI()
@@ -967,6 +975,7 @@ def test_live_browser_endpoint_uses_protocol_specific_media_and_keeps_scope(
         "gpt-live-1.1", "synthetic", protocol=VoiceWireProtocol.LIVE
     )
     assert socket.sent[0]["type"] == "session.start"
+    assert "input" not in socket.sent[0]["session"]
     assert socket.closed == 1
     assert all(
         (a.args[0].principal, a.args[0].workspace, a.args[0].thread)
