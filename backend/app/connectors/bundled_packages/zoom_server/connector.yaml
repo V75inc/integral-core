@@ -1,0 +1,50 @@
+schema: integral.connector/v1
+id: zoom_server
+version: 1.0.0
+publisher: integral
+name: Zoom (server-to-server)
+description: Create, move and cancel Zoom meetings with a Zoom Server-to-Server OAuth app. No sign-in screen.
+binding:
+  scopes:
+  - workspace
+  - personal
+trust:
+  tier: trusted
+capabilities:
+  mcp:
+    transport: stdio
+    command:
+    - python
+    - -m
+    - app.connectors.zoom_server_mcp_server
+    env:
+      ZOOM_ACCOUNT_ID:
+        config: account_id
+      ZOOM_CLIENT_ID:
+        config: client_id
+      ZOOM_CLIENT_SECRET:
+        secret: client_secret
+      ZOOM_HOST_EMAIL:
+        config: host_email
+    read_only_tools:
+    - check_sign_in
+configuration:
+- key: account_id
+  label: Zoom account ID
+  type: string
+  required: true
+- key: client_id
+  label: Zoom client ID
+  type: string
+  required: true
+- key: client_secret
+  label: Zoom client secret
+  type: secret
+  required: true
+- key: host_email
+  label: Meeting host email
+  type: string
+  required: true
+  help: The Zoom user who hosts the meetings.
+auth:
+  type: none

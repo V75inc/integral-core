@@ -777,6 +777,78 @@ async def start_package_mcp_oauth(
     return authorization_url_for_oauth(auth["oauth"], state)
 
 
+def uses_registered_oauth_app(package_id: str) -> bool:
+    """True for an HTTP MCP package that signs in with the operator's own OAuth app."""
+    from app.connectors.package_runtime import admitted_manifest
+
+    manifest = admitted_manifest(package_id) or {}
+    mcp = (manifest.get("capabilities") or {}).get("mcp") or {}
+    return (manifest.get("auth") or {}).get("type") == "oauth2" and mcp.get(
+        "transport"
+    ) == "streamable_http"
+
+
+async def start_package_registered_oauth(
+    connector_id: str,
+    actor_id: str,
+    workspace_id: str,
+    package_id: str,
+    credentials: dict[str, Any],
+) -> str:
+    """Sign in with a registered OAuth app and finish on the MCP callback.
+
+    For providers without dynamic client registration: the package names the
+    authorize and token URLs and the installer supplies the app's id and secret.
+    """
+    from app.agentive.connectors.mcp_adapter import plain_auth_state, store_auth_state
+    from app.agentive.connectors.mcp_oauth import (
+        OAUTH_STATUS_PENDING,
+        authorization_url_for_oauth,
+        mcp_oauth_redirect_uri,
+        sign_mcp_oauth_state,
+        start_pre_registered_oauth_session,
+    )
+
+    row = await _owned(connector_id, actor_id, workspace_id)
+    _require_admitted(row)
+    if installation_package_id(row) != package_id:
+        raise BadRequestError("Connector is not this package")
+    declared = _with_package_auth(_installed_manifest(row), package_id).get("auth") or {}
+    client = declared.get("client") or {}
+    values = {**(row.package_config or {}), **(credentials or {})}
+    client_id = str(values.get(client.get("id_field") or "client_id") or "").strip()
+    client_secret = str(
+        values.get(client.get("secret_field") or "client_secret") or ""
+    ).strip()
+    if not client_id or not client_secret:
+        raise BadRequestError("Enter the app's client ID and secret on the connector")
+    oauth = start_pre_registered_oauth_session(
+        redirect_uri=mcp_oauth_redirect_uri(),
+        client_id=client_id,
+        client_secret=client_secret,
+        authorization_endpoint=str(declared.get("authorize_url") or ""),
+        token_endpoint=str(declared.get("token_url") or ""),
+        scopes=list(declared.get("scopes") or []),
+        extra_authorize_params=dict(declared.get("extra_authorize_params") or {}),
+        token_endpoint_auth_method=str(
+            declared.get("client_authentication") or "client_secret_post"
+        ),
+    )
+    state = sign_mcp_oauth_state(actor_id, row.id)
+    auth = plain_auth_state(row)
+    auth["oauth"] = {
+        **oauth,
+        "state": state,
+        "status": OAUTH_STATUS_PENDING,
+        "package_revision": row.package_revision,
+    }
+    store_auth_state(row, auth)
+    row.enabled = False
+    await row.save()
+    sync_package_action_tools(row)
+    return authorization_url_for_oauth(auth["oauth"], state)
+
+
 async def configure_package(
     connector_id: str,
     actor_id: str,
