@@ -6,6 +6,8 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Label image descriptions in Web Chat and display the caption supplied with an illustration. Visitors can open an explicit illustration link from the reply.
+
 - Add read-only Tasks visibility to native chat and workspace navigation, using explicitly published task Entry semantics, live Entry permissions and independent resident-assignment readiness. No task execution or duplicated task store.
 
 - Add tracking-only task authoring from Tasks and native-chat multi-task capture through a single explicit review, mapped canonical Entry fields, source provenance, and exact duplicate refusal. Recording a task does not assign, schedule or execute it.

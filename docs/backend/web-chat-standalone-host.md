@@ -1,6 +1,6 @@
 # Standalone Web Chat document delivery
 
-Both visitor surfaces mount the vendored JVMessenger Thread. Assistant replies support Markdown and HTTP, HTTPS, and mail links. Raw HTML is ignored and image descriptions are displayed as text. Visitor messages remain plain text.
+Both visitor surfaces mount the vendored JVMessenger Thread. Assistant replies support Markdown and HTTP, HTTPS, and mail links. The renderer ignores raw HTML and labels image descriptions and optional captions as text. For an approved illustration, include an explicit descriptive HTTPS link next to its description. The visitor chooses when to open the asset. Visitor messages remain plain text.
 
 Both visitor chats show a waiting indicator while a message is in flight. A new reply is revealed progressively after the authorized response arrives in full. Reduced motion shows the complete reply immediately. Session history also renders immediately.
 
