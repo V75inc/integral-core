@@ -27,3 +27,23 @@ def test_sign_in_asks_to_be_renewable_only_when_the_server_offers_it():
     assert _with_offline_access("mcp:execute offline_access", offered) == "mcp:execute offline_access"
     assert _with_offline_access("mcp:execute", ["mcp:execute"]) == "mcp:execute"
     assert _with_offline_access(None, offered) is None
+
+
+async def test_a_call_renews_an_expired_sign_in_first(monkeypatch):
+    from app.agentive.connectors import mcp_oauth, mcp_proxy
+
+    saved = {}
+
+    async def refresh(oauth):
+        return {"access_token": "new", "refresh_token": "r", "expires_at": 4102444800}
+
+    async def save():
+        saved["done"] = True
+
+    row = SimpleNamespace(id="c", save=save)
+    auth = {"oauth": {"status": mcp_oauth.OAUTH_STATUS_AUTHORIZED, "tokens": {"expires_at": 1}}}
+    monkeypatch.setattr(mcp_oauth, "refresh_mcp_oauth_tokens", refresh)
+    monkeypatch.setattr(mcp_adapter, "plain_auth_state", lambda r: dict(auth))
+    monkeypatch.setattr(mcp_adapter, "store_auth_state", lambda r, a: saved.update(a))
+    await mcp_proxy._renew_sign_in(row)
+    assert saved["done"] and saved["oauth"]["tokens"]["access_token"] == "new"

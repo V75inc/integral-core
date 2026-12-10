@@ -124,6 +124,23 @@ async def _record_invoke_health(
         logger.debug("mcp_proxy: health update failed", exc_info=True)
 
 
+async def _renew_sign_in(connector: Any) -> None:
+    """Renew an expired OAuth token before calling, as health and refresh do.
+
+    A failed renewal is logged; the call then reports the provider's refusal.
+    """
+    from app.agentive.connectors.mcp_adapter import _refresh_oauth_if_needed
+
+    try:
+        await _refresh_oauth_if_needed(connector)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(
+            "mcp_proxy: sign-in renewal failed connector=%s: %s",
+            connector.id,
+            type(exc).__name__,
+        )
+
+
 async def invoke(
     payload: Dict[str, Any],
     ctx: ToolContext,
@@ -209,6 +226,7 @@ async def invoke(
                 "Connector is disabled or unavailable", "scope_mismatch"
             )
 
+    await _renew_sign_in(connector)
     auth_state = dict(getattr(connector, "auth_state", None) or {})
 
     try:
