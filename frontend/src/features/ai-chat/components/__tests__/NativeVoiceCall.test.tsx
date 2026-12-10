@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NativeVoiceControls, createVoicePlayback } from "../NativeVoiceCall";
+import { ThreadEmptyState } from "../ThreadEmptyState";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { AssistantDockProvider, useAssistantDock } from "../../../../context/AssistantDockContext";
 import { ConfirmProvider } from "../../../../context/ConfirmContext";
@@ -196,6 +197,31 @@ async function startCall(index = 0) {
   await waitFor(() => expect(sockets).toHaveLength(index + 1));
   return sockets[index];
 }
+
+it.each(["local", "agent"])("restores the empty conversation after %s hang-up", async (ending) => {
+  render(<>
+    <NativeVoiceControls eligible opening={{ workspace_id: "workspace", profile_key: "staff", thread_id: "thread" }}
+      playingDictation={() => false} />
+    <ThreadEmptyState workspaceId="workspace" threadId="thread"><p>Welcome</p></ThreadEmptyState>
+    <ThreadEmptyState workspaceId="workspace" threadId="other"><p>Other conversation</p></ThreadEmptyState>
+    <ThreadEmptyState workspaceId="other" threadId="thread"><p>Other workspace</p></ThreadEmptyState>
+  </>);
+  const socket = await startCall();
+  act(() => socket.open());
+  expect(screen.getByText("Welcome")).toBeVisible();
+  act(() => socket.onmessage?.({ data: JSON.stringify({ type: "ready", thread_id: "thread" }) }));
+  expect(screen.getByText("Voice call in progress")).toBeVisible();
+  expect(screen.queryByText("Welcome")).toBeNull();
+  expect(screen.getByText("Other conversation")).toBeVisible();
+  expect(screen.getByText("Other workspace")).toBeVisible();
+  if (ending === "local") {
+    fireEvent.click(screen.getByRole("button", { name: "End call" }));
+  } else {
+    act(() => { socket.receive("call_ending"); socket.receive("call_ended"); });
+  }
+  expect(await screen.findByText("Welcome")).toBeVisible();
+  expect(screen.queryByText("Voice call in progress")).toBeNull();
+});
 
 it("uses a waveform and waits for provider readiness before requesting one opening", async () => {
   show();

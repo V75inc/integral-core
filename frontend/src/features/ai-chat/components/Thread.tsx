@@ -89,6 +89,7 @@ import { LogoMark } from "../../../components/ui/Logo";
 import { MessageUndoActions } from "./MessageUndoActions";
 import { ComposerAttachmentErrorToast } from "./ComposerAttachmentErrorToast";
 import { ResidentPermissions } from "./ResidentPermissions";
+import { ThreadEmptyState } from "./ThreadEmptyState";
 import { NativeVoiceCall } from "./NativeVoiceCall";
 import { ComposerMicButton } from "./ComposerMicButton";
 import { ComposerDictationProvider } from "../../speech/ComposerDictationContext";
@@ -114,7 +115,6 @@ export interface AIChatThreadProps {
 export function AIChatThread({ providerLabel, showHeader = true }: AIChatThreadProps) {
   const { activeProviderId, activeThreadId, profileFilter, voiceAwareComposerKey } = useChatActivity();
   const { scope: mandateScope } = useScope();
-  const voiceStartedThread = Boolean(activeThreadId && voiceAwareComposerKey?.startsWith("fresh:"));
   // Stray keystrokes anywhere on this surface land in the composer. The
   // composer autoFocuses on mount, but any click on a message, a scroll
   // region or a dismissed popover moves focus off it and typing then went
@@ -181,9 +181,9 @@ export function AIChatThread({ providerLabel, showHeader = true }: AIChatThreadP
             which reads as clipped when the transcript is scrolled to top. */}
         <div className="mx-auto flex w-full max-w-[var(--thread-max-width)] flex-1 flex-col px-4 pt-10">
           <AuiIf condition={(s) => s.thread.isEmpty}>
-            {voiceStartedThread
-              ? <Text as="p" variant="body-sm" tone="muted" className="my-auto text-center">Voice conversation</Text>
-              : <ThreadWelcome />}
+            <ThreadEmptyState threadId={activeThreadId} workspaceId={mandateScope?.workspaceId}>
+              <ThreadWelcome />
+            </ThreadEmptyState>
           </AuiIf>
 
           <PromptSheetHost>
