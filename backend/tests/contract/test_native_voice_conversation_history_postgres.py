@@ -42,7 +42,8 @@ async def _open_socket(monkeypatch, user, workspace, thread, provider):
     async def credential(_workspace):
         return SimpleNamespace(model="fixture-voice", api_key="fixture-credential")
 
-    provider.close = close
+    if isinstance(provider, Provider):
+        provider.close = close
     monkeypatch.setattr(endpoint, "open_upstream", open_provider)
     monkeypatch.setattr(endpoint, "resolve_realtime_credential", credential)
     incoming = asyncio.Queue()
@@ -196,6 +197,98 @@ async def test_native_socket_seeds_existing_dialogue_and_can_recall_older_exchan
         assert "Acorn is our working name" in readout["instructions"]
         assert "ABANDONED" not in readout["instructions"]
     assert len(await list_messages(thread)) == before
+
+
+async def test_live_reconnect_starts_with_latest_saved_business_dialogue(
+    authenticated_client, test_user, monkeypatch
+):
+    """A new Live socket receives the same committed history as Realtime."""
+    from app.services.openai_voice_protocol import OpenAILiveSession
+    from tests.test_openai_voice_protocol import FakeSocket, started
+
+    me = test_user.user_id
+    workspace, thread = await _thread(
+        authenticated_client, me, "Voice continuity fixture"
+    )
+    prior = await _message(thread, "user", "Call the revised proposal Cedar.")
+    answer = await _message(
+        thread, "assistant", "The revised proposal is Cedar.", parent=prior
+    )
+    expected = [
+        {"speaker": "caller", "text": "Call the revised proposal Cedar."},
+        {"speaker": "assistant", "text": "The revised proposal is Cedar."},
+    ]
+    for text in ("Keep Cedar in review until Friday.", "Move the review to Monday."):
+        user = await _message(thread, "user", text, parent=answer)
+        answer = await _message(
+            thread, "assistant", "I have noted your review date.", parent=user
+        )
+        before = len(await list_messages(thread))
+        expected += [
+            {"speaker": "caller", "text": text},
+            {"speaker": "assistant", "text": "I have noted your review date."},
+        ]
+
+        # Switch transport without changing the selected chat. Realtime emits
+        # the history item before ready and Live carries it in session.start.
+        realtime = Provider()
+        async with _open_socket(monkeypatch, me, workspace, thread, realtime) as (
+            _incoming,
+            outgoing,
+        ):
+            assert (await event(realtime.outbox))["type"] == "session.update"
+            await realtime.inbox.put({"type": "session.updated"})
+            assert json.loads((await event(outgoing))["text"]) == {
+                "type": "ready",
+                "thread_id": thread.id,
+            }
+            seed = realtime.outbox.get_nowait()
+            assert seed["type"] == "conversation.item.create"
+            assert (
+                json.loads(seed["item"]["content"][0]["text"].split("\n", 1)[1])
+                == expected
+            )
+
+        wire = FakeSocket()
+        wire.enqueue(started())
+        provider = OpenAILiveSession(wire, "gpt-live-1.1")
+        async with _open_socket(monkeypatch, me, workspace, thread, provider) as (
+            _incoming,
+            outgoing,
+        ):
+            assert json.loads((await event(outgoing))["text"]) == {
+                "type": "ready",
+                "thread_id": thread.id,
+                "audio_protocol": "live",
+            }
+            start = wire.sent[0]
+            assert start["type"] == "session.start"
+            context = start["session"]["input"][0]
+            assert context["role"] == "developer"
+            rows = json.loads(context["content"][0]["text"].split("\n", 1)[1])
+            assert rows == expected
+            assert start["session"]["store"] is False
+        assert len(await list_messages(thread)) == before
+
+
+async def test_live_empty_thread_starts_without_saved_dialogue(
+    authenticated_client, test_user, monkeypatch
+):
+    from app.services.openai_voice_protocol import OpenAILiveSession
+    from tests.test_openai_voice_protocol import FakeSocket, started
+
+    me = test_user.user_id
+    workspace, thread = await _thread(authenticated_client, me, "Empty voice chat")
+    wire = FakeSocket()
+    wire.enqueue(started())
+    provider = OpenAILiveSession(wire, "gpt-live-1.1")
+    async with _open_socket(monkeypatch, me, workspace, thread, provider) as (
+        _incoming,
+        outgoing,
+    ):
+        assert json.loads((await event(outgoing))["text"])["thread_id"] == thread.id
+        assert "input" not in wire.sent[0]["session"]
+    assert not await list_messages(thread)
 
 
 async def test_native_socket_denies_existing_dialogue_from_wrong_workspace(
