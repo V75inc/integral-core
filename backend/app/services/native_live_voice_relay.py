@@ -27,6 +27,7 @@ from app.services.live_voice_continuation import (
 from app.services.native_live_voice_host import NativeLiveVoiceHost
 from app.services.native_voice import (
     BROWSER_LIVE_CALL_SECONDS,
+    MAX_AUDIO_CHUNK,
     MAX_CALL_SECONDS,
     VoiceRelay,
     _AcceptedVoiceTurn,
@@ -55,6 +56,7 @@ _LIVE_OUTPUT_QUIET_SECONDS = 0.35
 # Bound provider intake during storage/authorization stalls. No PCM is
 # delivered without the existing authorization and interruption fences.
 _LIVE_MEDIA_INTAKE_LIMIT = 32
+_LIVE_INPUT_BATCH_BYTES = min(MAX_PCM_BYTES, PCM_RATE * 2)
 _LIVE_MEDIA_BATCH_BYTES = min(MAX_PCM_BYTES, PCM_RATE * 2 // 2)
 
 
@@ -146,6 +148,9 @@ class NativeLiveVoiceRelay(VoiceRelay):
         self._last_pcm_at: float | None = None
         self._last_pcm_duration = 0.0
         self._input_clock = asyncio.Event()
+        # At most one second of ordinary 20 ms browser frames waiting for
+        # a fresh authorization check. Full queues apply transport backpressure.
+        self._microphone_frames: asyncio.Queue[tuple[int, bytes]] = asyncio.Queue(50)
         self._review_starting = False
         self._deferred_system: dict[str, str] = {}
         self._system_flush_task: asyncio.Task | None = None
@@ -414,38 +419,65 @@ class NativeLiveVoiceRelay(VoiceRelay):
         finally:
             self._review_starting = False
 
+    async def _forward_microphone_audio(self, audio: bytes) -> None:
+        await self._microphone_frames.put((self.host.capture_generation, audio))
+
+    async def _send_microphone_frames(self):
+        # Send the first frame immediately. Only coalesce frames that arrived
+        # while the previous authorized append was in flight.
+        while True:
+            generation, pcm = await self._microphone_frames.get()
+            frames = [pcm]
+            size = len(pcm)
+            while size <= _LIVE_INPUT_BATCH_BYTES - MAX_AUDIO_CHUNK:
+                try:
+                    next_generation, pcm = self._microphone_frames.get_nowait()
+                except asyncio.QueueEmpty:
+                    break
+                if next_generation != generation:
+                    generation = next_generation
+                    frames = []
+                    size = 0
+                frames.append(pcm)
+                size += len(pcm)
+            await self._deliver_microphone_frames(frames, generation)
+
+    async def _deliver_microphone_frames(self, frames: list[bytes], generation: int):
+        if not await self.host.audio_batch(frames, generation):
+            return
+        if (
+            generation != self.host.capture_generation
+            or not self.host.ready
+            or self.host.closing
+        ):
+            return
+        self._input_clock.set()
+        if (
+            self._deferred_system
+            and self._system_clock_ready()
+            and (self._system_flush_task is None or self._system_flush_task.done())
+        ):
+            self._system_flush_task = asyncio.create_task(self._flush_system())
+        for frame in frames:
+            if generation != self.host.capture_generation:
+                return
+            previous = self.speaking
+            speaking = self._barge_in.update(frame)
+            if speaking and not previous:
+                self.speaking = True
+                self.user_spoke = True
+                self.protocol_counts["live_caller_barge_in"] += 1
+                await self._interrupt()
+            elif previous and not speaking:
+                self.speaking = False
+                self.quiet_since = asyncio.get_running_loop().time()
+                self.protocol_counts["live_caller_playback_released"] += 1
+
     async def send_event(self, payload):
         kind = payload["type"]
         if kind == "input_audio_buffer.append":
             pcm = base64.b64decode(payload["audio"], validate=True)
-            accepted = (
-                self.host.ready
-                and not self.host.review_capture
-                and not self.microphone_muted
-            )
-            await self.host.audio(pcm)
-            if accepted and self.host.ready and not self.host.closing:
-                self._input_clock.set()
-                if (
-                    self._deferred_system
-                    and self._system_clock_ready()
-                    and (
-                        self._system_flush_task is None
-                        or self._system_flush_task.done()
-                    )
-                ):
-                    self._system_flush_task = asyncio.create_task(self._flush_system())
-                previous = self.speaking
-                speaking = self._barge_in.update(pcm)
-                if speaking and not previous:
-                    self.speaking = True
-                    self.user_spoke = True
-                    self.protocol_counts["live_caller_barge_in"] += 1
-                    await self._interrupt()
-                elif previous and not speaking:
-                    self.speaking = False
-                    self.quiet_since = asyncio.get_running_loop().time()
-                    self.protocol_counts["live_caller_playback_released"] += 1
+            await self._deliver_microphone_frames([pcm], self.host.capture_generation)
         elif kind == "input_audio_buffer.clear":
             self._input_clock.clear()
             self._barge_in = _LiveBargeIn()
@@ -909,11 +941,12 @@ class NativeLiveVoiceRelay(VoiceRelay):
         await self.browser.send_json(
             {"type": "ready", "thread_id": self.scope.thread, "audio_protocol": "live"}
         )
+        browser_reader = asyncio.create_task(self._read_browser())
         tasks = [
             asyncio.create_task(worker())
             for worker in (
-                self._read_browser,
                 self._read_provider,
+                self._send_microphone_frames,
                 self._poll_turns,
                 self._watch_authority,
                 self._watch_live_end,
@@ -922,10 +955,13 @@ class NativeLiveVoiceRelay(VoiceRelay):
                 self._watch_call_duration,
             )
         ]
+        tasks.append(browser_reader)
+        browser_disconnected = False
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
                 task.result()
+            browser_disconnected = browser_reader in done
         finally:
             self.closing = True
             self.host.closing = True
@@ -944,7 +980,10 @@ class NativeLiveVoiceRelay(VoiceRelay):
                 if not task.done():
                     task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
-            await self.upstream.close(timeout=0)
+            if browser_disconnected:
+                await self.upstream.close(drain=True)
+            else:
+                await self.upstream.close(timeout=0)
             logger.info(
                 "Native Live voice media summary: %s", dict(self.protocol_counts)
             )

@@ -522,7 +522,7 @@ class OpenAILiveSession:
             )
         return None
 
-    async def close(self, *, timeout: float = 3) -> bool:
+    async def close(self, *, timeout: float = 3, drain: bool = False) -> bool:
         """Request finalization once; bound transport cleanup even on failure."""
         async with self._close_lock:
             if self.closing:
@@ -532,7 +532,14 @@ class OpenAILiveSession:
                 if self.ready and not self.closed:
                     await self._send({"type": "session.close"})
                     try:
-                        await asyncio.wait_for(self._finalized.wait(), timeout)
+                        async with asyncio.timeout(timeout):
+                            if drain:
+                                # The browser left and its relay readers have stopped.
+                                # Consume the terminal acknowledgement without delivery.
+                                while not self._finalized.is_set():
+                                    await self.receive()
+                            else:
+                                await self._finalized.wait()
                     except TimeoutError:
                         pass
             finally:
