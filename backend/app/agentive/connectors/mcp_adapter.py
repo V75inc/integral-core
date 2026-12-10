@@ -401,6 +401,31 @@ def _specs_from_discovered(
     return specs
 
 
+def _register_catalog_tool_names(workspace_id: str, connector: Connector) -> None:
+    """Also publish a catalog connector's tools under ``mcp__<slug>__<tool>``.
+
+    Apps address connectors by that name. Without this a connector signed in
+    after boot was only reachable once the process restarted.
+    """
+    from app.agentive.connectors.mcp_mount import (
+        canonical_mcp_bundle_slug,
+        canonical_mcp_specs_from_discovered,
+        catalog_slug_for_connector,
+        track_canonical_mcp_row,
+    )
+
+    catalog_slug = catalog_slug_for_connector(connector)
+    found = canonical_mcp_specs_from_discovered(
+        catalog_slug, _discovered_tools(connector)
+    )
+    if not catalog_slug or not found:
+        return
+    register_workspace_tools(
+        workspace_id, canonical_mcp_bundle_slug(catalog_slug), found
+    )
+    track_canonical_mcp_row(workspace_id, catalog_slug, connector.id)
+
+
 def register_mcp_tools(
     connector: Connector, specs: Optional[List[Dict[str, Any]]] = None
 ) -> int:
@@ -422,6 +447,7 @@ def register_mcp_tools(
     unregister_bundle_registrations(workspace_id, slug)
     if specs:
         register_workspace_tools(workspace_id, slug, specs)
+    _register_catalog_tool_names(workspace_id, connector)
     try:
         from app.agentive.workspace_agent_profile import invalidate_workspace_profile
 
