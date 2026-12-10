@@ -4,13 +4,16 @@ import httpx
 import pytest
 
 from app.connectors import zoom_server_mcp_server as zoom
+from app.connectors.catalog_loader import get_catalog_entry
 from app.connectors.package_discovery import scan_packages
 
 
-def test_server_package_is_admitted_as_trusted():
-    manifest = scan_packages().packages["zoom_server"]
-    assert manifest["trust"]["tier"] == "trusted"
-    assert manifest["capabilities"]["mcp"]["read_only_tools"] == ["check_sign_in"]
+def test_server_connection_is_offered_from_the_catalog():
+    entry = get_catalog_entry("zoom_server")
+    assert entry["read_only_tools"] == ["check_sign_in"]
+    assert [f["name"] for f in entry["auth"]["fields"] if f["secret"]] == ["ZOOM_CLIENT_SECRET"]
+    # A package of the same name would hide this card in the Connectors screen.
+    assert "zoom_server" not in scan_packages().packages
 
 
 @pytest.fixture
