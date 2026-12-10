@@ -231,6 +231,12 @@ No separate Speech to Text role is needed to discuss a proposal; that role
 serves chat dictation. Ending a call leaves the pending review available.
 Independently verified spoken-only approval remains an acceptance target.
 
+Core selects the conversational adapter using the provider on the resolved
+workspace credential. Each adapter opens its own supported models and declares
+which models have qualified for phone calls. The OpenAI adapter serves the
+existing Realtime and GPT-Live profiles. A new provider also needs its own
+workspace configuration and browser media qualification before it can be selected.
+
 ### Live voice tool boundary
 
 The [shared text and voice conversation contract](voice-chat-conversation-contract.md)
