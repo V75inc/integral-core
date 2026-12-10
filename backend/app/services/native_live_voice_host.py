@@ -61,11 +61,18 @@ class NativeLiveVoiceHost:
         self.closing = False
         self.microphone_muted = False
         self.review_capture = False
+        self.capture_generation = 0
 
-    async def start(self, *, instructions: str, voice: str) -> None:
+    async def start(
+        self, *, instructions: str, voice: str, startup_message: str | None = None
+    ) -> None:
         """Bind a thread only after the selected provider accepts the session."""
         await self.check(self.scope)
-        await self.session.start(instructions=instructions, voice=voice)
+        await self.session.start(
+            instructions=instructions,
+            voice=voice,
+            **({"startup_message": startup_message} if startup_message else {}),
+        )
         try:
             await self.bind_thread(self.scope, self.check)
         except BaseException:
@@ -74,28 +81,35 @@ class NativeLiveVoiceHost:
         self.ready = True
 
     async def audio(self, pcm: bytes) -> None:
+        await self.audio_batch([pcm], self.capture_generation)
+
+    async def audio_batch(self, frames: list[bytes], generation: int) -> bool:
         """Forward ordinary microphone audio, never independent review capture."""
         if (
-            not self.ready
+            generation != self.capture_generation
+            or not self.ready
             or self.closing
             or self.microphone_muted
             or self.review_capture
         ):
-            return
+            return False
         await self.check(self.scope)
         # A call may close while its authorization check awaits storage.
         # Never send a stale capture frame into the closing provider session.
         if (
-            not self.ready
+            generation != self.capture_generation
+            or not self.ready
             or self.closing
             or self.microphone_muted
             or self.review_capture
             or self.session.closing
             or self.session.closed
         ):
-            return
-        self.turns.audio(pcm)
-        await self.session.append_audio(pcm)
+            return False
+        for pcm in frames:
+            self.turns.audio(pcm)
+        await self.session.append_audio(b"".join(frames))
+        return True
 
     async def observe(self, event: LiveEvent | None) -> bytes | None:
         """Return authorized PCM and retain observations without admitting work."""
@@ -117,6 +131,8 @@ class NativeLiveVoiceHost:
 
     async def set_microphone_muted(self, muted: bool) -> None:
         """Invalidate uncommitted utterances and mute the upstream session."""
+        if muted != self.microphone_muted:
+            self.capture_generation += 1
         self.microphone_muted = muted
         if muted:
             self.turns.discard()
@@ -125,6 +141,8 @@ class NativeLiveVoiceHost:
 
     async def set_review_capture(self, active: bool) -> None:
         """Separate exact review capture from general provider audio."""
+        if active != self.review_capture:
+            self.capture_generation += 1
         self.review_capture = active
         self.turns.discard()
         if self.ready and not self.closing:

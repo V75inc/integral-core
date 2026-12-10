@@ -304,6 +304,23 @@ async def test_live_close_waits_for_finalization_and_is_idempotent():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("acknowledged", [True, False])
+async def test_live_browser_disconnect_drains_finalization_with_a_deadline(
+    acknowledged,
+):
+    socket = FakeSocket()
+    socket.enqueue(started())
+    session = OpenAILiveSession(socket, "gpt-live-1.1")
+    await session.start(instructions="Host delegation", voice="marin")
+    if acknowledged:
+        socket.enqueue({"type": "session.output_audio.delta", "delta": "AAA="})
+        socket.enqueue({"type": "session.closed", "session": {"id": "live-synthetic"}})
+    assert await session.close(drain=True, timeout=0.1) is acknowledged
+    assert socket.closed == 1
+    assert [frame["type"] for frame in socket.sent].count("session.close") == 1
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("verified", [True, False])
 async def test_live_review_requires_actual_audio_verification(verified):
     """An exact provider transcript is not a completed or heard review."""
@@ -583,6 +600,91 @@ async def test_live_host_uses_real_native_submission_and_preserves_pending_revie
 
 
 @pytest.mark.asyncio
+async def test_live_microphone_sends_waiting_frames_together_after_a_fresh_check():
+    from app.services.native_live_voice_relay import NativeLiveVoiceRelay
+    from tests.test_native_voice import Browser
+
+    first_check = asyncio.Event()
+    resume = asyncio.Event()
+    sent = asyncio.Queue()
+
+    async def check(scope):
+        first_check.set()
+        await resume.wait()
+
+    session = OpenAILiveSession(FakeSocket(), "gpt-live-1")
+    session.append_audio = AsyncMock(side_effect=sent.put)
+    relay = NativeLiveVoiceRelay(
+        Browser(),
+        session,
+        VoiceScope("caller", "workspace", "", "thread"),
+        check=AsyncMock(side_effect=check),
+    )
+    relay.host.ready = True
+    frames = [bytes([i]) * 960 for i in range(12)]
+    worker = asyncio.create_task(relay._send_microphone_frames())
+    try:
+        async with asyncio.timeout(3):
+            await relay._forward_microphone_audio(frames[0])
+            await first_check.wait()
+            for frame in frames[1:]:
+                await relay._forward_microphone_audio(frame)
+            resume.set()
+            assert await sent.get() == frames[0]
+            assert await sent.get() == b"".join(frames[1:])
+            assert relay.check.await_count == 2
+            assert relay.host.turns.speech_revision == 9
+    finally:
+        worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("transition", ["set_microphone_muted", "set_review_capture"])
+async def test_live_microphone_drops_queued_and_inflight_frames_at_capture_boundaries(
+    transition,
+):
+    from app.services.native_live_voice_relay import NativeLiveVoiceRelay
+    from tests.test_native_voice import Browser
+
+    checking = asyncio.Event()
+    resume = asyncio.Event()
+    sent = asyncio.Queue()
+
+    async def check(scope):
+        checking.set()
+        await resume.wait()
+
+    session = OpenAILiveSession(FakeSocket(), "gpt-live-1")
+    session.append_audio = AsyncMock(side_effect=sent.put)
+    session.mute = AsyncMock()
+    relay = NativeLiveVoiceRelay(
+        Browser(),
+        session,
+        VoiceScope("caller", "workspace", "", "thread"),
+        check=check,
+    )
+    relay.host.ready = True
+    worker = asyncio.create_task(relay._send_microphone_frames())
+    try:
+        async with asyncio.timeout(3):
+            await relay._forward_microphone_audio(bytes(960))
+            await checking.wait()
+            await relay._forward_microphone_audio(bytes(960))
+            change_capture = getattr(relay.host, transition)
+            await change_capture(True)
+            await change_capture(False)
+            fresh = b"\xff\x7f" * 480
+            await relay._forward_microphone_audio(fresh)
+            resume.set()
+            assert await sent.get() == fresh
+            session.append_audio.assert_awaited_once_with(fresh)
+    finally:
+        worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)
+
+
+@pytest.mark.asyncio
 async def test_live_browser_relay_media_admission_requires_more_than_append_ack():
     """Use the browser media framing and real Live relay, without a provider call."""
     from app.services.native_live_voice_relay import NativeLiveVoiceRelay
@@ -731,6 +833,8 @@ async def test_live_browser_relay_media_admission_requires_more_than_append_ack(
         assert not relay.host.microphone_muted
     finally:
         await browser.inbox.put({"type": "websocket.disconnect"})
+        await wait_for_frame("session.close")
+        socket.enqueue({"type": "session.closed", "session": {"id": "live-synthetic"}})
         await asyncio.wait_for(task, 3)
     assert socket.closed == 1
     assert not any(frame["type"].startswith("response.") for frame in socket.sent)
@@ -820,7 +924,9 @@ def test_live_browser_endpoint_uses_protocol_specific_media_and_keeps_scope(
         api,
         "resolve_realtime_credential",
         AsyncMock(
-            return_value=SimpleNamespace(model="gpt-live-1.1", api_key="synthetic")
+            return_value=SimpleNamespace(
+                provider="openai", model="gpt-live-1.1", api_key="synthetic"
+            )
         ),
     )
 
@@ -828,6 +934,14 @@ def test_live_browser_endpoint_uses_protocol_specific_media_and_keeps_scope(
         await asyncio.Event().wait()
 
     monkeypatch.setattr(NativeLiveVoiceRelay, "_watch_peer_conversation", wait_for_peer)
+    # The endpoint fixture mocks the thread object; the PostgreSQL contract
+    # exercises the real saved dialogue projection.
+    monkeypatch.setattr(
+        NativeLiveVoiceRelay,
+        "_current_conversation_history",
+        AsyncMock(return_value=[]),
+    )
+
     submit = AsyncMock()
     monkeypatch.setattr(NativeLiveVoiceRelay, "_submit", submit)
     app = FastAPI()
@@ -861,6 +975,7 @@ def test_live_browser_endpoint_uses_protocol_specific_media_and_keeps_scope(
         "gpt-live-1.1", "synthetic", protocol=VoiceWireProtocol.LIVE
     )
     assert socket.sent[0]["type"] == "session.start"
+    assert "input" not in socket.sent[0]["session"]
     assert socket.closed == 1
     assert all(
         (a.args[0].principal, a.args[0].workspace, a.args[0].thread)
@@ -980,11 +1095,11 @@ async def test_shared_voice_factory_preserves_transport_scopes(monkeypatch):
     dial = AsyncMock(return_value=wire)
     monkeypatch.setattr(openai_voice_protocol, "connect_voice_socket", dial)
     realtime = await native_voice.open_upstream(
-        SimpleNamespace(model="gpt-realtime", api_key="synthetic")
+        SimpleNamespace(provider="openai", model="gpt-realtime", api_key="synthetic")
     )
     assert realtime is wire
     live = await native_voice.open_upstream(
-        SimpleNamespace(model="gpt-live-1.1", api_key="synthetic")
+        SimpleNamespace(provider="openai", model="gpt-live-1.1", api_key="synthetic")
     )
     assert isinstance(live, OpenAILiveSession)
     scope = VoiceScope(
@@ -1001,9 +1116,32 @@ async def test_shared_voice_factory_preserves_transport_scopes(monkeypatch):
     )
     with pytest.raises(ValueError):
         await native_voice.open_upstream(
-            SimpleNamespace(model="gpt-live-1-mini", api_key="synthetic")
+            SimpleNamespace(
+                provider="openai", model="gpt-live-1-mini", api_key="synthetic"
+            )
         )
+    alternate = SimpleNamespace(provider="xai", model="gpt-realtime", api_key="fixture")
+    assert not native_voice.supports_phone_voice(alternate)
+    with pytest.raises(ValueError, match="Unsupported conversational voice provider"):
+        await native_voice.open_upstream(alternate)
     assert dial.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_provider_dispatch_uses_the_workspace_provider_and_phone_catalog(
+    monkeypatch,
+):
+    from app.services import conversation_voice_providers as providers
+    from app.services.model_credential_resolver import SpeechCredential
+
+    wire = FakeSocket()
+    opener = AsyncMock(return_value=wire)
+    adapter = providers.ConversationVoiceProvider(opener, frozenset())
+    monkeypatch.setattr(providers, "_PROVIDERS", {"fixture": adapter})
+    credential = SpeechCredential("fixture", "fixture-voice", "synthetic", "byok")
+    assert not providers.supports_phone_voice(credential)
+    assert await providers.open_upstream(credential) is wire
+    opener.assert_awaited_once_with("fixture-voice", "synthetic")
 
 
 @pytest.mark.asyncio
