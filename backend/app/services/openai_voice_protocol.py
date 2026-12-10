@@ -540,3 +540,16 @@ class OpenAILiveSession:
                 self.ready = False
                 await self.socket.close()
             return self._finalized.is_set()
+
+
+async def open_conversation(
+    model: str, api_key: str
+) -> VoiceSocket | OpenAILiveSession:
+    """Open the official wire contract for an admitted OpenAI voice model."""
+    protocol = model_protocol(model)
+    if protocol is None:
+        raise ValueError("Unsupported conversational voice model")
+    socket = await connect_voice_socket(model, api_key, protocol=protocol)
+    if protocol == VoiceWireProtocol.LIVE:
+        return OpenAILiveSession(socket, model)
+    return socket

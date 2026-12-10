@@ -26,6 +26,7 @@ from app.contracts.confirmation import (
 )
 from app.middleware.permissions_cache import isolated_permissions_cache
 from app.schemas.voice_configuration import VoicePlaybackInterrupted
+from app.services import conversation_voice_providers
 from app.services.id_resolver import spoken_resource_labels
 from app.services.native_voice_confirmation import (
     CAPTURE_SECONDS,
@@ -57,6 +58,9 @@ from app.services.working_memory import (
     validate_recall,
 )
 from app.services.workspace_permissions import can_access_workspace
+
+open_upstream = conversation_voice_providers.open_upstream
+supports_phone_voice = conversation_voice_providers.supports_phone_voice
 
 logger = logging.getLogger(__name__)
 
@@ -1438,42 +1442,6 @@ def session_update(
             "tool_choice": "auto",
         },
     }
-
-
-async def open_upstream(credential):
-    """Open the selected conversational protocol; preserve the Realtime socket."""
-    from app.services.openai_voice_protocol import (
-        OpenAILiveSession,
-        VoiceWireProtocol,
-        connect_voice_socket,
-        model_protocol,
-    )
-
-    protocol = model_protocol(credential.model)
-    if protocol is None:
-        raise ValueError("Unsupported conversational voice model")
-    socket = await connect_voice_socket(
-        credential.model, credential.api_key, protocol=protocol
-    )
-    if protocol == VoiceWireProtocol.LIVE:
-        return OpenAILiveSession(socket, credential.model)
-    return socket
-
-
-def supports_phone_voice(credential) -> bool:
-    """Return whether a configured model is qualified for phone transport.
-
-    Provider/model eligibility belongs to Core, not the connector. Future
-    protocols must qualify both member and tool-free public phone relays before
-    they are selectable; an unsupported protocol never falls back.
-    """
-    from app.services.openai_voice_protocol import VoiceWireProtocol, model_protocol
-
-    return (
-        credential is not None
-        and model_protocol(getattr(credential, "model", ""))
-        == VoiceWireProtocol.REALTIME
-    )
 
 
 def build_native_voice_relay(peer, upstream, scope: VoiceScope, **kwargs):

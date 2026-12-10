@@ -820,7 +820,9 @@ def test_live_browser_endpoint_uses_protocol_specific_media_and_keeps_scope(
         api,
         "resolve_realtime_credential",
         AsyncMock(
-            return_value=SimpleNamespace(model="gpt-live-1.1", api_key="synthetic")
+            return_value=SimpleNamespace(
+                provider="openai", model="gpt-live-1.1", api_key="synthetic"
+            )
         ),
     )
 
@@ -980,11 +982,11 @@ async def test_shared_voice_factory_preserves_transport_scopes(monkeypatch):
     dial = AsyncMock(return_value=wire)
     monkeypatch.setattr(openai_voice_protocol, "connect_voice_socket", dial)
     realtime = await native_voice.open_upstream(
-        SimpleNamespace(model="gpt-realtime", api_key="synthetic")
+        SimpleNamespace(provider="openai", model="gpt-realtime", api_key="synthetic")
     )
     assert realtime is wire
     live = await native_voice.open_upstream(
-        SimpleNamespace(model="gpt-live-1.1", api_key="synthetic")
+        SimpleNamespace(provider="openai", model="gpt-live-1.1", api_key="synthetic")
     )
     assert isinstance(live, OpenAILiveSession)
     scope = VoiceScope(
@@ -1001,9 +1003,32 @@ async def test_shared_voice_factory_preserves_transport_scopes(monkeypatch):
     )
     with pytest.raises(ValueError):
         await native_voice.open_upstream(
-            SimpleNamespace(model="gpt-live-1-mini", api_key="synthetic")
+            SimpleNamespace(
+                provider="openai", model="gpt-live-1-mini", api_key="synthetic"
+            )
         )
+    alternate = SimpleNamespace(provider="xai", model="gpt-realtime", api_key="fixture")
+    assert not native_voice.supports_phone_voice(alternate)
+    with pytest.raises(ValueError, match="Unsupported conversational voice provider"):
+        await native_voice.open_upstream(alternate)
     assert dial.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_provider_dispatch_uses_the_workspace_provider_and_phone_catalog(
+    monkeypatch,
+):
+    from app.services import conversation_voice_providers as providers
+    from app.services.model_credential_resolver import SpeechCredential
+
+    wire = FakeSocket()
+    opener = AsyncMock(return_value=wire)
+    adapter = providers.ConversationVoiceProvider(opener, frozenset())
+    monkeypatch.setattr(providers, "_PROVIDERS", {"fixture": adapter})
+    credential = SpeechCredential("fixture", "fixture-voice", "synthetic", "byok")
+    assert not providers.supports_phone_voice(credential)
+    assert await providers.open_upstream(credential) is wire
+    opener.assert_awaited_once_with("fixture-voice", "synthetic")
 
 
 @pytest.mark.asyncio
