@@ -2633,6 +2633,8 @@ def _parse_manifest_agents(
                     "name": str(sd.get("name") or ""),
                     "cron": str(sd.get("cron") or ""),
                     "skill": sched_skill,
+                    # Optional workspace tool asked first; see RoutineTask.run_if_tool.
+                    "run_if_tool": str(sd.get("run_if_tool") or "").strip(),
                     # Carried through to ``ScheduledRunSpec.description``: the
                     # routine's instruction text is built from it
                     # (uplink_registry._schedule_instruction), so dropping it here

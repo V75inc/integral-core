@@ -281,6 +281,9 @@ class RoutineTask(Node):
     # Empty for user-created chat routines.
     source_app_id: str = ""
     source_schedule_key: str = ""
+    # Workspace tool asked before a scheduled run: ``count`` 0 means there is
+    # nothing to do, so no agent turn is started. Empty = always run.
+    run_if_tool: str = ""
     # Nonempty only while a bundle-owned routine is awaiting its first run.
     pending_thread_title: str = ""
     created_at: Optional[str] = None

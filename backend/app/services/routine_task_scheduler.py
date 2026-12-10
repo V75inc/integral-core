@@ -523,7 +523,41 @@ async def _prepare_scheduled_run(
         return current, None
 
 
+async def _nothing_to_do(task: RoutineTask) -> bool:
+    """True when the schedule's ``run_if_tool`` reports no work.
+
+    Asked before any thread or agent turn, so an idle schedule costs no model
+    call. A failing check also skips: the next slot asks again, whereas running
+    anyway would spend a turn on every slot while the tool is broken.
+    """
+    if not task.run_if_tool:
+        return False
+    from app.services.workspace_tools import invoke_workspace_tool
+
+    try:
+        result = await invoke_workspace_tool(
+            user_id=task.user_id,
+            workspace_id=task.workspace_id,
+            tool_key=task.run_if_tool,
+            payload={},
+        )
+        count = int(result["count"])
+    except Exception as exc:  # noqa: BLE001 — never fail the routine for this
+        logger.warning(
+            "routine_task_scheduler: %s skipped, %s could not be checked: %s",
+            task.id,
+            task.run_if_tool,
+            exc,
+        )
+        return True
+    return count <= 0
+
+
 async def _execute_run(task: RoutineTask) -> None:
+    # ``next_run_at`` has already moved on, and an idle slot is neither a run
+    # nor a failure, so there is nothing to record.
+    if await _nothing_to_do(task):
+        return
     prepared, reason = await _prepare_scheduled_run(task)
     if prepared is None:
         return
