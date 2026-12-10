@@ -123,6 +123,40 @@ with persisted chat result. These are prerequisite results, not continuity
 acceptance. Dedicated vendor-backed Gateway, Grok and Gemini qualifications
 remain outstanding.
 
+## First implementation evidence (2026-12-10)
+
+The startup regression on baseline dev reached ready and then failed at the
+missing Live startup input. The corrected combined tree, including #341,
+passed six PostgreSQL history contracts and 85 focused voice protocol,
+endpoint and status cases. A same-thread synthetic conversation alternated
+Realtime and Live twice and verified an identical bounded snapshot after a
+date correction, with no new stored messages from reconnect. The fixture
+does not establish provider reasoning.
+
+The signed-in Voice QA Rerun workspace ran direct OpenAI
+`gpt-realtime-2.1` and `gpt-live-1.1` calls through the normal browser.
+A typed synthetic conversation established the proposal name Cedar and its
+review day Monday. Realtime's captured reply recalled both. After the switch
+to Live, the captured speech acknowledged the lookup; the resident's
+persisted response correctly recalled both facts (one admitted read).
+The final Live spoken result was not captured. After local hang-up, return
+to Realtime and a typed update replacing Monday with Thursday, the
+next recorded reply correctly reported Cedar and Thursday.
+
+The measured first non-silent scheduled output followed input end by
+4.512 s, 5.782 s and 5.766 s respectively. The Live resident result was
+reported at 22.9 s in chat. These are observations from one heavily loaded
+local installation and do not qualify latency or reliable full playback.
+The Live spoken end request did not end the call; local hang-up succeeded
+and the provider acknowledged finalization. Original model selection was
+restored. No release or new provider was enabled.
+
+C01, C07 and C08 have partial real evidence. All remain open pending the
+required repetitions and complete spoken output; C02–C06 and C09–C13 still
+require implementation or real qualification. In particular the
+conversation-only persistence and active-work rehydration gates remain
+unimplemented. Do not close the engineering goal from these results.
+
 ## Acceptance matrix
 
 Use a disposable workspace and synthetic business dialogue. For each case
