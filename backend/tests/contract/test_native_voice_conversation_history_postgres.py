@@ -199,13 +199,31 @@ async def test_native_socket_seeds_existing_dialogue_and_can_recall_older_exchan
     assert len(await list_messages(thread)) == before
 
 
+def _live_provider():
+    from app.services.openai_voice_protocol import OpenAILiveSession
+    from tests.test_openai_voice_protocol import FakeSocket, started
+
+    class ClosingSocket(FakeSocket):
+        async def send(self, message):
+            await super().send(message)
+            if self.sent[-1]["type"] == "session.close":
+                self.enqueue(
+                    {
+                        "type": "session.closed",
+                        "session": {"id": "live-synthetic"},
+                        "reason": "close_requested",
+                    }
+                )
+
+    wire = ClosingSocket()
+    wire.enqueue(started())
+    return wire, OpenAILiveSession(wire, "gpt-live-1.1")
+
+
 async def test_live_reconnect_starts_with_latest_saved_business_dialogue(
     authenticated_client, test_user, monkeypatch
 ):
     """A new Live socket receives the same committed history as Realtime."""
-    from app.services.openai_voice_protocol import OpenAILiveSession
-    from tests.test_openai_voice_protocol import FakeSocket, started
-
     me = test_user.user_id
     workspace, thread = await _thread(
         authenticated_client, me, "Voice continuity fixture"
@@ -249,9 +267,7 @@ async def test_live_reconnect_starts_with_latest_saved_business_dialogue(
                 == expected
             )
 
-        wire = FakeSocket()
-        wire.enqueue(started())
-        provider = OpenAILiveSession(wire, "gpt-live-1.1")
+        wire, provider = _live_provider()
         async with _open_socket(monkeypatch, me, workspace, thread, provider) as (
             _incoming,
             outgoing,
@@ -274,14 +290,9 @@ async def test_live_reconnect_starts_with_latest_saved_business_dialogue(
 async def test_live_empty_thread_starts_without_saved_dialogue(
     authenticated_client, test_user, monkeypatch
 ):
-    from app.services.openai_voice_protocol import OpenAILiveSession
-    from tests.test_openai_voice_protocol import FakeSocket, started
-
     me = test_user.user_id
     workspace, thread = await _thread(authenticated_client, me, "Empty voice chat")
-    wire = FakeSocket()
-    wire.enqueue(started())
-    provider = OpenAILiveSession(wire, "gpt-live-1.1")
+    wire, provider = _live_provider()
     async with _open_socket(monkeypatch, me, workspace, thread, provider) as (
         _incoming,
         outgoing,
