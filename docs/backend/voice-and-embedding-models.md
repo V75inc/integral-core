@@ -133,6 +133,71 @@ its model is reassigned. After ownership transfer, a former owner can still
 remove their private provider; stale foreign-workspace references cannot block
 revocation and cannot fund model requests.
 
+### LiteLLM transport qualification
+
+Core resolves the current workspace owner's saved voice credential before
+opening a call and revalidates workspace membership, the profile binding and
+the selected credential during the call. The relay owns readiness, playback
+interruption, transcript handling, and handoff to the resident harness. It
+also owns review and approval. Voice-provider events carry speech and
+proposals. Core's existing admission rules decide which actions can run.
+
+The [LiteLLM voice guide](https://docs.litellm.ai/docs/voice) describes a
+Gateway that authenticates clients with virtual keys and resolves provider
+credentials from configured deployments. Core's existing in-process LiteLLM
+SDK dependency does not provide a documented drop-in WebSocket client for
+those Gateway routes. Admitting a Gateway route for Core calls requires an
+explicit mapping between each authorized workspace credential and its Gateway
+deployment, including rotation and revocation. The fixture uses synthetic
+keys for both hops. The serving configuration continues to resolve and use
+the owner's existing OpenAI credential directly.
+
+| Voice capability | Gateway route and parity requirements |
+| --- | --- |
+| OpenAI Realtime | `/v1/realtime`. The loopback fixture uses the existing Core Realtime relay and a mock OpenAI endpoint through the locked LiteLLM Gateway. Qualify the actual provider's turn, metadata, cancellation, and audio semantics before migrating the saved profile. |
+| OpenAI GPT-Live | `/v1/live/sessions`. The documented route takes the alias in the initial `session.start` and passes Live events through. Core's installed LiteLLM 1.101.4 Gateway has no Live route. Preserve the separate Live adapter and qualify its timing, completed turn boundaries and work continuations on an upgraded Gateway. [GPT-Live guide](https://docs.litellm.ai/docs/live_sessions) |
+| xAI Grok Voice 3.0 | xAI lists `grok-voice-3.0`. Qualify this exact ID and its session update, transcript, interruption and tool results through `/v1/realtime`. The LiteLLM xAI guide lists other IDs and a moving alias. [xAI model reference](https://docs.x.ai/developers/pricing) · [LiteLLM xAI guide](https://docs.litellm.ai/docs/providers/xai_realtime) |
+| Gemini Live and Vertex AI | `/v1/realtime` with event translation. Gemini uses a Google AI Studio API key, and Vertex uses Google Cloud credentials, project and location. Gateway tool definitions may need to arrive during initial setup. Vertex ignores later session updates and response creation. Prove audio format, caption boundaries, interruption and tool sequencing before reusing Core's Realtime relay. [Gemini guide](https://docs.litellm.ai/docs/providers/google_ai_studio/realtime) · [Vertex guide](https://docs.litellm.ai/docs/providers/vertex_realtime) |
+| Streaming speech-to-text | OpenAI's `gpt-live-transcribe` uses Realtime transcription intent. Core's dictation already mints a short-lived transcription secret and connects the browser over WebRTC. Migration needs equivalent short-lived token scope, safety headers, language parameters and model-specific turn detection. [LiteLLM Realtime guide](https://docs.litellm.ai/docs/realtime) |
+| Upload transcription and text-to-speech | `/audio/transcriptions` and `/audio/speech` also have in-process SDK methods. Qualify upload size and type, language and result metadata for batch STT. Qualify output format, data handling, and transcript verification before changing Core's existing spoken review path. [Transcription guide](https://docs.litellm.ai/docs/audio_transcription) · [Speech generation guide](https://docs.litellm.ai/docs/text_to_speech) |
+
+The qualification scripts run the production browser call entry point with a
+fresh Core data store, normal sign-in, and loopback-only synthetic voice I/O.
+From an isolated checkout, install Core's locked dependencies and install
+`litellm[proxy]==1.101.4` in a separate Python environment. Configure the
+Gateway to listen on `127.0.0.1:19418` with:
+
+```yaml
+model_list:
+  - model_name: core-voice-fixture
+    litellm_params:
+      model: openai/gpt-realtime
+      api_base: http://127.0.0.1:19419
+      api_key: os.environ/VOICE_QA_PROVIDER_KEY
+    model_info:
+      mode: realtime
+general_settings:
+  master_key: os.environ/VOICE_QA_GATEWAY_KEY
+```
+
+Set `VOICE_QA_PROVIDER_KEY` and `VOICE_QA_GATEWAY_KEY` to distinct synthetic
+`sk-fixture-` values. Start the Gateway with those variables and the config
+above. Run the following commands from the checkout in separate shells:
+
+```sh
+PYTHONPATH=backend backend/.venv/bin/python scripts/qualify_litellm_realtime.py
+INTEGRAL_DEV_API_PROXY_TARGET=http://127.0.0.1:19417 npm --prefix frontend run dev -- --host 127.0.0.1 --port 19416 --strictPort
+node scripts/qualify_litellm_realtime.mjs
+```
+
+The browser script uses Chrome and Playwright. Set `CHROME_PATH` and
+`PLAYWRIGHT_PACKAGE_PATH` if needed. It prints timing from the call gesture to
+Core readiness and the first PCM frame. Set `VOICE_QA_TRANSPORT=direct` when
+starting the Core fixture to compare against the same mock without a Gateway.
+These timings include browser setup and Core readiness and measure a
+loopback fixture. Provider audio quality, costs, live latency, and tool
+parity require separately authorized provider runs.
+
 ## In-app realtime calls
 
 The waveform control on Home or in native chat starts a call in the selected
