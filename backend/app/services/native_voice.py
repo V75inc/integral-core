@@ -2124,12 +2124,15 @@ class VoiceRelay:
                     confirmation.append_audio(audio)
                 continue
             self.protocol_counts["input_audio_frames"] += 1
-            await self.send_event(
-                {
-                    "type": "input_audio_buffer.append",
-                    "audio": base64.b64encode(audio).decode("ascii"),
-                }
-            )
+            await self._forward_microphone_audio(audio)
+
+    async def _forward_microphone_audio(self, audio: bytes) -> None:
+        await self.send_event(
+            {
+                "type": "input_audio_buffer.append",
+                "audio": base64.b64encode(audio).decode("ascii"),
+            }
+        )
 
     def _record_voice_timing(self, stage: str, began: float | None) -> None:
         """Bounded aggregate timing only, without utterances or record identifiers."""
