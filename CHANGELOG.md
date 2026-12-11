@@ -237,6 +237,7 @@ on later local trees. Hands-free decisions and external delivery remain outstand
 - Authorize Gmail and QuickBooks workspace installs from the connector package panel, preserving the installation, Track binding and sync cursor on reauthorization. Enable checks the provider after consent.
 
 - Register management-only Web Chat in the managed-channel registry at startup, and refuse that API when no registry is installed.
+- Add confirmed New chat and reload recovery to the temporary website embed using a fresh approved iframe document. Closing the launcher retains its current mounted conversation.
 - Add an offline, reversible credential migration for legacy connector rows. Store package secret fields encrypted regardless of their names.
 - Ship the connector schema and first-party integrations in the Core wheel. Core wires built-in adapters through fixed imports at startup.
 - Run package MCP health and tool calls through the shared client, including OAuth credentials and supported stdio configuration.

@@ -96,6 +96,13 @@ describe('detached embed proof', () => {
     expect(iframe?.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin');
     expect(iframe?.getAttribute('referrerpolicy')).toBe('no-referrer');
     expect(iframe?.getAttribute('allow')).toBeNull();
+    launcher.open = false;
+    launcher.dispatchEvent(new Event('toggle'));
+    expect(launcher.querySelector('summary')).toHaveTextContent('Chat with us');
+    launcher.open = true;
+    launcher.dispatchEvent(new Event('toggle'));
+    expect(launcher.querySelector('iframe')).toBe(iframe);
+    expect(launcher.querySelector('summary')).toHaveTextContent('Close chat');
   });
 
   it.each([
