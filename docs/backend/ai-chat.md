@@ -747,6 +747,24 @@ their own current grants, provider readiness and admission checks. Automated
 qualification uses mocked transports and synthetic identities; live delivery
 and handset calling require separate designated-provider acceptance.
 
+The separately configured public text profile handles an incoming sender
+without a linked Integral account only when the current, verified provider
+line has exactly one eligible published tool-free profile grant. The grant
+binds its workspace, line and selected profile. Public conversation history
+uses the current grant and its revision together with the canonical channel
+sender, and reuses bounded completed exchanges on later messages. The sender
+address identifies the channel conversation and conveys no Integral account
+or staff authority. Linked members retain their native ChatThread path.
+Provider retries are correlated with the existing inbound receipt. Keep
+phone identity and anonymous Web Chat recovery separate.
+
+The ordinary local continuity fixture covers a returning sender, a matching
+provider retry and an independently configured second line and profile.
+The provider delivery and model completion are mocked. Business-customer
+identity changes, publication lifecycle, retained-history policy and
+provider delivery receipts require their own operator and maintainer
+qualification before live acceptance.
+
 Native voice barge-in interrupts audio delivery, not an accepted durable
 workspace chat turn. Hanging up or reaching the call's bounded wait detaches
 the voice observer; a submitted turn remains in the same chat with ordinary
