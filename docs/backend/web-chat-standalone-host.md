@@ -178,8 +178,14 @@ for document opens, seed exchanges, history reads, and sends. Its document
 router sends only the current embed's `frame-ancestors` allow-list and one
 short-lived seed in the uncacheable iframe HTML. Do not log response bodies or
 Authorization. Do not share this origin with staff cookies or loosen the
-full-page anti-framing rules. Visitors reopen the embed for a new session;
-an expired session cannot restore earlier history.
+full-page anti-framing rules. Closing and reopening the website launcher
+keeps the still-mounted iframe conversation. Confirming **New chat** inside
+the iframe reloads that document and opens a fresh session through the current
+host bootstrap. The **Reload chat** recovery control after expiry or a failed
+open likewise requests a new document, without replaying the previous seed.
+Reloading the website also starts a fresh session; previous embedded history
+cannot be restored across that reload, including when browser storage is
+unavailable. Pending message retries remain in the current live iframe.
 
 Run `test_web_chat_embed_composition_postgres.py` on a disposable PostgreSQL
 store with `INTEGRAL_TEST_WEB_CHAT_EMBED_DIST` pointing to the reviewed build.

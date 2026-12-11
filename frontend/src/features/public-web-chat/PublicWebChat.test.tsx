@@ -181,3 +181,59 @@ it('offers a separately focusable history and leaves keyboard focus in the compo
   expect(await screen.findByText('Latest reply')).toBeVisible();
   expect(input).toHaveFocus();
 });
+
+it('asks before replacing a ready embed document and preserves a cancelled draft', async () => {
+  const transport = transportFixture();
+  const reload = vi.fn();
+  transport.start.mockResolvedValue({
+    kind: 'ready', messages: [{ id: 'prior', role: 'assistant', text: 'Earlier conversation' }],
+  });
+  render(<PublicWebChat title="Ask Cedar" transport={transport} restartMode="reopen-embed" onReopenEmbed={reload} />);
+  expect(await screen.findByText('Earlier conversation')).toBeVisible();
+  const input = screen.getByRole('textbox', { name: 'Message' });
+  fireEvent.change(input, { target: { value: 'Unsent message' } });
+  fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+  expect(screen.getByText(/unsent message will no longer be visible here/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(input).toHaveValue('Unsent message');
+  expect(screen.getByText('Earlier conversation')).toBeVisible();
+  expect(reload).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Start a new chat' }));
+  expect(screen.queryByText('Earlier conversation')).not.toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: 'Message' })).not.toBeInTheDocument();
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(transport.start.mock.calls.map(([request]) => request.mode)).toEqual(['resume']);
+  expect(transport.send).not.toHaveBeenCalled();
+});
+
+it('does not offer an embedded reset while a submitted message is unresolved', async () => {
+  const transport = transportFixture();
+  const reload = vi.fn();
+  transport.send.mockResolvedValue({ kind: 'pending' });
+  render(<PublicWebChat title="Ask Cedar" transport={transport} restartMode="reopen-embed" onReopenEmbed={reload} />);
+  const input = await screen.findByRole('textbox', { name: 'Message' });
+  fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+  fireEvent.change(input, { target: { value: 'Ordinary question' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  expect(await screen.findByText('Your message is still being processed.')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Start a new chat' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'New chat' })).toBeDisabled();
+  expect(reload).not.toHaveBeenCalled();
+});
+
+it.each(['expired', 'unavailable', 'load-error'] as const)(
+  'recovers an embedded %s state only by reloading its document',
+  async phase => {
+    const transport = transportFixture();
+    const reload = vi.fn();
+    if (phase === 'load-error') transport.start.mockRejectedValueOnce(new Error('Connection lost'));
+    else transport.start.mockResolvedValueOnce({ kind: phase });
+    render(<PublicWebChat title="Ask Cedar" transport={transport} restartMode="reopen-embed" onReopenEmbed={reload} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Reload chat' }));
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(transport.start.mock.calls.map(([request]) => request.mode)).toEqual(['resume']);
+    expect(transport.send).not.toHaveBeenCalled();
+  },
+);

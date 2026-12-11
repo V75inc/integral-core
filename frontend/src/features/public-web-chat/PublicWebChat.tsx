@@ -52,10 +52,11 @@ function fromSession(reply: SessionReply): ChatState {
 }
 
 /** Unmounted text-only visitor surface. Requires an explicitly wired host. */
-export function PublicWebChat({ title, transport, restartMode = 'transport' }: {
+export function PublicWebChat({ title, transport, restartMode = 'transport', onReopenEmbed }: {
   title: string;
   transport: PublicWebChatTransport;
   restartMode?: 'transport' | 'reopen-embed';
+  onReopenEmbed?: () => void;
 }) {
   const dark = useVisitorDarkTheme();
   useLayoutEffect(() => {
@@ -67,9 +68,13 @@ export function PublicWebChat({ title, transport, restartMode = 'transport' }: {
     };
   }, [dark]);
   const [view, setView] = useState<{ transport: PublicWebChatTransport; chat: ChatState }>({ transport, chat: INITIAL });
+  const [confirmEmbedReset, setConfirmEmbedReset] = useState<PublicWebChatTransport | null>(null);
   const operation = useRef<AbortController | null>(null);
   const chat = view.transport === transport ? view.chat : INITIAL;
   const update = useCallback((next: ChatState) => setView({ transport, chat: next }), [transport]);
+  const canReloadEmbed = restartMode === 'reopen-embed' && Boolean(onReopenEmbed);
+  const confirmingEmbed = canReloadEmbed && confirmEmbedReset === transport &&
+    chat.phase === 'ready' && !chat.attempt;
 
   const start = useCallback(async (mode: StartMode) => {
     if (operation.current) return;
@@ -107,6 +112,7 @@ export function PublicWebChat({ title, transport, restartMode = 'transport' }: {
     if (chat.phase !== 'ready' || operation.current) return;
     const text = input?.trim() ?? '';
     if (!chat.attempt && (!text || text.length > MESSAGE_LIMIT)) return;
+    setConfirmEmbedReset(null);
     const attempt = chat.attempt ?? { id: globalThis.crypto.randomUUID(), text };
     const owner = new AbortController();
     operation.current = owner;
@@ -131,12 +137,32 @@ export function PublicWebChat({ title, transport, restartMode = 'transport' }: {
     }
   }
 
+  function reloadEmbed() {
+    if (!canReloadEmbed || operation.current ||
+      (chat.phase === 'ready' && (chat.attempt || !confirmingEmbed))) return;
+    setConfirmEmbedReset(null);
+    update(INITIAL);
+    onReopenEmbed?.();
+  }
+
   return (
     <main className={`visitor-chat ${dark ? 'theme-dark' : ''} ${restartMode === 'reopen-embed' ? 'visitor-chat-popup' : 'visitor-chat-page'}`}>
       <header className="visitor-header"><div className="visitor-header-inner">
         <span className="visitor-mark" aria-hidden="true"><MessageCircle size={20} /></span>
+        {canReloadEmbed && chat.phase === 'ready' &&
+          <Button variant="ghost" size="sm" className="order-last ml-auto shrink-0"
+            disabled={Boolean(chat.attempt) || confirmingEmbed} onClick={() => setConfirmEmbedReset(transport)}>New chat</Button>}
         <Text as="h1" variant="heading-sm" weight="semibold">{title}</Text>
       </div></header>
+      {confirmingEmbed && (
+        <Surface border="subtle" radius="card" padding="md" className="m-3 space-y-3">
+          <Text as="p">Start a new chat? Your current conversation and any unsent message will no longer be visible here.</Text>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={reloadEmbed}>Start a new chat</Button>
+            <Button size="sm" variant="secondary" onClick={() => setConfirmEmbedReset(null)}>Cancel</Button>
+          </div>
+        </Surface>
+      )}
       {chat.phase !== 'ready' ? (
         <Surface border="subtle" radius="card" padding="md" className="visitor-state flex flex-col items-start gap-3">
           {chat.phase === 'loading' && <Text as="p" role="status">Opening chat…</Text>}
@@ -144,20 +170,29 @@ export function PublicWebChat({ title, transport, restartMode = 'transport' }: {
             <Text as="p" role="status">This chat is unavailable.</Text>
             {restartMode === 'transport' &&
               <Button variant="secondary" size="sm" onClick={() => retryStart('resume')}>Check again</Button>}
+            {canReloadEmbed &&
+              <Button variant="secondary" size="sm" onClick={reloadEmbed}>Reload chat</Button>}
           </>}
           {chat.phase === 'expired' && <>
             <Text as="p" role="status">{restartMode === 'transport'
               ? 'This chat has expired. Start a new one to continue.'
-              : 'This chat has expired. Reopen this chat from the website to start again.'}</Text>
+              : canReloadEmbed
+                ? 'This chat has expired. Reload the chat to start a new conversation.'
+                : 'This chat has expired. Reopen this chat from the website to start again.'}</Text>
             {restartMode === 'transport' &&
               <Button size="sm" onClick={() => retryStart('new')}>Start a new chat</Button>}
+            {canReloadEmbed && <Button size="sm" onClick={reloadEmbed}>Reload chat</Button>}
           </>}
           {chat.phase === 'load-error' && <>
             <Text as="p" role="alert">{restartMode === 'transport'
               ? 'Could not open chat. Try again.'
-              : 'Could not open chat. Reopen this chat from the website to try again.'}</Text>
+              : canReloadEmbed
+                ? 'Could not open chat. Reload the chat to try again.'
+                : 'Could not open chat. Reopen this chat from the website to try again.'}</Text>
             {restartMode === 'transport' &&
               <Button variant="secondary" size="sm" onClick={() => retryStart(chat.mode)}>Retry opening chat</Button>}
+            {canReloadEmbed &&
+              <Button variant="secondary" size="sm" onClick={reloadEmbed}>Reload chat</Button>}
           </>}
         </Surface>
       ) : (
