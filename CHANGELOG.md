@@ -229,6 +229,8 @@ on later local trees. Hands-free decisions and external delivery remain outstand
 
 - Preserve Firefox's browser-generated Origin on full-page Web Chat POSTs while keeping requests scoped to the visitor origin.
 
+- Add an explicit, confirmed New chat control to the ready full-page visitor Web Chat. It uses the existing server-owned session rotation and keeps unresolved message retries attached to their original conversation.
+
 - Connector packages declare Workspace, Personal Workspace, or both. Add records the chosen scope before authorization and preserves the installation through OAuth.
 - Admit operator-controlled declarative connector folders through Rescan. The project scaffold includes `integral-connectors/`, and the managed launcher discovers the sibling folder beside the configured App path.
 - Add an offline, repeatable catalog migration and rollback that preserve Connector IDs, credentials, bindings, and cursors.
