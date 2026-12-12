@@ -13,6 +13,8 @@ import json
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Literal, Mapping
 
+from app.services.capability_audiences import ReadCapabilityAudienceIndex
+
 
 class ProfileDenied(PermissionError):
     """The connection's current server policy does not admit this operation."""
@@ -71,6 +73,8 @@ class ConnectionProfileExecutor:
         resolve_grant: GrantResolver,
         authorize: Authorizer,
         handlers: Mapping[str, Handler],
+        *,
+        read_capabilities: ReadCapabilityAudienceIndex | None = None,
     ) -> None:
         self._profiles = {profile.key: profile for profile in profiles}
         if len(self._profiles) != len(profiles):
@@ -78,6 +82,12 @@ class ConnectionProfileExecutor:
         self._resolve_grant = resolve_grant
         self._authorize = authorize
         self._handlers = dict(handlers)
+        self._read_capabilities = read_capabilities
+        if (
+            read_capabilities is not None
+            and read_capabilities.keys != self._handlers.keys()
+        ):
+            raise ValueError("Every read capability requires its exact trusted handler")
         for profile in profiles:
             if (
                 not profile.key
@@ -105,6 +115,13 @@ class ConnectionProfileExecutor:
             profile is None
             or grant.audience != profile.audience
             or (profile.audience == "staff" and not grant.verified_staff)
+            or (
+                self._read_capabilities is not None
+                and (
+                    not grant.service_principal_id
+                    or grant.service_principal_id == principal_id
+                )
+            )
         ):
             raise ProfileDenied("Profile unavailable")
         # JSON encoding avoids delimiter collisions; profile revision invalidates
@@ -119,6 +136,11 @@ class ConnectionProfileExecutor:
                 profile.audience,
                 profile.revision,
                 grant.service_principal_id,
+                *(
+                    [self._read_capabilities.fingerprint]
+                    if self._read_capabilities is not None
+                    else []
+                ),
             ],
             separators=(",", ":"),
         )
@@ -160,6 +182,74 @@ class ConnectionProfileExecutor:
             raise ProfileDenied("Session unavailable")
         return grant
 
+    @property
+    def has_read_capability_contract(self) -> bool:
+        return self._read_capabilities is not None
+
+    async def _eligible_read_keys(
+        self,
+        grant: ConnectionGrant,
+        profile: ConnectionProfile,
+        *,
+        selected_only: bool,
+        origin: Literal["agent", "human"] = "agent",
+    ) -> frozenset[str]:
+        index = self._read_capabilities
+        if index is None:
+            raise ProfileDenied("No typed read capability contract")
+        context: Literal["internal", "public"] = (
+            "public" if grant.audience == "public" else "internal"
+        )
+        candidates = index.in_context(context) - profile.omitted_tools
+        if selected_only:
+            candidates &= profile.tools
+        if origin != "human":
+            candidates -= profile.human_only_tools
+        granted = frozenset(
+            [key for key in candidates if await self._authorize(grant, key)]
+        )
+        return index.eligible(context, granted)
+
+    async def selectable_read_capabilities(
+        self,
+        connection_id: str,
+        principal_id: str,
+        session: ProfileSession,
+    ) -> dict[str, dict]:
+        """Trusted authoring picker for this typed host contract, not a visitor route."""
+        grant, profile, current = await self._current(connection_id, principal_id)
+        if session != current or self._read_capabilities is None:
+            raise ProfileDenied("Session unavailable")
+        keys = await self._eligible_read_keys(grant, profile, selected_only=False)
+        return self._read_capabilities.declarations(keys)
+
+    async def current_read_declarations(
+        self,
+        connection_id: str,
+        principal_id: str,
+        session: ProfileSession,
+    ) -> dict[str, dict]:
+        """Current selected, permitted declaration projection for native disclosure."""
+        grant, profile, current = await self._current(connection_id, principal_id)
+        if session != current or self._read_capabilities is None:
+            raise ProfileDenied("Session unavailable")
+        keys = await self._eligible_read_keys(grant, profile, selected_only=True)
+        return self._read_capabilities.declarations(keys)
+
+    async def search_read_capabilities(
+        self, connection_id: str, principal_id: str, session: ProfileSession, query: str
+    ) -> list[str]:
+        """Search a current authorized projection, never rank an ungranted key."""
+        visible = await self.current_read_declarations(
+            connection_id, principal_id, session
+        )
+        query = query.strip().casefold()
+        return [
+            key
+            for key, spec in visible.items()
+            if query in f"{key} {spec.get('description', '')}".casefold()
+        ]
+
     async def authorize_operation(
         self,
         connection_id: str,
@@ -179,7 +269,13 @@ class ConnectionProfileExecutor:
             or (tool in profile.human_only_tools and origin != "human")
             or tool not in profile.tools
             or tool in profile.omitted_tools
-            or not await self._authorize(grant, tool)
         ):
+            raise ProfileDenied("Operation unavailable")
+        if self._read_capabilities is not None:
+            if tool not in await self._eligible_read_keys(
+                grant, profile, selected_only=True, origin=origin
+            ):
+                raise ProfileDenied("Operation unavailable")
+        elif not await self._authorize(grant, tool):
             raise ProfileDenied("Operation unavailable")
         return grant
