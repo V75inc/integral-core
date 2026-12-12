@@ -26,6 +26,7 @@ for dated checks against a specific source or artifact.
 | [018](018-drop-in-connector-packages.md) | Drop-in connector packages with one manifest, registry and Settings projection | Implemented for declarative packages and Core-owned integrations |
 | [019](019-native-chat-live-voice-parity.md) | Shared conversation, browser navigation and spoken review | Browser implementation in review; broader hands-free qualification open |
 | [020](020-source-linked-working-memory.md) | Bounded native conversation recall and verified source locators | Implemented foundation; release qualification pending |
+| [021](021-governed-agent-profiles.md) | Agent profiles as governed interfaces and system actors | Direction accepted; public App operation and creation-time lifecycle target not shipped |
 | [021](021-relational-memory-milestone.md) | Bounded source-grounded relational memory | Proposed milestone; not implemented |
 
 Update the relevant ADR when a durable boundary changes. Routine implementation

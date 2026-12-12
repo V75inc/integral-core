@@ -271,3 +271,8 @@ grant separately. Store the grant and session token on the developer's server.
 Send text of up to 1,000 characters and an ID matching `[A-Za-z0-9_-]{1,128}`.
 An expired or revoked bearer returns 401. The host rejects browser-origin and
 cookie headers. The website launcher uses the embed transport instead.
+
+This delivery contract serves the current tool-free public profile. See
+[agent profiles and governed actors](../product/AGENT_PROFILES.md) for the
+separately reviewed business-operation target; document delivery provides no
+new workspace access or operation authority.

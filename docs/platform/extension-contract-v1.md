@@ -284,6 +284,14 @@ This flag grants no permission or autonomous-work admission. Installing an App
 with direct operations accepts unattended agent writes for those operations;
 operation discovery exposes the effective `agent_invocation` value.
 
+This is the current App declaration contract, not a named-agent or public
+grant. The target permanent [standing authorization policy](../product/AGENT_PROFILES.md#standing-owner-authorization-and-review)
+covers separately approved named/scoped CRUD and App-owned capabilities under
+the agent's own service identity. Core must select direct execution, explicit
+review or denial from current actor/requester authority, consent and policy;
+the current constraints, mandatory approvals and tool-free public visitor
+boundary are unchanged.
+
 ## App-owned computed relation updates
 
 The owning App mutation facade may maintain readonly relation fields after active-App ownership, workspace, principal, policy, revision and protected-state admission. Readonly continues to block direct record edits. A changed relation target still requires current read access and canonical declared containment; the unchanged-legacy-reference exception does not authorize new bindings.

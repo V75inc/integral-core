@@ -40,6 +40,11 @@ new choice in the App's schema. This applies to typed and delegated voice work.
 
 Principal facets express personal, organization-facing, and system contexts without a peer-agent fleet. Wider facet experience and cross-client matrices require qualification; the architectural discriminator alone is not a finished product journey.
 
+A named [agent profile](AGENT_PROFILES.md) defines a functional interface and
+its governed service identity, not a separate resident. The actor and requester
+retain distinct authority; public visitor text remains tool-free. The target
+App-owned public business workflow requires separate review and qualification.
+
 ## Continuity and effects
 
 HarnessSession attaches to ChatThread and shares its authorized namespace. Product messages, encrypted execution records, checkpoints, effects, traces, and usage facts have separate duties. Provider handles remain opaque.
