@@ -827,6 +827,12 @@ Do not treat that design as shipped functionality.
   No App-specific switches in Core, no approval or screening bypass, no
   unapproved grant, or production deployment. Authoring metadata alone
   cannot admit a callable capability.
+- The [signed literal App read preview](docs/operational-models/STATIC_READ_PREVIEW.md)
+  is a private manager-only qualification: public/hybrid candidate metadata
+  uses the same current source/audience checks as exact owner review and
+  synthetic execution. It is separate from live profile capability selection;
+  candidate keys and the review fingerprint are never executable authority,
+  public admission, a standing grant, or customer consent.
 
 ### Domain-neutral Core substrate invariant
 

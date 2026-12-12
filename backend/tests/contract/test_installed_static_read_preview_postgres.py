@@ -33,6 +33,7 @@ pytestmark = [pytest.mark.contract, pytest.mark.postgres, pytest.mark.asyncio]
 
 ROOT = "/api/workspace/agent-profiles"
 PREVIEW = ROOT + "/installed-static-read-preview"
+CANDIDATES = ROOT + "/installed-static-read-candidates"
 
 
 def _read(key, audience, text):
@@ -187,6 +188,31 @@ async def test_signed_installed_app_static_read_in_private_public_native_preview
     for read in STATIC:
         assert get_app_operation(workspace, app, read["key"]) is None
 
+    candidate_request = {
+        key: request[key] for key in ("key", "expected_revision", "app_id")
+    }
+    candidates = _ok(
+        await client.post(CANDIDATES, headers=headers, json=candidate_request)
+    )
+    assert candidates == {
+        "state": "candidates",
+        "preview_only": True,
+        "live_activation_supported": False,
+        "profile_key": "public",
+        "app_id": app,
+        "revision": revision,
+        "published_version": config.profiles["public"]["published"]["version"],
+        "candidates": [
+            {key: item[key] for key in ("key", "name", "description", "audience")}
+            for item in STATIC
+            if item.get("audience") in {"public", "hybrid"}
+        ],
+    }
+    assert all("text" not in item for item in candidates["candidates"])
+    assert identity.identity_id not in str(candidates)
+    assert await profile_management.catalogue(test_user.id, workspace, "public") == {}
+    assert (await profile_management.record(workspace)).revision == revision
+
     review = _ok(await client.post(PREVIEW, headers=headers, json=request))
     assert review["state"] == "review_required"
     assert review["preview_only"] and not review["live_activation_supported"]
@@ -265,6 +291,10 @@ async def test_signed_installed_app_static_read_in_private_public_native_preview
     )
     denied = await second_user_client.post(PREVIEW, headers=headers, json=confirmed)
     assert denied.status_code == 403
+    denied_candidates = await second_user_client.post(
+        CANDIDATES, headers=headers, json=candidate_request
+    )
+    assert denied_candidates.status_code == 403
     unchanged = await profile_management.record(workspace)
     assert unchanged.revision == revision and unchanged.public_web_chat == {}
     assert unchanged.profiles == config.profiles
@@ -302,4 +332,8 @@ async def test_signed_installed_app_static_read_in_private_public_native_preview
         await binding.current()
     stale = await client.post(PREVIEW, headers=headers, json=confirmed)
     assert stale.status_code == 400
+    stale_candidates = await client.post(
+        CANDIDATES, headers=headers, json=candidate_request
+    )
+    assert stale_candidates.status_code == 400
     assert (await profile_management.record(workspace)).public_web_chat == {}

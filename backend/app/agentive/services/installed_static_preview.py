@@ -6,7 +6,7 @@ one current signed App; no App operation, query, credential or record handler
 is dispatched. The existing live public profile remains tool-free.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from uuid import uuid4
 
 from app.agentive.harness.connection_profile import NativeConnectionProfile
@@ -27,7 +27,10 @@ from app.contracts.operations import canonical_request_hash
 from app.exceptions import AuthorizationUnavailableError
 from app.middleware.permissions_cache import isolated_permissions_cache
 from app.models.nodes import App, is_profile_user_id
-from app.schemas.agentive.connection_profiles import InstalledStaticReadPreview
+from app.schemas.agentive.connection_profiles import (
+    InstalledStaticReadCandidates,
+    InstalledStaticReadPreview,
+)
 from app.services.access_delegation import current_definition
 from app.services.capability_audiences import ReadCapabilityAudienceIndex
 from app.services.entitlements import require_installed_app_entitlement
@@ -83,10 +86,11 @@ class ReviewedStaticSelection:
         }
 
 
-async def prepare_installed_static_selection(
-    manager_id: str, workspace: str, request: InstalledStaticReadPreview
+async def _current_static_candidates(
+    manager_id: str, workspace: str, request: InstalledStaticReadCandidates
 ) -> ReviewedStaticSelection:
-    """Resolve only current approved App/profile source facts for a private review."""
+    """One current source and audience gate shared by picker and preview."""
+
     with isolated_permissions_cache():
         await profile_management.require_profile_manager(manager_id, workspace)
         manager = await get_user_node(manager_id)
@@ -154,19 +158,15 @@ async def prepare_installed_static_selection(
             )
         except ValueError as exc:
             raise BadRequestError("Static App declaration unavailable") from exc
-        if not reads or reads != authored:
+        if reads != authored:
             raise BadRequestError(
                 "Installed static reads differ from the signed publication"
             )
         index = ReadCapabilityAudienceIndex(
             {item.key: item.tool_declaration() for item in reads}, {}
         )
-        selected = frozenset(request.selected_keys)
-        if (
-            len(selected) != len(request.selected_keys)
-            or index.eligible("public", selected) != selected
-        ):
-            raise BadRequestError("Select only declared Public or Hybrid static reads")
+        eligible = index.eligible("public", index.keys)
+
         return ReviewedStaticSelection(
             workspace_id=workspace,
             manager_id=manager.id,
@@ -177,8 +177,50 @@ async def prepare_installed_static_selection(
             app_id=app.id,
             definition_fingerprint=definition["context"]["manifest_fingerprint"],
             artifact_fingerprint=app.installed_artifact_fingerprint,
-            reads=tuple(item for item in reads if item.key in selected),
+            reads=tuple(item for item in reads if item.key in eligible),
         )
+
+
+async def list_installed_static_candidates(
+    manager_id: str, workspace: str, request: InstalledStaticReadCandidates
+) -> dict:
+    """Return only reviewable metadata, not literal output, rights or a grant."""
+    context = await _current_static_candidates(manager_id, workspace, request)
+    return {
+        "state": "candidates",
+        "preview_only": True,
+        "live_activation_supported": False,
+        "profile_key": context.profile_key,
+        "app_id": context.app_id,
+        "revision": context.revision,
+        "published_version": context.published_version,
+        "candidates": [
+            {
+                "key": item.key,
+                "name": item.name,
+                "description": item.description,
+                "audience": item.audience,
+            }
+            for item in context.reads
+        ],
+    }
+
+
+async def prepare_installed_static_selection(
+    manager_id: str, workspace: str, request: InstalledStaticReadPreview
+) -> ReviewedStaticSelection:
+    """Recheck the picker source and select only explicitly requested reads."""
+    context = await _current_static_candidates(manager_id, workspace, request)
+    selected = frozenset(request.selected_keys)
+    if (
+        len(selected) != len(request.selected_keys)
+        or not selected
+        or not selected <= {item.key for item in context.reads}
+    ):
+        raise BadRequestError("Select only declared Public or Hybrid static reads")
+    return replace(
+        context, reads=tuple(item for item in context.reads if item.key in selected)
+    )
 
 
 async def open_installed_static_preview(

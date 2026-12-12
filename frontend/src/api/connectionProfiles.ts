@@ -24,8 +24,39 @@ export interface ProfileSettings {
   native_chat_profiles: string[];
   created_profile?: string;
 }
+export interface StaticReadCandidate {
+  key: string; name: string; description: string; audience: 'public' | 'hybrid';
+}
+export interface StaticReadCandidatePage {
+  state: 'candidates'; preview_only: true; live_activation_supported: false;
+  profile_key: string; app_id: string; revision: number; published_version: number;
+  candidates: StaticReadCandidate[];
+}
+export interface StaticReadReview {
+  state: 'review_required'; preview_only: true; live_activation_supported: false;
+  profile_key: string; app_id: string; revision: number; review_fingerprint: string;
+  selected_reads: (StaticReadCandidate & { text: string; kind: 'read' })[];
+}
+export interface StaticReadResult {
+  state: 'preview_complete'; preview_only: true; live_activation_supported: false;
+  outputs: Record<string, { text: string }>;
+}
 const scope = (workspace: string) => ({ headers: { 'X-Integral-Scope': `ws:${workspace}` } });
 export const connectionProfilesApi = {
+  // Ordinary scoped App list; server independently checks current App administration
+  // and signed content for one chosen App before giving any private candidates.
+  staticReadApps: (workspace: string, cursor: string | undefined, signal: AbortSignal) =>
+    apiClient.get<{ apps: { id: string; name: string }[]; next_cursor?: string }>('/apps',
+      { ...scope(workspace), params: { limit: 100, cursor }, signal }).then(r => r.data),
+  staticReadCandidates: (workspace: string, revision: number, key: string, appId: string, signal: AbortSignal) =>
+    apiClient.post<StaticReadCandidatePage>('/workspace/agent-profiles/installed-static-read-candidates',
+      { expected_revision: revision, key, app_id: appId }, { ...scope(workspace), signal }).then(r => r.data),
+  reviewStaticReads: (workspace: string, revision: number, key: string, appId: string, selected: string[], signal: AbortSignal) =>
+    apiClient.post<StaticReadReview>('/workspace/agent-profiles/installed-static-read-preview',
+      { expected_revision: revision, key, app_id: appId, selected_keys: selected }, { ...scope(workspace), signal }).then(r => r.data),
+  runStaticReads: (workspace: string, revision: number, key: string, appId: string, selected: string[], fingerprint: string, signal: AbortSignal) =>
+    apiClient.post<StaticReadResult>('/workspace/agent-profiles/installed-static-read-preview',
+      { expected_revision: revision, key, app_id: appId, selected_keys: selected, review_fingerprint: fingerprint }, { ...scope(workspace), signal }).then(r => r.data),
   get: (workspace: string) => apiClient.get<ProfileSettings>('/workspace/agent-profiles', scope(workspace)).then(r => r.data),
   renameWorkspaceAssistant: (workspace: string, revision: number, name: string, settings?: ProfileAppearance & { persona?: string }) =>
     apiClient.put<ProfileSettings>('/workspace/agent-profiles/workspace-assistant', { expected_revision: revision, name, ...settings }, scope(workspace)).then(r => r.data),
