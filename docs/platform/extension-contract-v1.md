@@ -321,28 +321,56 @@ contract is independently reviewed and implemented.
 | Declaration | Required information and bounds |
 |---|---|
 | Profile template | Stable key, revision, intended internal/staff/system or public audience, name/appearance/persona, business purpose, default selected App operations and skills, maximum requested actor permission/record scope, configuration and upgrade compatibility. Defaults request review; they confer no permission. |
-| App-owned operation | Stable key and active declaration revision; explicit audience classification and semantic intent/exclusive-variant relationship where applicable; typed input/output schemas; permitted purpose, records/fields, requester relationship, effect and disclosure boundaries, resource/size limits, domain validations and invariants, required consent/approval, failure and durable result semantics. Expose a single narrowly described business effect or read, not unrestricted App CRUD. |
-| App-owned skill | Stable key/revision, explicit audience classification, semantic intent/variant relationship where applicable, bounded collection/clarification guidance and a complete declared set of the App operations it uses. Every dependency of a public skill must itself be explicitly public-eligible and scoped; a skill may not silently delegate to internal or undeclared operations, generic tools, or another audience. Instructions are not authority. |
+| App-owned operation | Stable key and active declaration revision; structured `audience` classification, separate intent tags and optional equivalence group; typed input/output schemas; permitted purpose, records/fields, requester relationship, effect and disclosure boundaries, resource/size limits, domain validations and invariants, required consent/approval, failure and durable result semantics. Expose a single narrowly described business effect or read, not unrestricted App CRUD. |
+| App-owned skill | Stable key/revision, structured `audience` classification, separate intent tags and optional equivalence group, bounded collection/clarification guidance and the complete set of required reachable App operations. Effective audiences are the intersection of the skill and all those operations; a skill may not silently delegate to undeclared or out-of-context operations, generic tools, or another audience. Instructions are not authority. |
 | Policy and audit | Requested maximum scoped actor authority, verified requester relationship and required consent/review for the operation; approved result audience and attributable durable receipt. Core—not the App author, skill, or model—enforces current grants, standing authorization vs independent review/deny and audit. |
 
 ### Audience and safe contracts
 
-- **Internal/system-only (default):** ordinary existing and unclassified
-  operations and skills remain available only through their existing
-  authorized internal surfaces. Internal agents may also discover and use
-  independently authorized and applicable public-eligible capabilities. Do not expose staff data, operational
-  maintenance, broad searches, bulk changes or background actions to a
-  public-facing profile.
-- **Public-eligible:** explicit author intent and reviewed domain contract for
-  a constrained external requester and bounded result. It is only an
-  eligibility ceiling for authorized admin selection, not a grant, public
-  publication, channel activation or a direct-execution instruction. A
-  profile's public eligibility cannot be obtained solely from an operation's
-  current `agent_invocation: direct` option, prompt or display label.
-- **Unclassified, unknown or withdrawn:** fail closed for public usage,
-  including unknown or internal dependencies of an otherwise eligible skill.
-  An active publication, session or earlier successful result does not
-  grandfather a declaration or permission.
+The proposed capability `audience` field is an enum with exactly
+`internal`, `public`, and `hybrid`. It is distinct from a profile's selected
+context (internal or public), freeform intent tags used for discovery, and
+an optional author-declared equivalence group used for variant selection.
+
+| Audience | Meaning | Profile catalogue eligibility |
+|---|---|---|
+| `internal` | Internal-only. Normalized default for old untagged declarations; staff data, broad maintenance or internal system workflows stay internal. | Internal only |
+| `public` | Reviewed for a bounded external requester and safe result; public-only. | Public only |
+| `hybrid` | Explicitly reviewed for both internal and public contexts and their respective requester constraints. | Internal and Public |
+
+This is the **target schema**, not a current manifest field or migration.
+Normalize a missing audience uniformly to `internal` at catalogue
+construction for all old untagged capability kinds, including legacy tools
+and skills; leave manifests and stored artifacts unchanged. Do not bulk
+rewrite declarations or infer Hybrid. Explicit invalid metadata (including an
+unknown, empty or null audience) is a validation error, not a silently
+repaired declaration. Only omission receives the legacy default.
+An effective published profile, previous success or an
+`agent_invocation: direct` option never constitutes audience eligibility or
+an access grant.
+
+Represent each declared audience as a set of allowed contexts. A skill's
+effective audience set is the intersection of its own set and the sets of
+**all required reachable operations** (including declared dependencies
+reached indirectly through other skills). Validate new explicit declarations
+against that complete known set: the declared skill contexts must all be
+supported by every required operation. Reject an incompatible declaration
+during validation; **never silently downgrade a new Public or Hybrid skill
+to a narrower audience**. For instance a declared Hybrid skill that requires
+an Internal or Public-only operation is invalid, even if its intersection
+would be nonempty. A Public skill may require Public and Hybrid operations.
+A known empty operation set (instruction-only skill) leaves the explicit
+skill set unchanged; all normal scope and policy checks still apply.
+
+For V1, if required reachable dependencies cannot be determined, resolved,
+or validated, never admit that skill publicly. A new explicit Public or Hybrid
+declaration cannot qualify with unresolved dependencies. Legacy untagged
+skills retain their existing internal behavior under current normal
+authorization, not automatic public inclusion. If dependencies, audience or
+authority subsequently change, re-evaluate the effective intersection;
+withdraw the affected incompatible capability pending correction and review,
+rather than treating its former declaration as an entitlement or quietly
+rewriting it. A skill cannot enlarge a required operation's scope or grant.
 
 Use the normal App-owned typed operation and validation boundary; the public
 contract is an intentionally narrow business intent. Accept only reviewed
@@ -359,15 +387,37 @@ union from multiple actors, Apps or sessions.
 
 ### Semantic intent and variant relationships
 
-Declare the semantic intent and any reviewed substitutable/exclusive variant
-relationship explicitly; display names are not sufficient. For internal
-agents, prefer the authorized internal variant only where the variants serve
-the same intent and same effect. A public-eligible equivalent may remain an
-option only if independently authorized and applicable, with the same
-required consent/review. Do not treat absence, denial or an unknown committed
-effect as permission to switch routes. Public profiles filter capability
-eligibility before ranking. Core must enforce the same current relationship,
-grant, policy and approval checks for each actual choice.
+Use **one shared Core audience-resolution policy** (including uniform
+legacy normalization, supported contexts, dependency intersection and
+invalid/withdrawn handling) for profile admin configuration, capability
+discovery/search and runtime authorization. The UI, index and runtime must
+not maintain separate competing interpretations of the same declaration.
+An admin can inspect the eligible subset for review, and executable
+discovery and invocation additionally require current grants and requester
+context. In all surfaces the active App definition and reviewed declaration
+remain authoritative. The shared audience policy is necessary but does not
+replace ordinary App/resource/actor authorization.
+
+Use separate semantic intent tags and an optional declared
+substitutable/exclusive equivalence group; neither determines audience.
+Normalize and filter candidate App capabilities by current profile context
+(Internal + Hybrid or Public + Hybrid), active declaration, applicable
+requester/record scope and grants **before semantic search, ranking or
+selection**. An admin configuration/inspection list may describe eligible
+but not-yet-granted candidates for review; executable discovery must still
+honor current authority. Recommend normalized audience-aware catalogue/index
+partitions; do not treat any cached partition as a permission decision or
+claim measured search latency improvement without actual benchmark evidence.
+
+For an internal agent, prefer the authorized Internal variant over Hybrid
+only where the variants are truly interchangeable for the same intent and
+same effect. A Hybrid equivalent may remain an option only if independently
+authorized and applicable, with the same required consent/review. Do not
+treat denial or an unknown committed effect as permission to switch routes.
+Public-only variants are not eligible on internal profiles. Public profiles
+filter to Public + Hybrid before ranking. Core must enforce the same current
+audience, relationship, grant, policy and approval checks for each actual
+choice.
 
 Deduplicate an exclusive effect across its variants and ordinary
 reconciliation. Preserve genuinely distinct authorized operations and skills
@@ -392,32 +442,56 @@ changes, App removal and inactive/incompatible declarations halt affected
 capabilities even in existing sessions.
 
 Retain stable identity and compatible local profile overrides on template
-metadata updates. Review material changes in requested authority, operations,
-classification, audience, input/effect/output, consent or dependencies; do
-not silently expand effective selections, grants or exposure. Preserve
+metadata updates. Version the App declaration and normalize against its active
+reviewed revision, with capability keys and policy/grant provenance in the
+reviewed binding. Review material changes in requested authority, operations,
+classification, audience, input/effect/output, consent or dependencies. An
+expansion to Hybrid or addition of another audience is a scope change; any
+broadened grant or exposure requires an explicit authorized owner review and
+new approval. Do not silently expand effective selections, grants or exposure. Preserve
 revocations and disabled state; disable incompatible or removed capability.
 Apply the normal package provenance and review process and keep historical
 actor, App/template/operation revision, requester, consent, eligibility,
 grant/policy/approval and outcome attribution. Ordinary Apps without the new
-declarations retain their existing behavior, internal-only for public
-classification purposes.
+declarations retain their existing behavior; missing capability audience
+normalizes to `internal` without rewriting their artifacts.
+
+### Audience contract acceptance
+
+These are **required future tests**, not current behavior or a readiness
+claim. A reviewed implementation must pass this matrix before declaring
+the target ready.
+
+| Case | Required result |
+|---|---|
+| Legacy omitted metadata | Every old untagged capability normalizes to Internal on all surfaces; no manifest/data migration, implicit Hybrid, public listing or changed existing internal authority. |
+| Internal declaration | Eligible only in an internal profile, only when applicable and granted; absent from public selection, search and runtime access. |
+| Public declaration | Eligible only in public profile, under current applicability/grants; absent from internal discovery and execution. |
+| Hybrid declaration | Eligible in both profiles, but current context, App/requester/actor grants and consent/review remain separate in each. No automatic exposure or authority. |
+| Invalid explicit metadata | Unknown enum or incompatible skill/dependency audience rejects the new declaration; no silent downgrade to Internal or Public. |
+| Indirect dependency and unresolved dependency | Resolve all required reachable operation audiences through known dependency relationships; an otherwise public skill cannot qualify with an incompatible or indeterminate required dependency. An explicitly public skill with compatible Public/Hybrid dependencies may be eligible under normal grants; an all-Hybrid dependency graph permits a declared Hybrid skill. |
+| Shared policy and permission-before-ranking | The admin audience subset, executable discovery and invocation use one consistent resolver; remove ineligible or ungranted candidates from executable search/ranking before comparison. A matching intent tag, index entry or stale selection cannot grant access. |
+| Equivalent variants | Prefer Internal over Hybrid in internal context only for independently authorized, declared equivalent intent/effect. Distinct actions remain discoverable; no alternative after denial or uncertain commit to evade policy, no duplicate exclusive effect. |
+| Audience change and revocation | Draft switch does not republish; remove ineligible selection/effective access, preserve no automatic restoration. Current runtime authorization restricts active sessions immediately at protected boundaries; removal or revocation makes the affected operation unavailable. |
+| Versioned evolution | Upgrades preserve narrower/disabled selections and grants; incompatible changes disable affected capabilities. Broadened audience/grant or exposure requires explicit authorized owner review; no automatic migration into broader eligibility. |
+| Install vs exposure | Profile template and declaration installation create no executable permission, publication, channel exposure or schedule. Select, grant, publish/expose and invocation remain independently controlled. |
 
 ### Illustrative App authoring examples
 
-| App purpose | Internal/system-only example | Constrained public-eligible example |
-|---|---|---|
-| CRM | Staff pipeline review, contact merge or arbitrary record search; keep internal. | Confirmed-quote inquiry: exact reviewed products/units/quantities and minimum contact/project details supplied by requester. The App owns the narrow domain validation and effect, ties required consent to the current recap, and permits only a bounded acknowledgement or truthful pending/refused/unavailable result. |
-| Inventory | Internal stock adjustment or cost report; keep internal. | A separately reviewed read of published catalogue product identity, selling unit, approved displayed price and public availability only; no internal supplier/cost fields or unrelated inventory data. |
+| App purpose | `internal` example | `public` example | `hybrid` example |
+|---|---|---|---|
+| CRM | Staff pipeline review, contact merge or internal record search. | Reviewed visitor quote inquiry only: exact reviewed products/units/quantities and minimum requester-supplied contact/project details, bounded receipt or truthful limited status. | A separately reviewed equivalent confirmed-quote operation available to both staff and visitors, preserving the same effect, appropriate requester constraints and required consent/review in both contexts. |
+| Inventory | Stock adjustment or internal cost report. | Customer-only published catalogue guidance. | Reviewed published catalogue lookup of product identity, selling unit, approved displayed price and public availability available in both contexts; no supplier/cost fields or unrelated inventory data. |
 
-For example, an App may declare staff-facing and public-eligible confirmed
-quote variants to represent the same narrowly defined quote-request effect.
-For an internal caller permitted both, prefer the staff variant, without
-filing twice. Both must preserve the applicable consent and approval
-obligations for that request. A catalogue read and quote filing are distinct
-but complementary business intents; both remain discoverable when granted.
-A public caller sees only the specifically public-eligible variants, never
-the internal one. A public variant is not a substitute for a staff-only
-contact merge or a declined/missing-authority action.
+For example, an App may declare Internal and Hybrid confirmed-quote variants
+to represent an identical bounded quote-request effect. For an internal
+caller permitted both, prefer Internal, without filing twice. Both must
+preserve the applicable consent and independent approval obligations for
+that request. Public-only operations never rank for an internal profile.
+A catalogue read and quote filing are distinct but complementary business
+intents; both remain discoverable when granted and audience-eligible. A
+public caller sees only Public and Hybrid; a Hybrid alternative is not a
+route around a denied or missing-authority action.
 
 These illustrate product semantics, not shipped operation identifiers or
 runtime permission settings. Start with one App-shipped **Tris** profile

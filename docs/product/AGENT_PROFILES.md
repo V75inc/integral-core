@@ -153,68 +153,46 @@ the running publication; existing staff associations must be resolved before
 publishing a different audience. These are current safeguards, not a shipped
 selectable public capability subset.
 
-**Target:** App authors explicitly distinguish internal/system-only operations
-and skills from those designed and reviewed for constrained public use.
-An unclassified operation or skill is internal-only by default. When the
-administrator toggles Public in the profile editor:
+**Target:** the App authoring contract defines exactly three structured
+capability audiences: `internal` (internal-only and default normalization
+for omitted legacy metadata), `public` (public-only), and `hybrid` (both).
+Internal profiles consider Internal + Hybrid; public profiles consider
+Public + Hybrid. The single canonical [developer audience contract](../platform/extension-contract-v1.md#audience-and-safe-contracts)
+defines validation, dependency intersection, legacy handling and strict
+rejection of incompatible explicit skill declarations. No existing
+declaration is automatically treated as Hybrid; indeterminate dependencies
+are never public in V1.
 
-- Core filters the available catalogue to the installed, currently active
-  App's explicitly public-eligible operations and skills. No generic Core
-  tools, internal/system operations or uploaded arbitrary skill becomes
-  publicly eligible. A skill is eligible only if declared for public use and
-  all its required operations are known, explicitly public-eligible and
-  within its approved scope. Internal, missing or dynamically unbounded
-  dependencies make the skill unavailable.
-- Core removes internal/unclassified and otherwise ineligible selections
-  from the public draft and its effective capability set. The administrator
-  can separately select from only the eligible subset; selection is not
-  consent, executable permission, publication, channel admission or a grant.
-  Switching back cannot silently restore earlier internal selections,
-  permissions or exposure. Reconcile incompatible changes explicitly.
-- Publication is a separate reviewed transition. A public profile has its
-  own scoped actor; reclassifying an internal profile cannot carry forward
-  internal authority or sessions. Resolve the existing publication and
-  associations through the authorized lifecycle. Never transform a running
-  internal publication into a public one by editing its draft.
-- Core must repeat the **same audience eligibility and current authorization**
-  checks at invocation, effect and result release, not rely on a UI filter,
-  old publication, session history, previous consent or model knowledge.
-  Ineligible, inactive, revoked or undeclared capabilities stay unavailable
-  even to active sessions. Current requester relationship, actor grants,
-  App invariants and required review/consent remain independent conditions.
+When the administrator toggles Public, the shared Core audience resolver
+filters the available catalogue to the eligible subset and removes
+ineligible selections from the public draft/effective capability set.
+The admin may review currently eligible candidates, but executable
+discovery filters by current grants and context **before search/ranking**.
+Selection is not consent, permission, publication, channel admission or a
+grant. Switching back cannot silently restore earlier selections, permissions
+or exposure. A public profile has its own scoped actor; resolve existing
+staff publication and associations before an independently approved
+audience transition. Editing the draft never converts a running internal
+publication into a public one.
+
+Use the same resolver policy for configuration, capability search and
+runtime authorization; Core rechecks current audience, effective skill
+dependencies, actor grants, requester relationship, App invariants and
+required consent/review at invocation, effect and result release even for
+active sessions. No label, prompt, old result or session confers authority.
+See the [acceptance requirements](../platform/extension-contract-v1.md#audience-contract-acceptance).
 
 ### Internal capability discovery and variant preference
 
-Internal agents may discover and use both explicitly internal and
-public-eligible App operations and skills, where each is independently
-applicable and granted. Public-eligible does not mean public-exclusive.
-Public profiles filter strictly to the explicit eligible subset **before**
-any ranking or selection.
-
-App authors can declare a semantic intent and an explicit equivalence/
-exclusive-variant relation between capabilities. Do not infer equivalence from
-display names, shared App or similar input schemas. When two independently
-authorized variants are genuinely substitutable for the same intent **and**
-same business effect, prefer the internal variant for an internal agent.
-Select at most one such variant for that reviewed effect; deduplicate
-ordinary retries/reconciliation against the effect, not the label. Genuinely
-distinct or composable authorized capabilities remain discoverable and
-eligible. A different result, effect, requester constraint or review
-obligation may mean the variants are not substitutable.
-
-Preference is not authorization. If the preferred internal variant is
-unavailable, consider another only when it is itself independently authorized,
-applicable to the actual context and subject to equivalent required consent
-and review constraints. Do not substitute a less constrained capability to
-evade policy, reattempt a denied effect, or retry through a different
-variant after an uncertain commit. Core repeats its full current
-eligibility and authority decision at call, effect and result release.
-
-A public-eligible declaration is a design-time upper bound, not permission
-to use a capability. The App authoring contract owns that declaration; no
-profile, prompt, channel binding or execution mode can override it. Current
-tool-free public text stays unchanged until a separately reviewed
-implementation and qualification of these requirements.
+Internal agents may discover and use Internal and Hybrid, public agents
+Public and Hybrid, within current applicability and authorization. The
+[developer discovery contract](../platform/extension-contract-v1.md#semantic-intent-and-variant-relationships)
+defines pre-search filtering and author-declared semantic equivalence.
+Prefer Internal over Hybrid only for truly substitutable authorized
+variants of the same intent and effect; leave distinct capabilities
+discoverable. A different variant cannot evade policy, consent or review.
+Current tool-free public text stays unchanged until reviewed
+implementation and qualification.
 
 ## Authority: act as the agent, on behalf of a requester
 
@@ -252,8 +230,8 @@ standing authorization for a named agent and narrowly described business
 capability. This applies to an explicitly scoped internal use of Core's normal
 access-controlled CRUD or an App-owned declared operation. Both must retain
 the same governing access, validated effect and receipt contract. Public
-profiles are restricted to explicitly public-eligible App operations and
-skills, never a generic public CRUD capability.
+profiles are restricted to the public and hybrid App capability classes and
+effectively eligible skills, never a generic public CRUD capability.
 
 Two modes follow from Core's current authority decision at invocation:
 
@@ -345,8 +323,9 @@ new API, route, tool or configuration recipe.
   arguments or generated text do not establish identity, grant, policy mode
   or approval. The same conditions govern equivalent named CRUD and
   App-owned workflows; neither path is a weaker alternate route. Public
-  invocation additionally requires an explicitly eligible App operation
-  and every required skill dependency to remain public-eligible.
+  invocation additionally requires `public` or `hybrid` classification
+  of the App operation and every required reachable skill operation, with
+  the skill itself effectively eligible.
 - **Effect and result:** the normal canonical effect boundary and declared
   validation remain authoritative. Keep current authorization and revisions
   through approval, execution, retry, and outcome release. Report durable
@@ -441,18 +420,15 @@ Use synthetic cases and the actual sanctioned entry point. Start with a
 single App-shipped profile template referencing one narrow reviewed App
 operation. The proposed standing-authorization and audience eligibility
 surface is not qualified merely because current signed-in CRUD or App
-operations work.
+operations work. Complete the canonical [audience contract acceptance matrix](../platform/extension-contract-v1.md#audience-contract-acceptance)
+first; its target tests are not current runtime evidence.
 
 | Target acceptance scenario | Required observed outcome |
 |---|---|
 | App-native profile template install and publication | Same template in distinct installations gives separate inert owned actors. Installation alone does not grant a capability, public entry point or runnable work. Only separately approved publication/exposure and grants admit the bounded operation. |
 | Template upgrade, local override and removal | Preserve compatible local customization and disabled/narrower selections. Material scope/audience/effect changes require review and no automatic expansion; incompatible or removed dependencies disable affected capability. Ordinary Apps without templates retain existing behavior. |
 | Public vs staff/system profiles | Separate template instances, agent identities and scoped grants; neither acquires the other's requester access, callable operations, conversation or result audience. |
-| Public toggle and capability eligibility | Internal/unclassified operations and skills are absent from public selection and effective runtime access. Only explicitly public-eligible supported App declarations may be configured. Skills with internal, missing or unbounded operation dependencies are unavailable. Publishing, granting and consent remain distinct. |
-| Internal discovery and semantic ranking | Internal agents see both independently permitted internal and public-eligible capabilities. Prefer the internal variant only for declared equivalent/exclusive intent and effect; distinct authorized actions remain discoverable. Public candidates are filtered before ranking. |
-| Equivalent variants and ordinary fallback | Independently applicable alternative may be considered only under current grants and equivalent required consent/review; no bypass after denial or uncertain commit. Select/reconcile one effect across exclusive variants, never duplicate it. |
-| Current policy and audience transition | Saving a draft does not reclassify a running staff publication. Approved public publication has separate scoped identity; active public sessions cannot retain revoked, replaced or now-ineligible capabilities. Switching back does not restore old authority. |
-| Equivalent internal named CRUD and scoped App-owned functions, within standing policy | Each uses the same Core authority and effect contract and typed allowlisted scope. Public access is restricted to explicitly public-eligible App operations, never generic CRUD. Its actual named agent performs only permitted effects after required consent. No extra staff card when no independent approval requires one. |
+| Equivalent internal named CRUD and scoped App-owned functions, within standing policy | Each uses the same Core authority and effect contract and typed allowlisted scope. Public access is restricted to explicitly Public or Hybrid App operations, never generic CRUD. Its actual named agent performs only permitted effects after required consent. No extra staff card when no independent approval requires one. |
 | Outside named capability or record/effect constraints, absent actor grant or requester relationship | No effect or private result. Eligible authorized review remains distinct; prohibited/unavailable actions are denied. |
 | Complete current quote vs incomplete, ambiguous or corrected review | Exact product, quantity and unit; ask to clarify. No effect before required current consent, and any required human decision remains separate. |
 | Mandatory human approval | An eligible approver's real independent decision is recorded; no auto-approval by the agent or substitution of customer confirmation. Stale/changed or denied proposals do not execute. |

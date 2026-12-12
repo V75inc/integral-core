@@ -44,23 +44,27 @@ changes require review; incompatible or removed contracts disable affected
 capabilities. Existing App-bundled agents and schedules retain their current
 semantics absent reviewed migration.
 
-The App authoring contract is the sole extension surface. The App's typed
-operations and skills declare internal/system-only or explicitly reviewed
-public eligibility, with unclassified declarations internal-only by default.
-Selecting Public removes internal selections from the draft and public
-effective capability set, offering only the eligible subset of the installed
-App. Skills must declare their required public-eligible operations; missing
-or internal dependencies are unavailable. This switch grants nothing and
-does not publish. Internal agents may discover/use both classifications when
-granted. Prefer the internal variant only for explicitly declared equivalent
-intent and effect; keep distinct capabilities discoverable, deduplicate
-exclusive effects, and allow alternatives only under equivalent current
-consent/review and independent authority. Public filters before ranking.
-Core independently enforces eligibility and current
-actor/requester authority at invocation, effect and result release; active
-sessions convey no stale authority. Public and internal profiles remain
-separate, and changes require independent authorization. The current public
-catalogue is empty; selectable public App capabilities are a target.
+The App authoring contract is the sole extension surface. App operations
+and skills declare a structured `audience`: exactly `internal` (internal-only),
+`public` (public-only), or `hybrid` (both). Normalize old missing declarations
+to Internal at catalogue construction without rewriting artifacts or inferring
+Hybrid. Intent tags and optional equivalence group are separate. Internal
+agents see only authorized Internal + Hybrid; public agents only authorized
+Public + Hybrid, filtered by context and grants before search or ranking.
+A skill's effective audiences intersect its own declaration and all required
+reachable operation audiences; reject incompatible new explicit declarations,
+with indeterminate dependencies never eligible publicly in V1. The Public switch removes ineligible draft/effective
+selections, grants nothing, and does not publish. Prefer Internal over
+Hybrid only for explicitly declared equivalent intent and effect; keep
+distinct capabilities discoverable, deduplicate exclusive effects and allow
+alternatives only under equivalent current consent/review and independent
+authority. Use one shared audience resolver for configuration, discovery and
+runtime; Core independently enforces eligibility and current actor/requester
+authority at invocation, effect and result release; active sessions convey no
+stale authority. Public and internal profiles remain separate. The current
+public catalogue is empty; selectable public App capabilities are target work.
+The canonical [developer contract](../../platform/extension-contract-v1.md#target-app-agent-profile-authoring)
+defines validation, resolver semantics, versioning and required acceptance.
 
 The stable specialized function/skill interface proposes a typed, narrowly
 bounded App-owned business action; it cannot confer permission. Start with
@@ -91,7 +95,8 @@ maintainer review and real authorized qualification.
 A private endpoint or generic workspace mutation is not a substitute for an
 App-owned supported operation. The App authoring contract, explicit audience
 classification and current authority remain the boundaries for qualification.
-Existing unclassified Apps are unaffected and unavailable publicly.
+Existing untagged capabilities remain internal-only, with no artifact rewrite
+or automatic public exposure.
 
 Current tool-free public visitor behavior, existing access policies and
 approval requirements remain intact. This decision grants nothing, introduces

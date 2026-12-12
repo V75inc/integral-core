@@ -35,7 +35,7 @@ governed execution and retrieval boundary.
 The [App-native agent profile template target](product/AGENT_PROFILES.md#app-native-agent-profile-templates)
 pairs App-authored defaults and narrow operations with an inert, separately
 governed installed actor. The [target App authoring contract](platform/extension-contract-v1.md#target-app-agent-profile-authoring)
-adds explicit internal versus constrained public eligibility to App-owned
+defines structured Internal, Public and Hybrid eligibility for App-owned
 operations and skills. Neither is an installed feature.
 
 Follow the [App quickstart](developer/quickstart.md), then use the [extension contract](platform/extension-contract-v1.md), [background jobs for Apps](platform/background-app-jobs.md), [Operational Model guide](operational-models/README.md), and [backend reference](backend/README.md). Use [declarative indexing and retrieval](backend/semantic-indexing.md) for searchable fields, agent capabilities and permission-aware passages. [Model discovery](backend/operational-model-search-index.md) covers the separate package catalog. The [generated capability map](generated/capability-map.md) derives from source and must be regenerated rather than edited by hand.
