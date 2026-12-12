@@ -298,14 +298,137 @@ schema and skills, then separately authorize/publish the installed actor.
 Existing `app.agents` registration and routines are distinct from this
 proposed lifecycle; no existing App changes are implied.
 
-The optional, deferred [Agent Capability Pack](agent-capability-packs.md)
-would be an independently authored/installable extension over explicitly
-exported, versioned App/Core contracts, only if a concrete gap requires it. It is not an existing App manifest kind,
-generic cross-App writer, or authorization waiver; an App can remain
-unmodified when its supported exports meet the pack's requirements. The
-current declared cross-App read facade remains human-only, read-only and
-same-workspace. A separate reviewed export and pack admission contract is
-required.
+## Target App agent profile authoring
+
+**Proposed contract, not implemented manifest fields or public execution.**
+The App authoring contract is the sole extension surface. Extend the existing
+App package convention to describe profile templates and explicitly classified
+App-owned operations and skills alongside Tracks, Entry Types and other
+declarations. The canonical [agent profile guide](../product/AGENT_PROFILES.md)
+defines governance, the [Public switch](../product/AGENT_PROFILES.md#audience-classification-and-the-public-switch),
+and qualification. Do not paste arbitrary executable code into a profile,
+wrap private endpoints or introduce a separate extension runtime.
+
+### What the App author declares
+
+Design the App operation and its input/output and authorization contract
+first; then author the skill and profile template that refer to it. The
+following is the intended declaration information, **not valid new YAML
+syntax**. Existing authoring schema, compiler, effective App definition,
+package trust and execution rules remain authoritative until the proposed
+contract is independently reviewed and implemented.
+
+| Declaration | Required information and bounds |
+|---|---|
+| Profile template | Stable key, revision, intended internal/staff/system or public audience, name/appearance/persona, business purpose, default selected App operations and skills, maximum requested actor permission/record scope, configuration and upgrade compatibility. Defaults request review; they confer no permission. |
+| App-owned operation | Stable key and active declaration revision; explicit audience classification and semantic intent/exclusive-variant relationship where applicable; typed input/output schemas; permitted purpose, records/fields, requester relationship, effect and disclosure boundaries, resource/size limits, domain validations and invariants, required consent/approval, failure and durable result semantics. Expose a single narrowly described business effect or read, not unrestricted App CRUD. |
+| App-owned skill | Stable key/revision, explicit audience classification, semantic intent/variant relationship where applicable, bounded collection/clarification guidance and a complete declared set of the App operations it uses. Every dependency of a public skill must itself be explicitly public-eligible and scoped; a skill may not silently delegate to internal or undeclared operations, generic tools, or another audience. Instructions are not authority. |
+| Policy and audit | Requested maximum scoped actor authority, verified requester relationship and required consent/review for the operation; approved result audience and attributable durable receipt. Core—not the App author, skill, or model—enforces current grants, standing authorization vs independent review/deny and audit. |
+
+### Audience and safe contracts
+
+- **Internal/system-only (default):** ordinary existing and unclassified
+  operations and skills remain available only through their existing
+  authorized internal surfaces. Internal agents may also discover and use
+  independently authorized and applicable public-eligible capabilities. Do not expose staff data, operational
+  maintenance, broad searches, bulk changes or background actions to a
+  public-facing profile.
+- **Public-eligible:** explicit author intent and reviewed domain contract for
+  a constrained external requester and bounded result. It is only an
+  eligibility ceiling for authorized admin selection, not a grant, public
+  publication, channel activation or a direct-execution instruction. A
+  profile's public eligibility cannot be obtained solely from an operation's
+  current `agent_invocation: direct` option, prompt or display label.
+- **Unclassified, unknown or withdrawn:** fail closed for public usage,
+  including unknown or internal dependencies of an otherwise eligible skill.
+  An active publication, session or earlier successful result does not
+  grandfather a declaration or permission.
+
+Use the normal App-owned typed operation and validation boundary; the public
+contract is an intentionally narrow business intent. Accept only reviewed
+business input, validate and constrain size/cardinality and records before
+effect, bind requester/agent/tenant and current consent within the trusted
+serving context, and limit effect to the reviewed inquiry or relationship.
+Do not treat requester-supplied contact details as identity or authorization.
+Return only purpose-approved fields or receipt and honest limited status; no
+unrelated records, internal IDs/diagnostics, credentials or arbitrary data
+disclosure. Preserve the App's protected fields, lifecycle and business
+invariants. Missing supported operations are unavailable, not substituted
+by hidden endpoints or generalized writes. No cross-tenant scope or authority
+union from multiple actors, Apps or sessions.
+
+### Semantic intent and variant relationships
+
+Declare the semantic intent and any reviewed substitutable/exclusive variant
+relationship explicitly; display names are not sufficient. For internal
+agents, prefer the authorized internal variant only where the variants serve
+the same intent and same effect. A public-eligible equivalent may remain an
+option only if independently authorized and applicable, with the same
+required consent/review. Do not treat absence, denial or an unknown committed
+effect as permission to switch routes. Public profiles filter capability
+eligibility before ranking. Core must enforce the same current relationship,
+grant, policy and approval checks for each actual choice.
+
+Deduplicate an exclusive effect across its variants and ordinary
+reconciliation. Preserve genuinely distinct authorized operations and skills
+in discovery; composition does not combine grants, relax policy or justify
+duplicate business effects. Define the equivalence group only when the App
+can preserve its domain invariants and canonical receipt across variants.
+If the semantics differ, describe them as distinct rather than rank one away.
+
+### Installation, qualification and upgrade
+
+Installation creates an inert scoped identity per template and installation
+with no automatic grant, schedule or public channel. An authorized workspace
+administrator independently reviews the selected capabilities, intended
+audience and maximum requested scope; configures the publication and channel
+exposure; and authorizes only the minimum eligible operation grant and
+policy, within current ordinary authority. Core must repeat the same
+public-eligibility classification and App/actor/requester/record checks at
+invocation and protected effect/result release. Standing no-card
+authorization is applicable only where independently authorized, required
+consent holds and no separate mandatory review applies. Revocation, audience
+changes, App removal and inactive/incompatible declarations halt affected
+capabilities even in existing sessions.
+
+Retain stable identity and compatible local profile overrides on template
+metadata updates. Review material changes in requested authority, operations,
+classification, audience, input/effect/output, consent or dependencies; do
+not silently expand effective selections, grants or exposure. Preserve
+revocations and disabled state; disable incompatible or removed capability.
+Apply the normal package provenance and review process and keep historical
+actor, App/template/operation revision, requester, consent, eligibility,
+grant/policy/approval and outcome attribution. Ordinary Apps without the new
+declarations retain their existing behavior, internal-only for public
+classification purposes.
+
+### Illustrative App authoring examples
+
+| App purpose | Internal/system-only example | Constrained public-eligible example |
+|---|---|---|
+| CRM | Staff pipeline review, contact merge or arbitrary record search; keep internal. | Confirmed-quote inquiry: exact reviewed products/units/quantities and minimum contact/project details supplied by requester. The App owns the narrow domain validation and effect, ties required consent to the current recap, and permits only a bounded acknowledgement or truthful pending/refused/unavailable result. |
+| Inventory | Internal stock adjustment or cost report; keep internal. | A separately reviewed read of published catalogue product identity, selling unit, approved displayed price and public availability only; no internal supplier/cost fields or unrelated inventory data. |
+
+For example, an App may declare staff-facing and public-eligible confirmed
+quote variants to represent the same narrowly defined quote-request effect.
+For an internal caller permitted both, prefer the staff variant, without
+filing twice. Both must preserve the applicable consent and approval
+obligations for that request. A catalogue read and quote filing are distinct
+but complementary business intents; both remain discoverable when granted.
+A public caller sees only the specifically public-eligible variants, never
+the internal one. A public variant is not a substitute for a staff-only
+contact merge or a declined/missing-authority action.
+
+These illustrate product semantics, not shipped operation identifiers or
+runtime permission settings. Start with one App-shipped **Tris** profile
+template and one narrow confirmed-quote operation with synthetic fixtures.
+Before any visitor qualification, verify the actual named sandbox actor's
+permitted or denied ordinary actions, audience selection, consent/review,
+revocation, exact-one durable business effect/receipt and honest failure.
+Existing App registration tests prove legacy behavior only. Use the existing
+[extension governance](extension-contract-governance.md) and
+[profile qualification gate](../product/AGENT_PROFILES.md#qualification-gate);
+live public operation admission, hosting and release remain separate approvals.
 
 ## App-owned computed relation updates
 

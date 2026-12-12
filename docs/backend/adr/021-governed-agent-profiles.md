@@ -2,8 +2,7 @@
 
 **Status:** Architecture direction accepted; creation-time pairing and
 app-native profile templates and governed public App operations are target
-work, not shipped capabilities. Agent Capability Packs are a deferred optional
-extension.
+work, not shipped capabilities.
 
 **Date:** 2026-12-12
 
@@ -45,17 +44,30 @@ changes require review; incompatible or removed contracts disable affected
 capabilities. Existing App-bundled agents and schedules retain their current
 semantics absent reviewed migration.
 
+The App authoring contract is the sole extension surface. The App's typed
+operations and skills declare internal/system-only or explicitly reviewed
+public eligibility, with unclassified declarations internal-only by default.
+Selecting Public removes internal selections from the draft and public
+effective capability set, offering only the eligible subset of the installed
+App. Skills must declare their required public-eligible operations; missing
+or internal dependencies are unavailable. This switch grants nothing and
+does not publish. Internal agents may discover/use both classifications when
+granted. Prefer the internal variant only for explicitly declared equivalent
+intent and effect; keep distinct capabilities discoverable, deduplicate
+exclusive effects, and allow alternatives only under equivalent current
+consent/review and independent authority. Public filters before ranking.
+Core independently enforces eligibility and current
+actor/requester authority at invocation, effect and result release; active
+sessions convey no stale authority. Public and internal profiles remain
+separate, and changes require independent authorization. The current public
+catalogue is empty; selectable public App capabilities are a target.
+
 The stable specialized function/skill interface proposes a typed, narrowly
 bounded App-owned business action; it cannot confer permission. Start with
 one App-shipped Tris template and one narrow confirmed-quote operation using
-synthetic data and its own authorized sandbox actor. No wrapper pack is needed
-for the initial increment. If an independently validated composition need
-later warrants it, an installable/versioned
-[Agent Capability Pack](../../platform/agent-capability-packs.md) may wrap
-expressly exported supported App/Core contracts with independent review and
-binding. Prefer declarative wrappers, with isolated code only if necessary.
-Do not fork the vendor App, use private endpoints or combine authority across
-Apps or tenants. Missing exports fail closed.
+synthetic data and its own authorized sandbox actor. No public generic CRUD,
+private endpoints or alternative extension surface. If a supported operation
+does not exist, it is unavailable.
 
 The Core decision retains default denial and revocation, safe result-only disclosure and no
 generic public CRUD. Programmatic MCP invocation is a UX precedent only,
@@ -76,11 +88,10 @@ current governance and approval perimeter. New lifecycle, admission,
 receipt and revocation behavior requires separate implementation, independent
 maintainer review and real authorized qualification.
 
-A vendor-specific fork or undocumented private-endpoint wrapper is not an
-acceptable substitute for a published operation. Missing exports leave a
-capability unavailable. Independent pack admission, published export
-contracts, lifecycle and bounded composition are deferred additional Core
-contract work, not a prerequisite for the App-native prototype.
+A private endpoint or generic workspace mutation is not a substitute for an
+App-owned supported operation. The App authoring contract, explicit audience
+classification and current authority remain the boundaries for qualification.
+Existing unclassified Apps are unaffected and unavailable publicly.
 
 Current tool-free public visitor behavior, existing access policies and
 approval requirements remain intact. This decision grants nothing, introduces
