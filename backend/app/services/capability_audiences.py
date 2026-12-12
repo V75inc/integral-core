@@ -42,6 +42,7 @@ def declared_contexts(declaration: Mapping[str, Any]) -> AudienceContexts:
 
 
 def allows_context(declaration: Mapping[str, Any], context: ProfileContext) -> bool:
+    """Check audience eligibility only; a current grant remains required."""
     return context in declared_contexts(declaration)
 
 
@@ -128,3 +129,89 @@ def validate_skill_audiences(
     for key in skills:
         resolve(key)
     return result
+
+
+class ReadCapabilityAudienceIndex:
+    """Immutable App declaration projection for trusted read-only host handlers.
+
+    This deliberately excludes commands and resolved/internal App dispatch.
+    A host must separately authorize each exact key; an audience label never
+    grants access. Legacy omissions normalize to Internal.
+    """
+
+    def __init__(
+        self,
+        operations: Mapping[str, Mapping[str, Any]],
+        skills: Mapping[str, Mapping[str, Any]],
+    ) -> None:
+        from copy import deepcopy
+
+        from app.contracts.operations import canonical_request_hash
+
+        if operations.keys() & skills.keys():
+            raise CapabilityAudienceError("Duplicate capability key")
+        if any(
+            declaration.get("kind") != "read" for declaration in operations.values()
+        ) or any(
+            declaration.get("kind", "declarative") != "declarative"
+            for declaration in skills.values()
+        ):
+            raise CapabilityAudienceError(
+                "Only read projections and declarative skills"
+            )
+        self._operations = deepcopy(dict(operations))
+        self._skills = deepcopy(dict(skills))
+        self._effective = {
+            **{
+                key: declared_contexts(declaration)
+                for key, declaration in self._operations.items()
+            },
+            **validate_skill_audiences(self._operations, self._skills),
+        }
+        self.fingerprint = canonical_request_hash(
+            {"operations": self._operations, "skills": self._skills}
+        )
+
+    @property
+    def keys(self) -> frozenset[str]:
+        return frozenset(self._effective)
+
+    def in_context(self, context: ProfileContext) -> frozenset[str]:
+        """Audience ceiling, independent of any host permission."""
+        return frozenset(
+            key for key, contexts in self._effective.items() if context in contexts
+        )
+
+    def eligible(
+        self, context: ProfileContext, admitted_keys: frozenset[str]
+    ) -> frozenset[str]:
+        """Intersect grants and recursively require every selected dependency.
+
+        A missing or revoked required operation/skill withholds the dependent
+        skill. Filter before disclosure, ranking or invocation.
+        """
+        candidates = self.in_context(context) & admitted_keys
+        resolved: dict[str, bool] = {}
+
+        def admitted(key: str) -> bool:
+            if key not in candidates:
+                return False
+            if key not in self._skills:
+                return True
+            if key not in resolved:
+                skill = self._skills[key]
+                dependencies = [
+                    *(_references(skill, "required_operations") or ()),
+                    *(_references(skill, "required_skills") or ()),
+                ]
+                resolved[key] = all(admitted(dep) for dep in dependencies)
+            return resolved[key]
+
+        return frozenset(key for key in candidates if admitted(key))
+
+    def declarations(self, keys: frozenset[str]) -> dict[str, dict]:
+        """Project a server-selected subset (caller must already authorize it)."""
+        from copy import deepcopy
+
+        combined = {**self._operations, **self._skills}
+        return {key: deepcopy(dict(combined[key])) for key in sorted(keys)}
