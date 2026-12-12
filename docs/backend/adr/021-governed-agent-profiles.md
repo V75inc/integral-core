@@ -98,6 +98,15 @@ classification and current authority remain the boundaries for qualification.
 Existing untagged capabilities remain internal-only, with no artifact rewrite
 or automatic public exposure.
 
+Public launch has an independent
+[conversation-retention lifecycle gate](../public-conversation-retention.md).
+Public provenance is recorded at admission and determines subsequent
+retention independently of the mutable profile flag. Owner-approved
+inactivity/absolute age and category limits, bounded auditable cleanup
+and restore qualification must preserve independent staff/business records.
+This target neither mutates existing data nor blocks the isolated signed-in
+synthetic quote proof.
+
 Current tool-free public visitor behavior, existing access policies and
 approval requirements remain intact. This decision grants nothing, introduces
 no runtime dispatch or transport and is not release or deployment evidence.

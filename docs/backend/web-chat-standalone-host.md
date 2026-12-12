@@ -276,3 +276,9 @@ This delivery contract serves the current tool-free public profile. See
 [agent profiles and governed actors](../product/AGENT_PROFILES.md) for the
 separately reviewed business-operation target; document delivery provides no
 new workspace access or operation authority.
+
+For both full-page and embedded visitor sessions, credential expiration and
+the bounded inference history are not content deletion. The separate
+[public conversation retention launch gate](public-conversation-retention.md)
+requires reviewed provenance, owner policy and bounded cleanup/restore
+qualification before enabling a public host.

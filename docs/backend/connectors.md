@@ -569,8 +569,12 @@ conversation, workspace, provision, publication and route epoch. Results are
 displayed in completion order. An exact completed event can be recovered even
 if it is outside the recent tail. Unfinished reservations are not history;
 older receipt formats keep exact-event replay but are not backfilled by guess.
-This reader does not register a host or serve traffic; production needs a
-receipt retention policy and query/index qualification at expected volumes.
+This reader does not register a host or serve traffic; production needs the
+separate [public conversation retention lifecycle](public-conversation-retention.md),
+including scoped receipts and content, inactivity and absolute age, cleanup
+and restore. Bounded history and expired visitor credentials do not delete
+stored history. Query/index and retention qualification at expected volumes
+remain launch gates for actual public channels.
 
 The detached full-page composition factory requires an explicit trusted route
 resolver, exact readiness check, prepared PostgreSQL adapter, rate policy and

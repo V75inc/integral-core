@@ -437,10 +437,17 @@ first; its target tests are not current runtime evidence.
 | Unavailable provider, refused operation, pending review or uncertain response | Honest limited status, no fictional completion/reference, no speculative replay or unrelated disclosure. |
 | Independent visitor context and result audience | Same native capability name or profile persona does not expose another requester's record or a staff view. The actual reviewed relationship and allowed response shape govern delivery. |
 
-Provide the authorized host and model capacity for the real channel. Keep
-these checks separate from media, voice-note screening/retention, provider
-receipt and production release qualification. Do not enable any public
-operation on the strength of this document.
+Provide the authorized host and model capacity for the real channel.
+Before any public launch, separately qualify the
+[public conversation retention and garbage collection contract](../backend/public-conversation-retention.md#public-launch-acceptance):
+owner-approved inactivity and absolute-age limits, record provenance,
+content/derived/asset cleanup, recovery and back-office isolation. The
+Public setting applies the public policy to new public conversations, not
+previous staff history; disabling Public does not abandon old public
+cleanup. This is a public-only gate, not a new requirement for the isolated
+signed-in named-agent quote proof. Keep media/voice screening, provider
+receipt and release qualification separate. Do not enable any public
+operation or delete data on the strength of this document.
 
 ## Source and related contracts
 

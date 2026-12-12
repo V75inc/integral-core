@@ -18,6 +18,7 @@ A source feature, green CI, a built wheel, a healthy container, and an accepted 
 | Work mandates | Public admission and execution boundaries; do not infer runnable support from a reviewed contract |
 | Retrieval | Real encoder/store readiness, source coverage, current authorization, passage accuracy, budgets and end-to-end latency; qualify each adapter separately |
 | Connectors | Each actual service, credential flow, revocation and failure behavior |
+| Public conversation lifecycle | [Public-only retention gate](../backend/public-conversation-retention.md#public-launch-acceptance): approved policy, inactivity/absolute deadlines, scoped store cleanup, provider/backup/restore and load evidence; not an isolated signed-in proof gate |
 | Attachment screening | Configured adapter behavior; a no-op is not malware screening |
 | Usage | Physical observations and source-aware reconciliation; estimates or unavailable cost do not establish definitive billing |
 
