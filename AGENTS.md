@@ -798,6 +798,42 @@ existing scoped instructions. Never treat UI work as permission to publish, depl
 or activate a release.
 <!-- integral-app-ui:end -->
 
+### Governed App-owned agent authoring
+
+Use the [App extension contract](docs/platform/extension-contract-v1.md) and
+[external reference App](examples/reference-hello-app/operational-model.yaml);
+the governed profiles direction and target audience/standing-authorization
+requirements are under review in [draft PR #348](https://github.com/V75inc/integral-core/pull/348).
+Do not treat that design as shipped functionality.
+
+- App authors own profile templates, narrow typed operations and skills
+  through the App manifest, not a separate capability-pack system. The target
+  structured capability audiences are exactly `internal`, `public` and
+  `hybrid`; omitted legacy metadata normalizes to Internal, never an implicit
+  public grant or bulk artifact rewrite. Reject invalid explicit metadata or
+  incompatible/indeterminate public skill dependencies; use one shared
+  audience resolver for configuration, discovery and invocation.
+- Core checks current scope, actor grants, requester/record relationship,
+  typed App contract and required consent/review independently at invocation,
+  effect and result release. Filter authorization and audience before search
+  or ranking; equivalent variants must not duplicate effects or evade policy.
+- Standing owner authorization, customer confirmation and staff approval are
+  distinct. Preserve App invariants, scoped identity and audit provenance,
+  durable exactly-once business-effect receipts and honest pending/failure
+  status. Never expose generic public CRUD or private internal routes.
+- Current public visitor profiles stay tool-free; no public capability or
+  live channel activation before independent authorization, support,
+  synthetic qualification, retention/hosting/media gates and operator review.
+  No App-specific switches in Core, no approval or screening bypass, no
+  unapproved grant, or production deployment. Authoring metadata alone
+  cannot admit a callable capability.
+- The [signed literal App read preview](docs/operational-models/STATIC_READ_PREVIEW.md)
+  is a private manager-only qualification: public/hybrid candidate metadata
+  uses the same current source/audience checks as exact owner review and
+  synthetic execution. It is separate from live profile capability selection;
+  candidate keys and the review fingerprint are never executable authority,
+  public admission, a standing grant, or customer consent.
+
 ### Domain-neutral Core substrate invariant
 
 This invariant covers all Core runtime, hooks, services, API, renderers,

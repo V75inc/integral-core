@@ -17,6 +17,7 @@ import { Input, Select, StatusBadge, Surface, Text, Textarea } from '../../../ui
 import { Field } from '../../../patterns';
 import { AgentAvatarEditor } from '../components/AgentAvatarEditor';
 import { SettingsPageHeader } from '../components/SettingsPageHeader';
+import { PrivateStaticReadPreview } from '../components/PrivateStaticReadPreview';
 
 type Profile = ProfileSettings['profiles'][string];
 type Catalogue = ProfileSettings['catalogue'][Audience];
@@ -396,6 +397,11 @@ function ProfileEditor({ title, workspaceLabel, workspaceId, settings, profile, 
               knownCapabilities={settings.catalogue[audience === 'public' ? 'staff' : 'public']}
               busy={Boolean(busy)} onRemove={removeUnavailableTasks} />}
             <CapabilityGroups catalogue={catalogue} draft={draft} audience={audience} disabled={Boolean(busy)} change={change} />
+            {audience === 'public' && publishedAudience === 'public' && published &&
+              published.tools.length === 0 && profile?.service_identity_ready === true && !hasBinding && !dirty &&
+              <PrivateStaticReadPreview key={`${workspaceId}:${profileKey}:${settings.revision}`}
+                workspaceId={workspaceId} profileKey={profileKey} revision={settings.revision}
+                publishedVersion={published.version} />}
           </>}
           {step === 'publish' && <>
             <div className="flex flex-col gap-1" aria-label="Publication status">

@@ -66,6 +66,42 @@ async def test_profile_draft(request: Request) -> dict:
 
 
 @endpoint(
+    "/workspace/agent-profiles/installed-static-read-candidates",
+    methods=["POST"],
+    auth=True,
+    tags=["Agentive"],
+)
+async def installed_static_read_candidates(request: Request) -> dict:
+    """Private owner metadata projection, not a persisted grant or live catalogue."""
+    from app.agentive.services.installed_static_preview import (
+        list_installed_static_candidates,
+    )
+    from app.schemas.agentive.connection_profiles import InstalledStaticReadCandidates
+
+    actor, workspace = await scope(request)
+    return await list_installed_static_candidates(
+        actor, workspace, await body(request, InstalledStaticReadCandidates)
+    )
+
+
+@endpoint(
+    "/workspace/agent-profiles/installed-static-read-preview",
+    methods=["POST"],
+    auth=True,
+    tags=["Agentive"],
+)
+async def preview_installed_static_reads(request: Request) -> dict:
+    """Private manager-only static App review; never a public visitor route."""
+    from app.agentive.services.installed_static_preview import run_owner_static_preview
+    from app.schemas.agentive.connection_profiles import InstalledStaticReadPreview
+
+    actor, workspace = await scope(request)
+    return await run_owner_static_preview(
+        actor, workspace, await body(request, InstalledStaticReadPreview)
+    )
+
+
+@endpoint(
     "/workspace/agent-profiles/publish", methods=["POST"], auth=True, tags=["Agentive"]
 )
 async def publish_profile(request: Request) -> dict:

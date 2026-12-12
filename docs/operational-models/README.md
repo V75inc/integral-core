@@ -47,6 +47,7 @@ The restriction is part of the installed App definition and adds no operation gr
 - [View palette](VIEW_PALETTE.md), [composites](COMPOSITES.md), and [regions](REGION_SYSTEM.md)
 - [Draft and publish](DRAFT_PUBLISH.md), then [migrations](MIGRATIONS.md)
 - [Agent authoring contract](AGENT_CONTRACT.md)
+- [Installed App literal read preview (private qualification)](STATIC_READ_PREVIEW.md)
 - [UI components](UI_COMPONENTS_GUIDE.md), [interface complements](UI_COMPLEMENTS.md), [packs](UI_PACKS.md), and [plugins](PLUGINS.md)
 
 The [App quickstart](../developer/quickstart.md) provides the runnable package example. [Invariants](../INVARIANTS.md) preserve the substrate constraints.

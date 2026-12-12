@@ -395,6 +395,22 @@ it('only stages workspace chat availability until the first publication succeeds
 });
 
 const toolFreePublic = { ...draft, tools: [] as string[] };
+it('offers private App information review separately from live capabilities for a current public identity', async () => {
+  mocks.get.mockResolvedValue({ ...settings, profiles: { ...settings.profiles, public: {
+    draft: toolFreePublic, published: { ...toolFreePublic, version: 2 }, service_identity_ready: true,
+  } }, catalogue: { public: {}, staff: {} } });
+  mount();
+  await open('Public'); selectTab('Capabilities');
+  expect(screen.getByRole('region', { name: 'Private App literal read preview' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Browse private App information' })).toBeVisible();
+  expect(screen.getByText(/No capabilities are registered for this public audience/)).toBeVisible();
+  expect(mocks.save).not.toHaveBeenCalled();
+  expect(mocks.publish).not.toHaveBeenCalled();
+  click('Close');
+  await open('Staff'); selectTab('Capabilities');
+  expect(screen.queryByRole('region', { name: 'Private App literal read preview' })).not.toBeInTheDocument();
+});
+
 it('automatically provisions identity at publish and uses server readback', async () => {
   mocks.get.mockResolvedValue({ ...settings, profiles: { ...settings.profiles, public: { draft: toolFreePublic } } });
   mocks.publish.mockResolvedValue({ ...settings, revision: 2, profiles: { ...settings.profiles, public: {

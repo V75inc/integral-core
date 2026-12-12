@@ -4159,6 +4159,51 @@ def compile_canonical_manifest(
         )
 
 
+def _require_supported_capability_audiences(base: Dict[str, Any], scope: str) -> None:
+    """A compiler must not silently discard an explicit audience declaration.
+
+    The pure audience vocabulary/dependency validator exists, but the shared
+    governed catalogue and invocation paths are not yet wired to it. Refuse
+    opt-in authoring until that integration is reviewed; existing untagged
+    packages retain their ordinary internal behavior unchanged.
+    """
+    from app.services.capability_audiences import (
+        CapabilityAudienceError,
+        normalize_audience,
+    )
+
+    if scope == "workspace":
+        workspace = _as_dict(base.get("workspace"), where="workspace")
+        for entry in _as_list(workspace.get("apps"), where="workspace.apps"):
+            app_entry = _as_dict(entry, where="workspace.apps[]")
+            inline = app_entry.get("profile")
+            if isinstance(inline, dict) and inline.get("scope", "app") == "app":
+                _require_supported_capability_audiences(inline, "app")
+        return
+    sections = (
+        ("operations", "queries", "tools", "skills") if scope == "app" else ("skills",)
+    )
+    container = _as_dict(base.get(scope), where=scope)
+    for section in sections:
+        where = f"{scope}.{section}"
+        for entry in _as_list(container.get(section), where=where):
+            declaration = _as_dict(entry, where=f"{where}[]")
+            if "audience" not in declaration:
+                continue
+            try:
+                normalize_audience(declaration)
+            except CapabilityAudienceError as exc:
+                raise OperationalModelValidationError(
+                    message=f"{where}: {exc}"
+                ) from exc
+            raise OperationalModelValidationError(
+                message=(
+                    f"{where}: explicit capability audience authoring is "
+                    "not enabled until governed profile admission is qualified"
+                )
+            )
+
+
 def _compile_canonical_manifest(
     *,
     manifest: Optional[Dict[str, Any]] = None,
@@ -4223,6 +4268,8 @@ def _compile_canonical_manifest(
         raise BadRequestError(
             message="manifest scope must be 'track', 'app', or 'workspace'"
         )
+
+    _require_supported_capability_audiences(base, scope)
 
     field_composites, normalized_field_composites = _parse_manifest_field_composites(
         base
@@ -4573,6 +4620,28 @@ def _compile_canonical_manifest(
                 app_node.get("queries"),
                 where="app.queries",
             )
+            # Literal, inert authoring data for the private manager preview.
+            # Do not register these as ordinary executable App operations.
+            from app.services.static_app_reads import parse_static_app_reads
+
+            try:
+                static_reads = [
+                    item.model_dump()
+                    for item in parse_static_app_reads(app_node.get("static_reads"))
+                ]
+            except ValueError as exc:
+                raise OperationalModelValidationError(
+                    message="Invalid app.static_reads declaration"
+                ) from exc
+            static_keys = {item["key"] for item in static_reads}
+            other_keys = {
+                item.get("key")
+                for item in [*app_tools, *app_operations, *app_queries, *app_skills]
+            }
+            if static_keys & other_keys:
+                raise OperationalModelValidationError(
+                    message="Static read keys must be distinct from executable capabilities"
+                )
             from app.services.storage_indexes.proposals import normalize_requests
 
             try:
@@ -4672,6 +4741,7 @@ def _compile_canonical_manifest(
                 # F0 extension contract
                 "operations": app_operations,
                 "queries": app_queries,
+                **({"static_reads": static_reads} if static_reads else {}),
                 **(
                     {
                         "storage_index_requests": storage_index_requests,

@@ -47,6 +47,24 @@ class PublishProfile(ProfileRevision):
     )
 
 
+class InstalledStaticReadCandidates(BaseModel):
+    """Private metadata review of one current installed App and publication."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected_revision: int = Field(ge=0)
+    key: ProfileKey
+    app_id: str = Field(min_length=1, max_length=200)
+
+
+class InstalledStaticReadPreview(InstalledStaticReadCandidates):
+    """Private manager review of one exact installed App content selection."""
+
+    selected_keys: list[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")]] = (
+        Field(min_length=1, max_length=8)
+    )
+    review_fingerprint: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+
+
 class BindProfile(ProfileRevision):
     connection_id: str = Field(min_length=1, max_length=200)
 

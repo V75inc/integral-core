@@ -169,7 +169,28 @@ def validate_draft(draft, ceiling):
 async def catalogue(actor, workspace, key):
     """Project capability declarations visible to the principal."""
     installed = await installed_catalogue(workspace, actor, key)
-    return {name: cap.declaration for name, cap in installed.items()}
+    # Existing installed capabilities are staff reads/instructions only.
+    # Keep the actual public catalogue tool-free; the typed read host
+    # contract is not registered as a deployed App/visitor integration.
+    if key != "staff":
+        return {}
+    from app.services.capability_audiences import ReadCapabilityAudienceIndex
+
+    declarations = {name: cap.declaration for name, cap in installed.items()}
+    index = ReadCapabilityAudienceIndex(
+        operations={
+            name: {**entry, "kind": "read"}
+            for name, entry in declarations.items()
+            if entry.get("kind") == "tool"
+        },
+        skills={
+            name: {**entry, "kind": "declarative"}
+            for name, entry in declarations.items()
+            if entry.get("kind") == "skill"
+        },
+    )
+    admitted = index.eligible("internal", index.keys)
+    return {name: entry for name, entry in declarations.items() if name in admitted}
 
 
 def audience_of(draft):
