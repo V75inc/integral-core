@@ -21,9 +21,9 @@ from app.contracts.operations import canonical_request_hash
 from app.middleware.permissions_cache import isolated_permissions_cache
 from app.models.nodes import App, ChatThread, Entry, is_profile_user_id
 from app.services.access_delegation import current_definition
-from app.services.authority_facts import primary_node_record
 from app.services.app_operations.dispatch import operation_declaration_fingerprint
 from app.services.app_operations.registry import get_app_operation
+from app.services.authority_facts import primary_node_record
 from app.services.entitlements import require_installed_app_entitlement
 from app.services.hooks.tool_dispatch import validate_input
 from app.services.permissions import resolve_role
