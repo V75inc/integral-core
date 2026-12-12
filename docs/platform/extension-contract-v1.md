@@ -292,6 +292,21 @@ review or denial from current actor/requester authority, consent and policy;
 the current constraints, mandatory approvals and tool-free public visitor
 boundary are unchanged.
 
+The preferred target is the [App-native profile template](../product/AGENT_PROFILES.md#app-native-agent-profile-templates):
+ship an inert template and its narrow App-owned operations alongside App
+schema and skills, then separately authorize/publish the installed actor.
+Existing `app.agents` registration and routines are distinct from this
+proposed lifecycle; no existing App changes are implied.
+
+The optional, deferred [Agent Capability Pack](agent-capability-packs.md)
+would be an independently authored/installable extension over explicitly
+exported, versioned App/Core contracts, only if a concrete gap requires it. It is not an existing App manifest kind,
+generic cross-App writer, or authorization waiver; an App can remain
+unmodified when its supported exports meet the pack's requirements. The
+current declared cross-App read facade remains human-only, read-only and
+same-workspace. A separate reviewed export and pack admission contract is
+required.
+
 ## App-owned computed relation updates
 
 The owning App mutation facade may maintain readonly relation fields after active-App ownership, workspace, principal, policy, revision and protected-state admission. Readonly continues to block direct record edits. A changed relation target still requires current read access and canonical declared containment; the unchanged-legacy-reference exception does not authorize new bindings.
