@@ -51,6 +51,13 @@ Core-only mode and an empty App catalog do not disable agentive boot. `AGENTIVE_
 | `INTEGRAL_NATIVE_MODEL` | unset | Optional server model; workspace model setup works independently |
 | `INTEGRAL_NATIVE_API_BASE` | unset | Deployment custom OpenAI-compatible endpoint for the `INTEGRAL_NATIVE_MODEL` route (Ollama routes stay on `OLLAMA_API_BASE`) |
 
+The private Harness retention setting only purges terminal private execution
+state (active/suspended sessions, ChatThread transcripts and audit/accounting
+are independent). It is not a public conversation TTL. See the proposed
+[public retention and garbage collection](../backend/public-conversation-retention.md)
+launch gate for separately reviewed owner policy; no new configuration key
+or default is introduced by that contract.
+
 Configure the model, route, and credential reference according to the selected binding. A default model identifier in Compose is not a supplied credential or a universal provider guarantee.
 
 `INTEGRAL_NATIVE_TURN_TOKEN_LIMIT` sums input and output across all model calls

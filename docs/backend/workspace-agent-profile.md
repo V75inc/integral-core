@@ -216,6 +216,12 @@ values, so callers receive a repairable request error rather than a server fault
 
 ## Published profile identities
 
+[Agent profiles and governed actors](../product/AGENT_PROFILES.md) defines the
+interface/actor distinction, lifecycle and the target public App-owned
+business-operation boundary. The implementation described here creates the
+service user on publication, not when saving a draft; the target
+creation-time pairing does not change current behavior.
+
 Publishing any staff or public profile creates a dedicated workspace user in the same transaction as the publication. It has no password, API key, or interactive login. It starts as a guest with no private resource grants. Its user ID, existing collaborations, and membership changes survive rename and republication. The built-in workspace assistant is configured separately from the publishable profiles.
 
 Publication and legacy adoption create the workspace service membership within the common membership authorization fence and the profile graph transaction. The manager’s authority is checked again within that scope.

@@ -151,6 +151,11 @@ Workspace → Email** for outbound delivery.
 
 ## Public Web Chat preview and delivery boundary
 
+The [agent-profile architecture](../product/AGENT_PROFILES.md) distinguishes
+the named service actor, requester and current published interface. Current
+public Web Chat is tool-free; a future narrowly governed App-owned public
+business operation is a separate target, not an enabled channel capability.
+
 The explicitly enabled loopback preview now serves a full page and a same-origin
 iframe demo. They render the same chat and share one disposable channel pinned
 to the synthetic preview assistant. Both use the same session and message
@@ -359,9 +364,10 @@ used canned replies and kept HMAC material, visitor sessions, and rate counters
 in process memory; it did not prove shared serving. For a hosted integration,
 first qualify a trusted host with
 server-owned route provisioning, shared visitor-session and rate-limit state,
-and durable, atomic admission/outcome records across workers. Public profiles
-should have no tools by default; qualify any explicitly granted capabilities
-against current profile permissions. Then qualify
+and durable, atomic admission/outcome records across workers. Current public
+visitor text profiles have no tools. Any future App-owned public business
+operation requires the separate [governed profile target](../product/AGENT_PROFILES.md)
+and independent qualification; it is not part of this release. Then qualify
 the hosted page and cross-site embed against the same current publication and
 origin policy, including disablement and reassignment invalidation, abuse
 limits, and retry behavior. Other channel
@@ -563,8 +569,12 @@ conversation, workspace, provision, publication and route epoch. Results are
 displayed in completion order. An exact completed event can be recovered even
 if it is outside the recent tail. Unfinished reservations are not history;
 older receipt formats keep exact-event replay but are not backfilled by guess.
-This reader does not register a host or serve traffic; production needs a
-receipt retention policy and query/index qualification at expected volumes.
+This reader does not register a host or serve traffic; production needs the
+separate [public conversation retention lifecycle](public-conversation-retention.md),
+including scoped receipts and content, inactivity and absolute age, cleanup
+and restore. Bounded history and expired visitor credentials do not delete
+stored history. Query/index and retention qualification at expected volumes
+remain launch gates for actual public channels.
 
 The detached full-page composition factory requires an explicit trusted route
 resolver, exact readiness check, prepared PostgreSQL adapter, rate policy and

@@ -207,7 +207,12 @@ function authority where applicable, and any bound App/workspace scope.
 Public exposure has its own explicit audience and authorized projection; it
 does not confer general workspace membership or facade rights. Anonymous
 audiences cannot enforce identity-specific suspension. Public writes require
-separate active declarations and validation.
+separate active declarations and validation. A named profile and its governed
+service actor must remain distinct from the requester. See
+[agent profiles and governed actors](AGENT_PROFILES.md) for the intersection
+of actor and requester authority, consent, approval and outcome attribution;
+the proposed public App-owned operation architecture does not change the
+current tool-free visitor boundary.
 
 Entry discovery, pages, counts and streams admit each candidate through the
 current canonical Entry audience. A direct Entry grant remains discoverable

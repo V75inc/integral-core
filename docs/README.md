@@ -32,6 +32,12 @@ for focused App queries, bounded evidence, concise skills and realistic latency
 qualification. Domain calculations belong in Apps; Core supplies the generic
 governed execution and retrieval boundary.
 
+The [App-native agent profile template target](product/AGENT_PROFILES.md#app-native-agent-profile-templates)
+pairs App-authored defaults and narrow operations with an inert, separately
+governed installed actor. The [target App authoring contract](platform/extension-contract-v1.md#target-app-agent-profile-authoring)
+defines structured Internal, Public and Hybrid eligibility for App-owned
+operations and skills. Neither is an installed feature.
+
 Follow the [App quickstart](developer/quickstart.md), then use the [extension contract](platform/extension-contract-v1.md), [background jobs for Apps](platform/background-app-jobs.md), [Operational Model guide](operational-models/README.md), and [backend reference](backend/README.md). Use [declarative indexing and retrieval](backend/semantic-indexing.md) for searchable fields, agent capabilities and permission-aware passages. [Model discovery](backend/operational-model-search-index.md) covers the separate package catalog. The [generated capability map](generated/capability-map.md) derives from source and must be regenerated rather than edited by hand.
 
 The [semantic search improvement contract](platform/knowledge-retrieval-v1.md)
@@ -42,13 +48,13 @@ including selective JV Spatial enrichment and optional OKF interchange.
 
 ## Operate it
 
-Use the [CLI guide](ops/LOCAL_INSTALLATION.md) for local startup, logs, backups, restore, and upgrades. For hosted environments, use the [deployment runbook](ops/DEPLOY.md), [configuration guide](ops/CONFIGURATION.md), [security guide](ops/SECURITY.md), and [qualification record](ops/QUALIFICATION.md). Commercial distributions also use the [commercial host integration guide](platform/commercial-host-integration.md); payment-provider and plan settings remain in the host. Deployment, publication, CI, and user-flow acceptance are distinct checks.
+Use the [CLI guide](ops/LOCAL_INSTALLATION.md) for local startup, logs, backups, restore, and upgrades. For hosted environments, use the [deployment runbook](ops/DEPLOY.md), [configuration guide](ops/CONFIGURATION.md), [security guide](ops/SECURITY.md), and [qualification record](ops/QUALIFICATION.md). Commercial distributions also use the [commercial host integration guide](platform/commercial-host-integration.md); payment-provider and plan settings remain in the host. Deployment, publication, CI, and user-flow acceptance are distinct checks. Public channels also require the separate [public conversation retention launch gate](backend/public-conversation-retention.md).
 
 ## Maintain it
 
 The [contributor guide](developer/CONTRIBUTING.md) explains repository discipline. [Invariants](INVARIANTS.md) preserve the substrate's access, graph, extension, and execution contracts.
 
-The [access contract](product/ACCESS_CONTROL_CONTRACT.md) defines workspace/resource authority and declarative App permissions. [Resource visibility](product/RESOURCE_VISIBILITY.md) covers private defaults and legacy read compatibility. Use [scope migration guidance](ops/view-scope-migration.md) before changing existing resource identities.
+The [access contract](product/ACCESS_CONTROL_CONTRACT.md) defines workspace/resource authority and declarative App permissions. [Agent profiles and governed actors](product/AGENT_PROFILES.md) defines named agents, publication, the external audience and the governed business-operation target; the current visitor channel remains tool-free. [Resource visibility](product/RESOURCE_VISIBILITY.md) covers private defaults and legacy read compatibility. Use [scope migration guidance](ops/view-scope-migration.md) before changing existing resource identities.
 
 Use the [current release qualification](ops/RELEASE_QUALIFICATION.md) and [hardening follow-up](product/HARDENING_FOLLOW_UP.md) for candidate results and remaining work. Retired reports remain in Git history; retained candidate-specific evidence is linked from its current topic guide and does not establish release acceptance. Maintain one current guide per topic and regenerate source-derived references after route or capability changes.
 
