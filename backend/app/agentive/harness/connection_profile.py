@@ -40,6 +40,15 @@ class NativeConnectionProfile:
     ) -> "NativeConnectionProfile":
         session = await executor.open(connection_id, principal_id)
         grant = await executor.current_grant(connection_id, principal_id, session)
+        if executor.has_read_capability_contract:
+            # The typed host supplies the declaration projection itself; do not
+            # disclose arbitrary extra declarations from model or client input.
+            declarations = await executor.current_read_declarations(
+                connection_id, principal_id, session
+            )
+            # Use only these typed declarations and a fresh per-turn scope,
+            # never resident tools or stored results from an older grant.
+            turn_scoped = True
         return cls(
             executor,
             connection_id,

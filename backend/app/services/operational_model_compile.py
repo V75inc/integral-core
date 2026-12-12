@@ -4159,6 +4159,51 @@ def compile_canonical_manifest(
         )
 
 
+def _require_supported_capability_audiences(base: Dict[str, Any], scope: str) -> None:
+    """A compiler must not silently discard an explicit audience declaration.
+
+    The pure audience vocabulary/dependency validator exists, but the shared
+    governed catalogue and invocation paths are not yet wired to it. Refuse
+    opt-in authoring until that integration is reviewed; existing untagged
+    packages retain their ordinary internal behavior unchanged.
+    """
+    from app.services.capability_audiences import (
+        CapabilityAudienceError,
+        normalize_audience,
+    )
+
+    if scope == "workspace":
+        workspace = _as_dict(base.get("workspace"), where="workspace")
+        for entry in _as_list(workspace.get("apps"), where="workspace.apps"):
+            app_entry = _as_dict(entry, where="workspace.apps[]")
+            inline = app_entry.get("profile")
+            if isinstance(inline, dict) and inline.get("scope", "app") == "app":
+                _require_supported_capability_audiences(inline, "app")
+        return
+    sections = (
+        ("operations", "queries", "tools", "skills") if scope == "app" else ("skills",)
+    )
+    container = _as_dict(base.get(scope), where=scope)
+    for section in sections:
+        where = f"{scope}.{section}"
+        for entry in _as_list(container.get(section), where=where):
+            declaration = _as_dict(entry, where=f"{where}[]")
+            if "audience" not in declaration:
+                continue
+            try:
+                normalize_audience(declaration)
+            except CapabilityAudienceError as exc:
+                raise OperationalModelValidationError(
+                    message=f"{where}: {exc}"
+                ) from exc
+            raise OperationalModelValidationError(
+                message=(
+                    f"{where}: explicit capability audience authoring is "
+                    "not enabled until governed profile admission is qualified"
+                )
+            )
+
+
 def _compile_canonical_manifest(
     *,
     manifest: Optional[Dict[str, Any]] = None,
@@ -4223,6 +4268,8 @@ def _compile_canonical_manifest(
         raise BadRequestError(
             message="manifest scope must be 'track', 'app', or 'workspace'"
         )
+
+    _require_supported_capability_audiences(base, scope)
 
     field_composites, normalized_field_composites = _parse_manifest_field_composites(
         base
