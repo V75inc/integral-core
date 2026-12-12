@@ -232,6 +232,8 @@ For an existing workspace, inspect legacy publications from the configured backe
 
 Add `--apply` to adopt the **published** versions transactionally. Rerunning is idempotent. Pending drafts stay pending. A valid existing Web Chat binding retains its private identifier and generation. If an enabled legacy route lacks a current binding, the migration stops before changing the workspace. Disable that route, run the migration, then enable it through the normal readiness checks.
 
+The separately gated [managed operation actor identity lifecycle](managed-profile-operation-actor-lifecycle.md) persists an inert owner-managed identity; it does not authorize execution or change the published profile tool boundary.
+
 ## Provisioned connection profiles (local pilot)
 
 `agentive.services.connection_profiles` provides an opt-in server execution
