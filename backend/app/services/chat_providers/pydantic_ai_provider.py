@@ -2462,6 +2462,14 @@ class PydanticAIProvider:
                 message="This chat profile is unavailable"
             ) from exc
         scope = binding.bind_scope(scope)
+        from app.agentive.services.named_profile_run import bind_named_staff_run
+
+        try:
+            await bind_named_staff_run(run, thread, scope, binding)
+        except ProfileDenied as exc:
+            raise InsufficientPermissionsError(
+                message="This chat profile is unavailable"
+            ) from exc
 
         async def assert_current():
             with isolated_permissions_cache():
