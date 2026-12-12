@@ -99,3 +99,13 @@ class RenameWorkspaceAssistant(BaseModel):
     icon: Literal["integral", "book", "search", "message"] | None = None
     avatar: AvatarImage | None = None
     persona: str | None = Field(default=None, max_length=3000)
+
+
+class ManagedOperationProvisioningPreview(BaseModel):
+    """Request a non-authorizing review of one declared App function."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected_revision: int = Field(ge=0)
+    key: ProfileKey
+    app_id: str = Field(min_length=1, max_length=200)
+    operation_key: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")
