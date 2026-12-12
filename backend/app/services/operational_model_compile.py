@@ -4620,6 +4620,28 @@ def _compile_canonical_manifest(
                 app_node.get("queries"),
                 where="app.queries",
             )
+            # Literal, inert authoring data for the private manager preview.
+            # Do not register these as ordinary executable App operations.
+            from app.services.static_app_reads import parse_static_app_reads
+
+            try:
+                static_reads = [
+                    item.model_dump()
+                    for item in parse_static_app_reads(app_node.get("static_reads"))
+                ]
+            except ValueError as exc:
+                raise OperationalModelValidationError(
+                    message="Invalid app.static_reads declaration"
+                ) from exc
+            static_keys = {item["key"] for item in static_reads}
+            other_keys = {
+                item.get("key")
+                for item in [*app_tools, *app_operations, *app_queries, *app_skills]
+            }
+            if static_keys & other_keys:
+                raise OperationalModelValidationError(
+                    message="Static read keys must be distinct from executable capabilities"
+                )
             from app.services.storage_indexes.proposals import normalize_requests
 
             try:
@@ -4719,6 +4741,7 @@ def _compile_canonical_manifest(
                 # F0 extension contract
                 "operations": app_operations,
                 "queries": app_queries,
+                **({"static_reads": static_reads} if static_reads else {}),
                 **(
                     {
                         "storage_index_requests": storage_index_requests,
