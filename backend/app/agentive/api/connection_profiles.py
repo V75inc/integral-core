@@ -44,6 +44,57 @@ async def get_profiles(request: Request) -> dict:
 
 
 @endpoint(
+    "/workspace/agent-profiles/operation-actors",
+    methods=["GET"],
+    auth=True,
+    tags=["Agentive"],
+)
+async def get_managed_operation_actors(request: Request) -> dict:
+    """Private manager readback of inert operation actor lifecycle."""
+    from app.agentive.services.managed_operation_actor import inspect_operation_actors
+
+    actor, workspace = await scope(request)
+    return await inspect_operation_actors(actor, workspace)
+
+
+@endpoint(
+    "/workspace/agent-profiles/operation-actors/provision",
+    methods=["POST"],
+    auth=True,
+    tags=["Agentive"],
+)
+async def provision_managed_operation_actor(request: Request) -> dict:
+    """Explicitly provision a private identity, never an execution grant."""
+    from app.agentive.services.managed_operation_actor import change_operation_actor
+    from app.schemas.agentive.connection_profiles import ManagedOperationActorRevision
+
+    actor, workspace = await scope(request)
+    return await change_operation_actor(
+        actor, workspace, await body(request, ManagedOperationActorRevision)
+    )
+
+
+@endpoint(
+    "/workspace/agent-profiles/operation-actors/revoke",
+    methods=["POST"],
+    auth=True,
+    tags=["Agentive"],
+)
+async def revoke_managed_operation_actor(request: Request) -> dict:
+    """Withdraw the private profile-bound identity."""
+    from app.agentive.services.managed_operation_actor import change_operation_actor
+    from app.schemas.agentive.connection_profiles import ManagedOperationActorRevision
+
+    actor, workspace = await scope(request)
+    return await change_operation_actor(
+        actor,
+        workspace,
+        await body(request, ManagedOperationActorRevision),
+        revoke=True,
+    )
+
+
+@endpoint(
     "/workspace/agent-profiles/draft", methods=["PUT"], auth=True, tags=["Agentive"]
 )
 async def save_profile_draft(request: Request) -> dict:

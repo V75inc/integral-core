@@ -349,6 +349,9 @@ class WorkspaceConnectionProfiles(Node):
     public_web_chat: Dict[str, Any] = Field(default_factory=dict)
     # Private, independently validated authoring facts, never a workspace ACL.
     public_profile_service_identities: Dict[str, Any] = Field(default_factory=dict)
+    # Dedicated operation-actor identity records, not policy subjects or grants.
+    # The private owner lifecycle is independently allowlisted and inert.
+    managed_operation_actor_identities: Dict[str, Any] = Field(default_factory=dict)
 
 
 class WorkspaceEmailConfiguration(Node):

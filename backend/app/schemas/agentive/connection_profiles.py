@@ -34,6 +34,14 @@ class ProfileRevision(BaseModel):
     key: ProfileKey
 
 
+class ManagedOperationActorRevision(BaseModel):
+    """Exact owner lifecycle request; no caller-selected identity or grants."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected_revision: int = Field(ge=0)
+    key: ProfileKey
+
+
 class SaveProfileDraft(ProfileRevision):
     draft: ProfileDraft
 
