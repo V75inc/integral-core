@@ -42,6 +42,7 @@ def declared_contexts(declaration: Mapping[str, Any]) -> AudienceContexts:
 
 
 def allows_context(declaration: Mapping[str, Any], context: ProfileContext) -> bool:
+    """Check audience eligibility only; a current grant remains required."""
     return context in declared_contexts(declaration)
 
 
