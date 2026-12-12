@@ -9,6 +9,7 @@ from app.api.utils import resolve_principal_id
 from app.schemas.agentive.connection_profiles import (
     BindProfile,
     CreateProfile,
+    ManagedOperationProvisioningPreview,
     NativeChatAllowlist,
     ProfileRevision,
     PublishProfile,
@@ -118,3 +119,24 @@ async def rename_workspace_assistant(request: Request) -> dict:
     return await service.rename_workspace_assistant(
         actor, workspace, await body(request, RenameWorkspaceAssistant)
     )
+
+
+@endpoint(
+    "/workspace/agent-profiles/operation-provisioning-preview",
+    methods=["POST"],
+    auth=True,
+    tags=["Agentive"],
+)
+async def preview_managed_operation_provisioning(request: Request) -> dict:
+    """Review one exact managed-profile operation without granting anything."""
+    from app.agentive.services.managed_profile_provisioning import (
+        prepare_operation_candidate,
+    )
+
+    actor, workspace = await scope(request)
+    candidate = await prepare_operation_candidate(
+        actor,
+        workspace,
+        await body(request, ManagedOperationProvisioningPreview),
+    )
+    return candidate.preview()
