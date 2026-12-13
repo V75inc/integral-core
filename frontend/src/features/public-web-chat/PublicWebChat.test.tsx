@@ -29,7 +29,7 @@ function transportFixture() {
 
 it('opens the full page, accepts keyboard send, and renders safe assistant Markdown', async () => {
   const transport = transportFixture();
-  const unsafeMarkup = '<img src=x onerror="throw 1">\n\n**Formatted reply** [Read more](https://example.invalid/) [Unsafe](javascript:alert%281%29) ![Image description](https://example.invalid/blocked.png)';
+  const unsafeMarkup = '<img src=x onerror="throw 1">\n\n**Formatted reply** [Read more](https://example.invalid/) [Unsafe](javascript:alert%281%29) ![Medium vest](https://example.invalid/blocked.png)';
   transport.send.mockImplementation(async ({ text }) => ({ kind: 'ready', messages: [
     { id: 'visitor', role: 'visitor', text },
     { id: 'assistant', role: 'assistant', text: unsafeMarkup },
@@ -48,10 +48,24 @@ it('opens the full page, accepts keyboard send, and renders safe assistant Markd
   await screen.findByText('Please explain');
   expect(await screen.findByText('Formatted reply', { selector: 'strong' })).toBeVisible();
   expect(await screen.findByRole('link', { name: 'Read more' })).toHaveAttribute('href', 'https://example.invalid/');
-  expect(await screen.findByText('Image description')).toBeVisible();
+  expect(await screen.findByText('Medium vest')).toBeVisible();
   expect(screen.queryByRole('link', { name: 'Unsafe' })).not.toBeInTheDocument();
   expect(screen.queryByRole('img')).not.toBeInTheDocument();
   expect(input).toHaveValue('');
+});
+
+it('labels the illustration description and caption alongside an explicit link on resume', async () => {
+  const transport = transportFixture();
+  const url = 'https://catalogue.example/medium-vest.png';
+  transport.start.mockResolvedValue({ kind: 'ready', messages: [{
+    id: 'illustration', role: 'assistant',
+    text: `[View medium vest](${url})\n\n![Lime vest, size M](${url} "Catalogue illustration")`,
+  }] });
+  render(<PublicWebChat title="Product help" transport={transport} />);
+  expect(await screen.findByRole('link', { name: 'View medium vest' })).toHaveAttribute('href', url);
+  const caption = screen.getByText('Image description').parentElement;
+  expect(caption).toHaveTextContent('Lime vest, size M — Catalogue illustration');
+  expect(screen.queryByRole('img')).not.toBeInTheDocument();
 });
 
 it('locks a pending attempt and reuses its original identity and text even after ambiguous failure', async () => {

@@ -190,7 +190,18 @@ function safeVisitorLink(value: string, key: string): string | undefined {
 }
 
 const visitorMarkdownComponents = {
-  img: ({ alt }: { alt?: string }) => alt ? <span>{alt}</span> : null,
+  img: ({ alt, title }: { alt?: string; title?: string }) => {
+    const description = alt?.trim();
+    const caption = title?.trim();
+    if (!description && !caption) return null;
+    return (
+      <span className="visitor-image-description">
+        <span className="visitor-image-label">Image description</span>{' '}
+        <span>{description || caption}</span>
+        {description && caption && caption !== description && <> — {caption}</>}
+      </span>
+    );
+  },
   a: ({ href, children }: { href?: string; children?: React.ReactNode }) => href
     ? <a className="text-primary underline" href={href} target="_blank" rel="noopener noreferrer">{children}</a>
     : <span>{children}</span>,
