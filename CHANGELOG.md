@@ -8,6 +8,8 @@ bump does not establish that a release is available on a package index.
 
 - Label image descriptions in Web Chat and display the caption supplied with an illustration. Visitors can open an explicit illustration link from the reply.
 
+- Signed Apps can install workspace-specific agent profile drafts. Administrators review the packaged persona, audience and requested capabilities before publication and grants. [App profile templates](docs/backend/profile-review-policy.md#installing-an-app-supplied-profile)
+
 - Web Chat’s embed-code and private-test routes authenticate the signed-in manager through the standard management endpoint contract. Embed builds can include the same reviewed illustrations as full-page chat.
 
 - Local QA builds can display the issued full-page link for a pinned visitor host. Developer API now labels its specification separately from endpoint setup.

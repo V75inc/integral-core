@@ -300,7 +300,12 @@ async def _profile_reply(record, key, item):
     rendered = {
         k: v
         for k, v in item.items()
-        if k not in ("service_identity_ready", "service_principal_id")
+        if k
+        not in (
+            "service_identity_ready",
+            "service_principal_id",
+            "template_pending_membership",
+        )
     }
     published = item.get("published")
     if isinstance(published, dict):
@@ -379,7 +384,9 @@ async def migrate_published_principals(actor, workspace, *, apply=False):
         pending = []
         for key, item in profiles.items():
             publication = item.get("published")
-            if not publication:
+            # Installed templates always receive their own actor at installation.
+            # Only manual legacy publications can need adoption.
+            if not publication or item.get("template"):
                 continue
             needs_transport = eligible_public_web_chat_profile(
                 publication
@@ -596,6 +603,15 @@ async def save_draft(actor, workspace, body):
             raise BadRequestError("Profile identity cannot be changed")
         draft = body.draft.model_dump()
         draft["audience"] = body.draft.audience or audience_of(item["draft"])
+        if origin := item.get("template"):
+            if (
+                draft["audience"] != origin["defaults"]["audience"]
+                or draft["tools"]
+                or draft["omissions"]
+            ):
+                raise BadRequestError(
+                    "This App profile uses its declared audience and scoped App capabilities"
+                )
         validate_draft(draft, await catalogue(actor, workspace, draft["audience"]))
         await update_avatar(draft, item["draft"], body.draft)
         item["draft"] = draft
@@ -663,6 +679,20 @@ async def publish(actor, workspace, body):
 
         draft = item["draft"]
         audience = audience_of(draft)
+        if origin := item.get("template"):
+            from app.agentive.services.installed_profile_templates import (
+                current_template,
+            )
+
+            if (
+                not await current_template(workspace, origin)
+                or audience != origin["defaults"]["audience"]
+                or draft["tools"]
+                or draft["omissions"]
+            ):
+                raise BadRequestError(
+                    "A current installed App profile template is required"
+                )
         ceiling = await catalogue(actor, workspace, audience)
         validate_draft(draft, ceiling)
         published = item.get("published")

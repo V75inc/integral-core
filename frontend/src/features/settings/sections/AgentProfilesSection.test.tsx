@@ -478,3 +478,21 @@ it('allows current permission inspection while Web Chat is active', async () => 
   expect(mocks.capabilitySettings).toHaveBeenCalledOnce();
   expect(mocks.publicAppDeclarations).not.toHaveBeenCalled();
 });
+
+it('shows the installed draft, its package audience and the requested permission ceiling before publication', async () => {
+  const key = 'p_0123456789abcdef0123456789abcdef';
+  const profile = { draft: { ...draft, key, audience: 'public', name: 'Visitor guide', tools: [] }, template: {
+    app_id: 'installation', package: 'visitor-services', defaults: {
+      revision: 2, audience: 'public', requested_capabilities: { reception: ['find_hours'] },
+    },
+  } };
+  mocks.get.mockResolvedValue({ ...settings, profiles: { ...settings.profiles, [key]: profile } });
+  mount();
+  await open('Visitor guide');
+  selectTab('Identity');
+  expect(screen.getByText(/Installed by visitor-services/)).toBeVisible();
+  expect(screen.getByRole('switch', { name: 'Public' })).toBeDisabled();
+  selectTab('Capabilities');
+  expect(screen.getByText('reception · find_hours')).toBeVisible();
+  expect(mocks.publish).not.toHaveBeenCalled();
+});

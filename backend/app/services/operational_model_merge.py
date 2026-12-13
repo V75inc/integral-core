@@ -1058,7 +1058,12 @@ async def merge_library_manifest_into_operational_model(
                 # An upgrade that removes a declaration must withdraw it too.
                 **{
                     key: canonical_app[key]
-                    for key in ("profile_exports", "profile_review", "static_reads")
+                    for key in (
+                        "profile_exports",
+                        "profile_review",
+                        "static_reads",
+                        "profile_templates",
+                    )
                     if key in canonical_app
                 },
                 # ADR-006 (I-PC-01) — see comment above.

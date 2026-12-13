@@ -451,6 +451,7 @@ def load_library_operational_models_with_issues(
             # even when the package has no executable Python or native UI.
             signed_static_content = bool(
                 (manifest.get("app") or {}).get("static_reads")
+                or (manifest.get("app") or {}).get("profile_templates")
             )
             # I-BUNDLE-03: signature gate (only when verify_signatures is on)
             if verify_signatures:

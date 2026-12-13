@@ -278,6 +278,8 @@ function ProfileEditor({ title, workspaceLabel, workspaceId, settings, profile, 
   const routeSelectionStale = (offerInChat && (audience !== 'staff' || offeredInChat)) ||
     selectedConnections.some(id => !eligibleConnections.some(connection => connection.id === id));
   const publicationChanges = Boolean(profile && hasUnpublishedChanges(profile));
+  const permissionVersion = published && publishedAudience === audience && profile?.service_identity_ready && !dirty && !publicationChanges
+    ? published.version : undefined;
   const canPublish = Boolean(profile && !dirty && !readingAvatar && !removed.length && !audienceConflict && !routeSelectionStale &&
     (publicationChanges || hasRouteSelection || (published && profile.service_identity_ready === false)));
 
@@ -375,13 +377,16 @@ function ProfileEditor({ title, workspaceLabel, workspaceId, settings, profile, 
         aria-labelledby={`${tabsId}-tab-${id}`} tabIndex={0} hidden={step !== id}>
         {step === id && <div className="flex flex-col gap-4">
           {step === 'identity' && <>
+            {profile?.template && <Text as="p" variant="body-sm" tone="muted">
+              Installed by {profile.template.package} · Template revision {profile.template.defaults.revision}
+            </Text>}
             <ProfileIdentityFields appearance={draft} name={draft.name} description={draft.description ?? ''} disabled={Boolean(busy)}
               onAvatarChange={change} onReadingAvatar={setReadingAvatar}
               onNameChange={name => change({ name })} onDescriptionChange={description => change({ description })} />
             <ProfilePersonaField persona={draft.persona} disabled={Boolean(busy)} onChange={persona => change({ persona })} />
             <div className="flex items-center gap-2">
               <button type="button" role="switch" aria-checked={audience === 'public'}
-                aria-labelledby="profile-public-label" aria-describedby="profile-public-hint" disabled={Boolean(busy)}
+                aria-labelledby="profile-public-label" aria-describedby="profile-public-hint" disabled={Boolean(busy) || Boolean(profile?.template)}
                 className="flex h-10 w-11 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring-color)] disabled:opacity-50"
                 onClick={() => change({ audience: audience === 'public' ? 'staff' : 'public' })}>
                 <span aria-hidden="true" className={`inline-flex h-5 w-9 items-center rounded-full transition-colors ${audience === 'public' ? 'bg-[var(--brand-accent)]' : 'bg-[var(--badge-muted-bg)]'}`}>
@@ -390,7 +395,7 @@ function ProfileEditor({ title, workspaceLabel, workspaceId, settings, profile, 
               </button>
               <div>
                 <Text as="p" id="profile-public-label" variant="body-sm" weight="medium">Public</Text>
-                <Text as="p" id="profile-public-hint" variant="meta" tone="muted">Sets the draft audience. Connections are managed separately.</Text>
+                <Text as="p" id="profile-public-hint" variant="meta" tone="muted">{profile?.template ? "The installed App defines this audience." : "Sets the draft audience. Connections are managed separately."}</Text>
               </div>
             </div>
           </>}
@@ -402,12 +407,17 @@ function ProfileEditor({ title, workspaceLabel, workspaceId, settings, profile, 
               <Text as="p" variant="body-sm" tone="muted" role="status">
                 Public chat is text-only on this server. Automatic rules cannot yet run visitor tools or skills.
               </Text>}
-            <CapabilityGroups catalogue={catalogue} draft={draft} audience={audience} disabled={Boolean(busy)} change={change}
-              appEditor={
+            {profile?.template && <div>
+              <Text as="h4" weight="semibold">Capabilities requested by the App</Text>
+              {Object.entries(profile.template.defaults.requested_capabilities).map(([slug, keys]) =>
+                <Text as="p" key={slug} variant="body-sm">{slug} · {keys.join(', ')}</Text>)}
+              <Text as="p" variant="meta" tone="muted">Publication and permission approval are separate. Only the capabilities you authorize can run.</Text>
+            </div>}
+            <CapabilityGroups catalogue={profile?.template ? {} : catalogue} draft={draft} audience={audience} disabled={Boolean(busy)} change={change}
+              appEditor={(!profile?.template || permissionVersion !== undefined) &&
                 <CapabilityReviewSettings key={JSON.stringify([workspaceId, profileKey, settings.revision])}
                   workspaceId={workspaceId} profileKey={profileKey} revision={settings.revision} audience={audience}
-                  publishedVersion={publishedAudience === audience && published &&
-                    profile?.service_identity_ready && !dirty && !publicationChanges ? published.version : undefined}
+                  publishedVersion={permissionVersion}
                   webChatActive={settings.public_web_chat_active} onEditing={setEditingRules} onUpdate={onUpdate} />} />
             {audience === 'public' && publishedAudience === 'public' && published &&
               published.tools.length === 0 && profile?.service_identity_ready === true && !settings.public_web_chat_active && !hasBinding && !dirty &&

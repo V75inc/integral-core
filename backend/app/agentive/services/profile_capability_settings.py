@@ -143,6 +143,14 @@ async def _load(actor, workspace, request, *, serving=False):
     )
     source = replace(source, actor_required=required, actor_binding=binding)
     rows = _catalogue(source.reads, installed, authored, audience=source.audience)
+    if source.template_keys is not None:
+        rows = {key: row for key, row in rows.items() if key in source.template_keys}
+        while any(set(row["dependencies"]) - rows.keys() for row in rows.values()):
+            rows = {
+                key: row
+                for key, row in rows.items()
+                if set(row["dependencies"]) <= rows.keys()
+            }
     return source, config, rows, _binding(source, rows)
 
 

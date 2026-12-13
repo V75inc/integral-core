@@ -140,3 +140,24 @@ Authorization, handler and output failures are not treated as input retries,
 so an effect is never blindly repeated on that basis. Host model/turn budgets
 remain in force. This recovery is shared by all App schemas and contains no
 business workflow selection or App-specific fallback.
+
+## Installing an App-supplied profile
+
+A signed App can supply named workspace profile drafts through `app.profile_templates`. The workspace administrator sees each draft in **Settings → Agent profiles**, including the supplying package, audience, persona and requested App capabilities. The administrator can edit the wording, publish, choose narrower permissions and then configure a channel. Installation itself creates a rooted non-login identity with no workspace membership. Publication admits that same identity as a guest. Grants, channel exposure and scheduled work need their own authorization.
+
+```yaml
+app:
+  profile_templates:
+    - key: visitor_guide
+      revision: 1
+      name: Visitor guide
+      audience: public
+      icon: book
+      persona: Answer visitors briefly using the approved information.
+      requested_capabilities:
+        reception: [answer_visitor_questions, find_hours]
+```
+
+Use an App-scoped signed library package and a transactional PostgreSQL installation. Each template needs a stable key, a positive revision, a name and an explicit `staff` or `public` audience. Requested capabilities are keyed by signed package slug. List each skill and its required capabilities. The owner can select eligible signed exports only within this ceiling. Ordinary App operations continue enforcing their own roles, targets, record access and approval requirements. An empty ceiling creates a profile without App operation access.
+
+Repeated installs of the same App reuse its drafts. Separate installations get separate profiles and service identities. Bump the template revision when changing its defaults. A compatible update refreshes unedited fields and preserves local wording and the current publication. An audience or permission-ceiling change withdraws the old publication, assignments and operation grants and requires fresh review. Pausing the source App prevents use of its profile. Removing the template or uninstalling its App withdraws the profile. Existing manually created profiles and the `app.agents` scheduling contract have independent lifecycles.

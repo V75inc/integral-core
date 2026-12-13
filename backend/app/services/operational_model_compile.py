@@ -4642,6 +4642,16 @@ def _compile_canonical_manifest(
                 raise OperationalModelValidationError(
                     message="Static read keys must be distinct from executable capabilities"
                 )
+            profile_templates = []
+            if "profile_templates" in app_node:
+                from app.schemas.agentive.app_profile_templates import parse_templates
+
+                try:
+                    profile_templates = parse_templates(app_node["profile_templates"])
+                except ValueError as exc:
+                    raise OperationalModelValidationError(
+                        message="Invalid app.profile_templates declaration"
+                    ) from exc
             if "profile_exports" in app_node:
                 from app.services.profile_exports import export_rows
 
@@ -4759,6 +4769,11 @@ def _compile_canonical_manifest(
                 # v2 operational layer (Plan 10-03 MANIFEST-V2-01)
                 "skills": app_skills,
                 "agents": app_agents,
+                **(
+                    {"profile_templates": profile_templates}
+                    if profile_templates
+                    else {}
+                ),
                 "settings_schema": app_settings_schema,
                 "seeds": app_seeds,
                 "permissions": app_permissions,

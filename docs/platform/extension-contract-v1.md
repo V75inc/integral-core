@@ -371,3 +371,5 @@ Workspace owner. They do not replace ordinary authority. Incomplete or unsupport
 aggregates retain the canonical executor; malformed facts and source failures
 cannot become a successful zero. Candidate framework wheels must be qualified
 separately from the published dependency before release and pinning.
+
+Signed Apps may include workspace profile drafts in `app.profile_templates`. Each installation owns its actors. Administrators review publication and permissions separately. [Template schema and lifecycle](../backend/profile-review-policy.md#installing-an-app-supplied-profile)

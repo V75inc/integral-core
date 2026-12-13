@@ -15,6 +15,9 @@ export interface ProfileSettings {
   workspace_assistant?: ChatAgentIdentity & { persona?: string };
   profiles: Record<string, {
     draft: ProfileDraft;
+    template?: { package: string; app_id: string; defaults: {
+      key: string; revision: number; audience: Audience; requested_capabilities: Record<string, string[]>;
+    } };
     published?: ProfileDraft & { version: number };
     /** Verified exact published version; absent does not mean ready. */
     service_identity_ready?: boolean;

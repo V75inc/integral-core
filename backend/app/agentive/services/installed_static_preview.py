@@ -56,6 +56,7 @@ class ReviewedStaticSelection:
     audience: str = "public"
     actor_required: bool = False
     actor_binding: str | None = None
+    template_keys: frozenset[str] | None = None
 
     def fingerprint(self) -> str:
         """Bind exact selected literal content to the current installation/publication."""
@@ -214,6 +215,17 @@ async def current_review_source(
             request.app_id,
             audience="internal" if audience == "staff" else "public",
         )
+        from app.agentive.services.installed_profile_templates import requested_keys
+
+        allowed = (
+            requested_keys(item.get("template"), app.installed_package_slug, app.id)
+            if item.get("template")
+            else None
+        )
+        if allowed is not None:
+            eligible_reads = tuple(
+                read for read in eligible_reads if read.key in allowed
+            )
         selection = ReviewedStaticSelection(
             workspace_id=workspace,
             manager_id=manager.id,
@@ -227,6 +239,7 @@ async def current_review_source(
             definition_fingerprint=definition["context"]["manifest_fingerprint"],
             artifact_fingerprint=app.installed_artifact_fingerprint,
             reads=eligible_reads,
+            template_keys=frozenset(allowed) if allowed is not None else None,
         )
         return selection, manifest, authored
 
