@@ -1224,6 +1224,9 @@
      left rail tracks the main content's downward shift. Layered on
      the sidebar's own width/transform/padding transition (Tailwind's
      `transition-[…]` utility omits top/height by default). */
+  .app-menu-item { color: var(--text-muted); }
+  .app-menu-item:hover { color: var(--text); background-color: var(--panel); }
+  .app-menu-item-active { color: var(--nav-active-fg); background-color: var(--nav-active-bg); }
   .sidebar-shell {
     padding-block: clamp(12px, 3dvh, 28px);
   }

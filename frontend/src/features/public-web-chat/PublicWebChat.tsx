@@ -221,7 +221,14 @@ function convertVisitorMessage(message: VisitorMessage): ThreadMessageLike {
   };
 }
 
+declare const __PUBLIC_CHAT_IMAGES__: Readonly<Record<string, string>>;
+function publishedImage(reference: string): string | undefined {
+  if (!/^\/web-chat-media\/[a-z0-9][a-z0-9-]{0,79}\.jpg$/.test(reference)) return undefined;
+  return typeof __PUBLIC_CHAT_IMAGES__ === 'undefined' ? undefined : __PUBLIC_CHAT_IMAGES__[reference];
+}
+
 function safeVisitorLink(value: string, key: string): string | undefined {
+  if (key === 'src') return publishedImage(value) ? value : undefined;
   if (key !== 'href') return undefined;
   try {
     const url = new URL(value);
@@ -234,15 +241,17 @@ function safeVisitorLink(value: string, key: string): string | undefined {
 }
 
 const visitorMarkdownComponents = {
-  img: ({ alt, title }: { alt?: string; title?: string }) => {
+  img: ({ alt, src, title }: { alt?: string; src?: string; title?: string }) => {
     const description = alt?.trim();
     const caption = title?.trim();
-    if (!description && !caption) return null;
+    const image = src && publishedImage(src);
+    if (!image && !description && !caption) return null;
     return (
       <span className="visitor-image-description">
-        <span className="visitor-image-label">Image description</span>{' '}
-        <span>{description || caption}</span>
-        {description && caption && caption !== description && <> — {caption}</>}
+        {image && <img src={image} alt={description || caption || 'Illustration'} className="my-2 block h-auto max-h-80 max-w-full rounded-md object-contain" />}
+        {!image && <span className="visitor-image-label">Image description</span>}{!image && ' '}
+        {!image && <span>{description || caption}</span>}
+        {caption && caption !== description && (image ? <span>{caption}</span> : description && <> — {caption}</>)}
       </span>
     );
   },

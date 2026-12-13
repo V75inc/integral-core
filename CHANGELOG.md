@@ -8,6 +8,16 @@ bump does not establish that a release is available on a package index.
 
 - Label image descriptions in Web Chat and display the caption supplied with an illustration. Visitors can open an explicit illustration link from the reply.
 
+- Web Chat’s embed-code and private-test routes authenticate the signed-in manager through the standard management endpoint contract. Embed builds can include the same reviewed illustrations as full-page chat.
+
+- Local QA builds can display the issued full-page link for a pinned visitor host. Developer API now labels its specification separately from endpoint setup.
+
+- The App sidebar lists primary tracks. Entry extension tracks remain accessible under Entry extensions on the App’s Tracks tab.
+
+- Let profile tools request one schema-valid argument correction through Pydantic AI before execution, while preserving current authority and normal operation receipts.
+
+- Published profiles can execute signed App read and write operations through shared policy, approval and receipt services. Exact owner permissions support Off, Require review and Allow automatically; business workflows remain in Apps. Legacy requester-specific declarations require App migration and a fresh owner permission save.
+
 - Add read-only Tasks visibility to native chat and workspace navigation, using explicitly published task Entry semantics, live Entry permissions and independent resident-assignment readiness. No task execution or duplicated task store.
 
 - Add tracking-only task authoring from Tasks and native-chat multi-task capture through a single explicit review, mapped canonical Entry fields, source provenance, and exact duplicate refusal. Recording a task does not assign, schedule or execute it.

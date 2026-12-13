@@ -17,6 +17,8 @@ import { Input, Select, StatusBadge, Surface, Text, Textarea } from '../../../ui
 import { Field } from '../../../patterns';
 import { AgentAvatarEditor } from '../components/AgentAvatarEditor';
 import { SettingsPageHeader } from '../components/SettingsPageHeader';
+import { CapabilityReviewSettings } from '../components/CapabilityReviewSettings';
+import { PrivateStaticReadPreview } from '../components/PrivateStaticReadPreview';
 
 type Profile = ProfileSettings['profiles'][string];
 type Catalogue = ProfileSettings['catalogue'][Audience];
@@ -248,6 +250,7 @@ function ProfileEditor({ title, workspaceLabel, workspaceId, settings, profile, 
   const [leave, setLeave] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [editingRules, setEditingRules] = useState(false);
   const [offerInChat, setOfferInChat] = useState(false);
   const [selectedConnections, setSelectedConnections] = useState<string[]>([]);
   const savedDraft = profile?.draft ?? EMPTY_DRAFT;
@@ -351,7 +354,7 @@ function ProfileEditor({ title, workspaceLabel, workspaceId, settings, profile, 
   }
 
   return <ProfileScreen title={title} workspaceLabel={workspaceLabel} busy={Boolean(busy) || readingAvatar} backRef={backButton}
-    back={() => dirty || hasRouteSelection ? setLeave(true) : back()}>
+    back={() => dirty || editingRules || hasRouteSelection ? setLeave(true) : back()}>
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge>Specialist Assistant</StatusBadge>
         <StatusBadge tone={dirty ? 'warn' : status === 'Published' ? 'success' : 'neutral'}>{dirty ? 'Unsaved changes' : status}</StatusBadge>
@@ -363,7 +366,7 @@ function ProfileEditor({ title, workspaceLabel, workspaceId, settings, profile, 
       </div>}
       <ViewTabs<Step> idPrefix={tabsId} ariaLabel="Profile editor" size="sm" stretch
         value={step} onChange={selectStep}
-        options={STEPS.map(item => ({ value: item.id, label: item.label, disabled: Boolean(busy) }))} />
+        options={STEPS.map(item => ({ value: item.id, label: item.label, disabled: Boolean(busy) || (editingRules && item.id !== step) }))} />
       {removed.length > 0 && step !== 'capabilities' && <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Text as="p" variant="body-sm" tone="warn" className="min-w-[min(100%,20rem)] flex-1">Review unavailable tasks before saving or publishing this draft.</Text>
         <Button variant="secondary" size="sm" onClick={() => goToStep('capabilities')} disabled={Boolean(busy)}>Review unavailable tasks</Button>
@@ -395,7 +398,24 @@ function ProfileEditor({ title, workspaceLabel, workspaceId, settings, profile, 
             {removed.length > 0 && <UnavailableTasks keys={removed} draft={draft}
               knownCapabilities={settings.catalogue[audience === 'public' ? 'staff' : 'public']}
               busy={Boolean(busy)} onRemove={removeUnavailableTasks} />}
-            <CapabilityGroups catalogue={catalogue} draft={draft} audience={audience} disabled={Boolean(busy)} change={change} />
+            {audience === 'public' && settings.public_capability_mode === 'text_only' &&
+              <Text as="p" variant="body-sm" tone="muted" role="status">
+                Public chat is text-only on this server. Automatic rules cannot yet run visitor tools or skills.
+              </Text>}
+            <CapabilityGroups catalogue={catalogue} draft={draft} audience={audience} disabled={Boolean(busy)} change={change}
+              appEditor={
+                <CapabilityReviewSettings key={JSON.stringify([workspaceId, profileKey, settings.revision])}
+                  workspaceId={workspaceId} profileKey={profileKey} revision={settings.revision} audience={audience}
+                  publishedVersion={publishedAudience === audience && published &&
+                    profile?.service_identity_ready && !dirty && !publicationChanges ? published.version : undefined}
+                  webChatActive={settings.public_web_chat_active} onEditing={setEditingRules} onUpdate={onUpdate} />} />
+            {audience === 'public' && publishedAudience === 'public' && published &&
+              published.tools.length === 0 && profile?.service_identity_ready === true && !settings.public_web_chat_active && !hasBinding && !dirty &&
+              <Disclosure title="Advanced · Private App information preview">
+                <PrivateStaticReadPreview key={`${workspaceId}:${profileKey}:${settings.revision}`}
+                workspaceId={workspaceId} profileKey={profileKey} revision={settings.revision}
+                  publishedVersion={published.version} />
+              </Disclosure>}
           </>}
           {step === 'publish' && <>
             <div className="flex flex-col gap-1" aria-label="Publication status">
@@ -430,7 +450,7 @@ function ProfileEditor({ title, workspaceLabel, workspaceId, settings, profile, 
         {step === 'publish'
           ? <Button disabled={!canPublish || Boolean(busy)} onClick={() => void act('publish')}>{busy === 'publish' ? 'Publishing…' :
             'Publish profile'}</Button>
-          : <Button variant="primary" disabled={Boolean(busy)} onClick={() => goToStep(step === 'identity' ? 'capabilities' : 'publish')}>
+          : <Button variant="primary" disabled={Boolean(busy) || editingRules} onClick={() => goToStep(step === 'identity' ? 'capabilities' : 'publish')}>
             Next
             <ChevronRight size={16} aria-hidden="true" />
           </Button>}
@@ -558,7 +578,8 @@ const SOURCES = [
   ['workspace', 'Custom / uploaded'],
 ] as const;
 
-function CapabilityGroups({ catalogue, draft, audience, disabled, change }: {
+function CapabilityGroups({ catalogue, draft, audience, disabled, change, appEditor }: {
+  appEditor?: ReactNode;
   catalogue: Catalogue; draft: ProfileDraft; audience: Audience; disabled: boolean; change: (update: Partial<ProfileDraft>) => void;
 }) {
   const entries = Object.entries(catalogue);
@@ -568,15 +589,16 @@ function CapabilityGroups({ catalogue, draft, audience, disabled, change }: {
   return <>
     <div className="flex flex-wrap items-center gap-2">
       <Text as="h4" weight="semibold">Profile capabilities</Text>
-      <StatusBadge>{entries.length} available</StatusBadge>
-      <StatusBadge tone={selected ? 'success' : 'neutral'}>{selected} selected</StatusBadge>
+      {!appEditor && <StatusBadge>{entries.length} available</StatusBadge>}
+      {!appEditor && <StatusBadge tone={selected ? 'success' : 'neutral'}>{selected} selected</StatusBadge>}
       {blocked > 0 && <StatusBadge>{blocked} blocked</StatusBadge>}
     </div>
     <Text as="p" variant="body-sm" tone="muted">
-      {audience === 'public' && !entries.length ? 'No capabilities are registered for this public audience.' : 'Allow eligible skills and tools for this profile. Each caller’s permissions still apply.'}
+      {appEditor ? 'Review eligible tools and skills by App.' : audience === 'public' && !entries.length ? 'No capabilities are registered for this public audience.' : 'Allow eligible skills and tools for this profile. Each caller’s permissions still apply.'}
       {' '}<a className="underline" href="/settings#skills" target="_blank" rel="noreferrer">Browse Agent Skills</a>
     </Text>
     {SOURCES.map(([source, label]) => {
+      if (source === 'app' && appEditor && !entries.some(([, item]) => (item.source ?? 'app') === 'app')) return <div key={source}>{appEditor}</div>;
       const rows = entries.filter(([, capability]) => (capability.source ?? 'app') === source);
       return <Disclosure key={source} title={`${label} (${rows.length})`}>
         {source === 'workspace' && <Text as="p" variant="meta" tone="muted">Custom skills are opt-in.</Text>}

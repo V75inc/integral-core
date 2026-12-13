@@ -889,8 +889,10 @@ async def merge_library_manifest_into_operational_model(
 
     if for_space and canonical.get("scope") == "app" and track is None:
         # App-level libraries merge their full manifest into the attached app_node profile.
+        from app.services.profile_exports import compile_profile_upgrade_baseline
+
         target_manifest = await asyncio.to_thread(
-            compile_canonical_manifest, manifest=target_cp.manifest or {}
+            compile_profile_upgrade_baseline, manifest=target_cp.manifest or {}
         )
         merged_tracks: Dict[str, Dict[str, Any]] = {}
         for spec in list(
@@ -1052,6 +1054,13 @@ async def merge_library_manifest_into_operational_model(
                 # Operational bindings — see comment above.
                 "hooks": merged_hooks,
                 "tools": merged_tools,
+                # Profile capabilities belong to the incoming package edition.
+                # An upgrade that removes a declaration must withdraw it too.
+                **{
+                    key: canonical_app[key]
+                    for key in ("profile_exports", "profile_review", "static_reads")
+                    if key in canonical_app
+                },
                 # ADR-006 (I-PC-01) — see comment above.
                 "unstaged_tracks": merged_unstaged_tracks,
                 # F0 extension contract

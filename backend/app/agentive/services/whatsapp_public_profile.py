@@ -32,7 +32,7 @@ _HISTORY_LIMIT = 8
 
 
 class PublicTextUnavailable(RuntimeError):
-    """The tool-free model port could not answer. No provider text is included."""
+    """The public model port could not answer. No provider text is included."""
 
 
 @dataclass(frozen=True)
@@ -302,6 +302,8 @@ async def _grant_still_only(binding, grant: PublicLineGrant) -> bool:
     chosen = choose_public_grant(current)
     return (
         chosen is not None
+        and chosen.workspace_id == grant.workspace_id
+        and chosen.principal_id == grant.principal_id
         and chosen.grant_id == grant.grant_id
         and chosen.revision == grant.revision
         and chosen.profile_key == grant.profile_key
@@ -334,10 +336,38 @@ async def _reply_with_profile(
         return UNAVAILABLE_NOTICE
     if not await _grant_still_only(binding, grant):
         return UNAVAILABLE_NOTICE
-    if complete is None:
-        reply = await _complete_public_text(grant, session_key, prompt)
-    else:
-        reply = await complete(prompt)
+    from app.agentive.services.profile_tools import Requester, profile_reply
+
+    async def admitted():
+        from app.agentive.nodes import WhatsAppChannelBinding
+        from app.agentive.services.whatsapp_ingress import _verified_sender
+
+        current = await WhatsAppChannelBinding.find_one({"id": binding.id})
+        return bool(
+            current
+            and current.enabled
+            and current.phone_number_id == binding.phone_number_id
+            and current.webhook_secret_ciphertext == binding.webhook_secret_ciphertext
+            and await _verified_sender(sender) is None
+            and await _grant_still_only(current, grant)
+        )
+
+    async def invoke(model_input):
+        if complete is not None:
+            return await complete(model_input)
+        return await _complete_public_text(grant, session_key, model_input)
+
+    requester = Requester(
+        grant.workspace_id,
+        grant.profile_key,
+        grant.published_version,
+        "whatsapp",
+        sender,
+        grant.grant_id,
+    )
+    reply = await profile_reply(
+        requester, prompt, admitted, invoke, event_id=event_id.strip()
+    )
     reply = clean_public_reply(reply or "")
     if not reply:
         return UNAVAILABLE_NOTICE
@@ -398,11 +428,18 @@ async def _complete_public_text(
             "message": prompt.visitor_text,
         }
         try:
-            agent = Agent(model, retries=0, instructions=instructions)
+            agent = Agent(
+                model,
+                retries=0,
+                instructions=instructions
+                + "\n"
+                + getattr(prompt, "skill_instructions", ""),
+                tools=getattr(prompt, "tools", ()),
+            )
             result = await agent.run(
                 json.dumps(payload),
                 model_settings={"max_tokens": 512},
-                usage_limits=UsageLimits(request_limit=1),
+                usage_limits=UsageLimits(request_limit=8, tool_calls_limit=12),
             )
         finally:
             await model.client.close()

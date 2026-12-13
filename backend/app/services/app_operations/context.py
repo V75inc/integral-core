@@ -23,6 +23,7 @@ class OperationContext(ToolContext):
     correlation_id: Optional[str] = None
     deferred_change_events: Optional[List[Dict[str, Any]]] = None
     read_only: bool = False
+    requester: Optional[Dict[str, Any]] = None
 
     def __getattribute__(self, name: str) -> Any:
         """Fence service delegation and read-only facades before unsupported adapters run."""

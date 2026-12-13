@@ -71,6 +71,12 @@ async def test_public_factory_is_inert_until_called_then_uses_literal_loopback_f
     assert str(request.url) == "http://127.0.0.1:1234/v1/chat/completions"
 
 
+async def test_private_adapter_refuses_profile_tools():
+    prompt = adapter.ProfileModelInput("", PERSONA, (), "hello")
+    with pytest.raises(ValueError, match="does not support profile tools"):
+        adapter._model_messages(prompt)
+
+
 async def test_pinned_single_turn_has_no_credentials_context_or_tools(monkeypatch):
     requests = []
     monkeypatch.setenv("OPENAI_API_KEY", "synthetic-should-not-be-used")

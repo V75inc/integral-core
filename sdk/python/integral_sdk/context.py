@@ -26,6 +26,8 @@ class OperationContext(Protocol):
     operation_key: str
     idempotency_key: Optional[str]
     correlation_id: Optional[str]
+    # Trusted channel context, never copied from model tool arguments.
+    requester: Optional[Dict[str, Any]]
 
     async def current_user_profile(self) -> Dict[str, str]:
         """Return the active principal's profile ID and bounded display name."""

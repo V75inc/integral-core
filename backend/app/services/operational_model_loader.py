@@ -447,23 +447,32 @@ def load_library_operational_models_with_issues(
             sig_path_obj = bundle_dir / "signature.bin"
             sig_path = sig_path_obj if sig_path_obj.exists() else None
 
+            # New literal static-read declarations require signed provenance
+            # even when the package has no executable Python or native UI.
+            signed_static_content = bool(
+                (manifest.get("app") or {}).get("static_reads")
+            )
             # I-BUNDLE-03: signature gate (only when verify_signatures is on)
             if verify_signatures:
                 from app.services.operational_model_signature import (
                     verify_bundle_signature,
                 )
 
-                sig_result = verify_bundle_signature(bundle_dir, pubkey)
+                sig_result = verify_bundle_signature(
+                    bundle_dir, pubkey, require_signature=signed_static_content
+                )
             else:
                 from app.services.operational_model_signature import SignatureResult
 
                 sig_result = SignatureResult(True, "dev_mode")
 
             if not sig_result.verified and (
-                ships_python or bool((raw.get("app") or {}).get("ui_components"))
+                ships_python
+                or bool((raw.get("app") or {}).get("ui_components"))
+                or signed_static_content
             ):
                 logger.error(
-                    "bundle %s signature verification failed (%s) and ships executable code — skipping",
+                    "bundle %s signature verification failed (%s); signed provenance required — skipping",
                     slug,
                     sig_result.reason,
                 )
@@ -472,7 +481,12 @@ def load_library_operational_models_with_issues(
                     slug=slug,
                     code="signature_verification_failed",
                     message=(
-                        f"signature verification failed ({sig_result.reason}) for executable bundle"
+                        f"signature verification failed ({sig_result.reason}) for "
+                        + (
+                            "signed static content"
+                            if signed_static_content
+                            else "executable bundle"
+                        )
                     ),
                     model_path=str(model_path),
                 )

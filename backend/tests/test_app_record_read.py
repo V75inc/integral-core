@@ -330,3 +330,29 @@ async def test_stable_key_literal_search_and_selected_ids_are_bounded(monkeypatc
             }
         )
     assert sizes == []  # explicit fields never construct Entry entities
+
+
+async def test_include_values_intersects_scope_and_exact_field_values():
+    user, _, _, track, _, ctx = await setup()
+    ids = []
+    for code in ("B-01", "B-02", "b-01", "B-03"):
+        row = await Entry.create(
+            title=code, track_id=track.id, custom_fields={"code": code}
+        )
+        await track.connect(row, edge=CONTAINS)
+        ids.append(row.id)
+    request = {
+        "track": track.title,
+        "fields": ["code"],
+        "include_values": {"code": ["B-01", "B-02"]},
+    }
+    assert {r["id"] for r in (await ctx.read_entry_records(request))["rows"]} == set(
+        ids[:2]
+    )
+    await user.connect(await Entry.get(ids[1]), edge=EXCLUDED_FROM)
+    assert [r["id"] for r in (await ctx.read_entry_records(request))["rows"]] == ids[:1]
+    for invalid in ([], ["x"] * 51, [{"$ne": "other"}]):
+        with pytest.raises(BadRequestError):
+            await ctx.read_entry_records(
+                {**request, "include_values": {"code": invalid}}
+            )

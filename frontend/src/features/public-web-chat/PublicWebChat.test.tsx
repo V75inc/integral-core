@@ -68,6 +68,18 @@ it('labels the illustration description and caption alongside an explicit link o
   expect(screen.queryByRole('img')).not.toBeInTheDocument();
 });
 
+it('displays only images included by the public deployment', async () => {
+  const image = 'data:image/jpeg;base64,/9j/';
+  vi.stubGlobal('__PUBLIC_CHAT_IMAGES__', { '/web-chat-media/sample.jpg': image });
+  const transport = transportFixture();
+  transport.start.mockResolvedValue({ kind: 'ready', messages: [{
+    id: 'result', role: 'assistant', text: '![Sample](/web-chat-media/sample.jpg) ![Private](/api/files/private.jpg) ![Unknown](/web-chat-media/other.jpg)',
+  }] });
+  render(<PublicWebChat title="Catalogue" transport={transport} />);
+  expect(await screen.findByRole('img', { name: 'Sample' })).toHaveAttribute('src', image);
+  expect(screen.getAllByRole('img')).toHaveLength(1);
+});
+
 it('locks a pending attempt and reuses its original identity and text even after ambiguous failure', async () => {
   const transport = transportFixture();
   let finish!: (reply: Awaited<ReturnType<PublicWebChatTransport['send']>>) => void;

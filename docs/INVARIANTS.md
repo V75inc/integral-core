@@ -371,7 +371,18 @@ no App operation effect. Discovery, an open batch, or a skill's instruction text
 cannot confer an execution exemption. Durable autonomous-work admission remains
 a separate qualification requirement.
 
-Verification: `tests/test_app_operation_staging.py`, the operation contract and
+A published profile may execute only the exact signed App operations in its
+current owner-issued grant. Off denies; Review creates a canonical durable
+Approval and resumes under current original authority; Standing removes only
+optional human review. Mandatory App review remains in force. Both reads and
+writes use the shared operation policy, typed effect permits and receipts.
+The profile's non-login principal authors its writes; the issuer remains the
+permission ceiling and is recorded separately. Channel-verified requester
+context is not a login or permission. Apps own matching, consent, field mappings,
+workflow and output wording. There is no profile-specific generic CRUD bypass.
+
+Verification: `tests/contract/test_profile_operation_runtime_postgres.py`,
+`tests/test_app_operation_staging.py`, the operation contract and
 staging scope suites. Preserve I-SUBSTRATE-01, I-ROLE-01/02, I-APPROVAL-01/02,
 I-GRAPH-01/02, and I-WORK-05; this boundary adds no new internal actor bypass.
 
