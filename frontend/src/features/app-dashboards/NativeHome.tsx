@@ -13,6 +13,10 @@ import type { HomeElement } from './nativeHomeTypes';
 
 type Props = { appId: string; workspaceId: string; node: HomeElement; preview: boolean; liveData: boolean; refreshVersion?: number; onChanged: () => void };
 function valueAt(value: unknown, path: string): unknown {
+  // QuerySpec returns selected custom field paths as literal keys.
+  if (value && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, path)) {
+    return (value as Record<string, unknown>)[path];
+  }
   return path.split('.').reduce<unknown>((current, key) => current && typeof current === 'object' && Object.prototype.hasOwnProperty.call(current, key) ? (current as Record<string, unknown>)[key] : undefined, value);
 }
 const GAP = { sm: 'gap-3', md: 'gap-5', lg: 'gap-8' };

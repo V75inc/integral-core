@@ -61,6 +61,10 @@ def validate_native_home(home: Dict[str, Any], manifest: Dict[str, Any]) -> None
         if query:
 
             def schema_at(schema: Dict[str, Any], path: str) -> Dict[str, Any]:
+                # A projected field path can be a literal key in QuerySpec output.
+                properties = schema.get("properties") or {}
+                if path in properties:
+                    return properties[path] or {}
                 for part in path.split("."):
                     schema = (schema.get("properties") or {}).get(part) or {}
                 return schema

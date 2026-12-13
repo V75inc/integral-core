@@ -1,6 +1,8 @@
 """Unregistered public text inference with synthetic authority, history and model."""
 
 import asyncio
+import json
+import logging
 from dataclasses import fields, replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -13,6 +15,7 @@ from app.agentive.connectors.external_chat import (
     ExternalChatProvision,
 )
 from app.agentive.connectors.web_chat_turn import WebChatClaim, WebChatUnavailable
+from app.agentive.connectors.web_chat_turn_store import JvSpatialWebChatTurnStore
 from app.agentive.services import profile_management, public_web_chat
 from app.agentive.services.web_chat_admission import VerifiedFullPageSession
 from app.agentive.services.web_chat_profile_inference import (
@@ -154,6 +157,60 @@ async def test_one_dispatched_turn_replays_exact_receipt_and_never_passes_scope(
     assert payload.persona == "Answer in a calm style."
     assert payload.history == (("First question\nThanks", "First answer"),)
     assert payload.visitor_text == "<plain>\nquestion"
+
+
+async def test_measurement_emitted_once_without_visitor_material(turn, caplog):
+    caplog.set_level(logging.INFO, logger="integral.agent_analytics")
+    text = "Call me at 555-0100"
+    first = await turn.runner.submit("visitor-supplied-key", text)
+    assert first.state == "ready"
+    assert await turn.runner.submit("visitor-supplied-key", text) == first
+    [record] = [r for r in caplog.records if r.name == "integral.agent_analytics"]
+    event = json.loads(record.getMessage())
+    assert set(event) == {
+        "type",
+        "event_id",
+        "workspace_id",
+        "profile_key",
+        "profile_revision",
+        "channel",
+        "completed_at",
+        "server_elapsed_ms",
+        "profile_runtime_ms",
+    }
+    assert event["type"] == "agent.turn.completed.v1"
+    assert event["workspace_id"] == "workspace"
+    assert event["profile_key"] == "public"
+    assert event["profile_revision"] == "4"
+    assert event["channel"] == "web_chat"
+    assert len(event["event_id"]) == 64
+    assert event["server_elapsed_ms"] >= event["profile_runtime_ms"] >= 0
+    assert text not in record.getMessage()
+    assert "visitor-supplied-key" not in record.getMessage()
+    assert first.reply_text not in record.getMessage()
+
+
+@pytest.mark.postgres
+async def test_measurement_follows_durable_receipt(
+    turn, postgres_raw_db, monkeypatch, caplog
+):
+    monkeypatch.setenv("INTEGRAL_CREDENTIAL_ENC_KEY", "8a" * 32)
+    caplog.set_level(logging.INFO, logger="integral.agent_analytics")
+    runner = FullPageWebChatProfileInference(
+        turn.read_session,
+        JvSpatialWebChatTurnStore(database=postgres_raw_db),
+        turn.read_history,
+        turn.model,
+    )
+    assert await runner.submit("measured-turn", "Do you deliver to Bartica?") == (
+        WebChatTextResult("ready", "Plain text response.")
+    )
+    assert await runner.submit("measured-turn", "Do you deliver to Bartica?") == (
+        WebChatTextResult("ready", "Plain text response.")
+    )
+    turn.model.assert_awaited_once()
+    [record] = [r for r in caplog.records if r.name == "integral.agent_analytics"]
+    assert json.loads(record.getMessage())["channel"] == "web_chat"
 
 
 @pytest.mark.parametrize(
