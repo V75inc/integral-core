@@ -43,7 +43,7 @@ class _Store:
             return WebChatClaim("in_progress")
         return WebChatClaim("replayed", reply=self.reply)
 
-    async def finish(self, key, assignment, fence, reply):
+    async def finish(self, key, assignment, fence, reply, *, timing=None):
         assert key == self.message.key and fence == "not-for-browser"
         assert self.reply is None
         self.reply = reply

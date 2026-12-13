@@ -17,7 +17,11 @@ from app.agentive.connectors.external_chat import (
     ExternalChatReply,
     VerifiedExternalChatMessage,
 )
-from app.agentive.connectors.web_chat_turn import WebChatClaim, WebChatUnavailable
+from app.agentive.connectors.web_chat_turn import (
+    WebChatClaim,
+    WebChatTiming,
+    WebChatUnavailable,
+)
 from app.models.web_chat_turn_receipt import WebChatTurnReceipt
 from app.services.credential_crypto import (
     CIPHER_PREFIX_V1,
@@ -220,6 +224,8 @@ class JvSpatialWebChatTurnStore:
         assignment: ExternalChatAssignment,
         fence: str,
         reply: ExternalChatReply,
+        *,
+        timing: WebChatTiming | None = None,
     ) -> bool:
         if (
             not fence
@@ -258,6 +264,16 @@ class JvSpatialWebChatTurnStore:
                 {
                     "$set": {
                         "context.fence_digest": "",
+                        **(
+                            {
+                                "context.analytics_workspace_id": assignment.provision.workspace_id,
+                                "context.analytics_profile_key": assignment.profile_key,
+                                "context.analytics_server_ms": timing.server_ms,
+                                "context.analytics_runtime_ms": timing.profile_ms,
+                            }
+                            if timing is not None
+                            else {}
+                        ),
                         "context.history_completed_at": datetime.now(
                             timezone.utc
                         ).isoformat(timespec="microseconds"),

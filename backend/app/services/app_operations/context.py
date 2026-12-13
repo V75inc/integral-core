@@ -25,6 +25,18 @@ class OperationContext(ToolContext):
     read_only: bool = False
     requester: Optional[Dict[str, Any]] = None
 
+    async def web_chat_timing_report(self) -> Dict[str, Any]:
+        """Report only measured Web Chat successes in an authorized workspace."""
+        from app.agentive.services.profile_management import require_profile_manager
+        from app.agentive.services.web_chat_analytics import workspace_completed_timings
+
+        if not self.read_only or self.actor_kind != "human":
+            from app.api.errors import InsufficientPermissionsError
+
+            raise InsufficientPermissionsError(message="Human reporting query required")
+        await require_profile_manager(self.user_id, self.workspace_id)
+        return await workspace_completed_timings(self.workspace_id)
+
     def __getattribute__(self, name: str) -> Any:
         """Fence service delegation and read-only facades before unsupported adapters run."""
         value = object.__getattribute__(self, name)
@@ -64,6 +76,7 @@ class OperationContext(ToolContext):
         readonly_guarded = typed_effects | {"notify_once", "put_attachment", "invoke"}
         human_readonly = app_reads | {
             "is_workspace_administrator",
+            "web_chat_timing_report",
             "get_workspace_email_delivery_redacted",
             "esign_vault_list",
             "esign_vault_preview_b64",

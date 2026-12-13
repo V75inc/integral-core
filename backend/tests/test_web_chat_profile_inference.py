@@ -1,8 +1,6 @@
 """Unregistered public text inference with synthetic authority, history and model."""
 
 import asyncio
-import json
-import logging
 from dataclasses import fields, replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -47,7 +45,7 @@ class _Store:
             return WebChatClaim("replayed", reply=reply)
         return WebChatClaim("in_progress")
 
-    async def finish(self, key, assignment, fence, reply):
+    async def finish(self, key, assignment, fence, reply, *, timing=None):
         previous, bound, saved = self.receipts[key]
         if bound != assignment or fence != "synthetic-unique" or saved:
             return False
@@ -159,58 +157,30 @@ async def test_one_dispatched_turn_replays_exact_receipt_and_never_passes_scope(
     assert payload.visitor_text == "<plain>\nquestion"
 
 
-async def test_measurement_emitted_once_without_visitor_material(turn, caplog):
-    caplog.set_level(logging.INFO, logger="integral.agent_analytics")
-    text = "Call me at 555-0100"
-    first = await turn.runner.submit("visitor-supplied-key", text)
-    assert first.state == "ready"
-    assert await turn.runner.submit("visitor-supplied-key", text) == first
-    [record] = [r for r in caplog.records if r.name == "integral.agent_analytics"]
-    event = json.loads(record.getMessage())
-    assert set(event) == {
-        "type",
-        "event_id",
-        "workspace_id",
-        "profile_key",
-        "profile_revision",
-        "channel",
-        "completed_at",
-        "server_elapsed_ms",
-        "profile_runtime_ms",
-    }
-    assert event["type"] == "agent.turn.completed.v1"
-    assert event["workspace_id"] == "workspace"
-    assert event["profile_key"] == "public"
-    assert event["profile_revision"] == "4"
-    assert event["channel"] == "web_chat"
-    assert len(event["event_id"]) == 64
-    assert event["server_elapsed_ms"] >= event["profile_runtime_ms"] >= 0
-    assert text not in record.getMessage()
-    assert "visitor-supplied-key" not in record.getMessage()
-    assert first.reply_text not in record.getMessage()
-
-
 @pytest.mark.postgres
-async def test_measurement_follows_durable_receipt(
-    turn, postgres_raw_db, monkeypatch, caplog
+async def test_measurement_commits_once_with_receipt(
+    turn, postgres_raw_db, monkeypatch
 ):
+    from app.agentive.services.web_chat_analytics import recent_completed_timings
+
     monkeypatch.setenv("INTEGRAL_CREDENTIAL_ENC_KEY", "8a" * 32)
-    caplog.set_level(logging.INFO, logger="integral.agent_analytics")
     runner = FullPageWebChatProfileInference(
         turn.read_session,
         JvSpatialWebChatTurnStore(database=postgres_raw_db),
         turn.read_history,
         turn.model,
     )
-    assert await runner.submit("measured-turn", "Do you deliver to Bartica?") == (
-        WebChatTextResult("ready", "Plain text response.")
-    )
-    assert await runner.submit("measured-turn", "Do you deliver to Bartica?") == (
-        WebChatTextResult("ready", "Plain text response.")
-    )
+    first = await runner.submit("measured-turn", "Do you deliver to Bartica?")
+    assert first.state == "ready"
+    assert await runner.submit("measured-turn", "Do you deliver to Bartica?") == first
     turn.model.assert_awaited_once()
-    [record] = [r for r in caplog.records if r.name == "integral.agent_analytics"]
-    assert json.loads(record.getMessage())["channel"] == "web_chat"
+    report = await recent_completed_timings(postgres_raw_db, "workspace")
+    assert report["items"][0]["turns"] == 1
+    assert report["items"][0]["server_ms"] >= report["items"][0]["runtime_ms"]
+    assert await recent_completed_timings(postgres_raw_db, "other-workspace") == {
+        "items": [],
+        "coverage": "no_measurements",
+    }
 
 
 @pytest.mark.parametrize(
@@ -320,8 +290,8 @@ async def test_durable_readback_requires_original_verified_session(turn):
     """A session replacement after storage cannot obtain the saved reply."""
     original_finish = turn.store.finish
 
-    async def finish(key, assignment, fence, reply):
-        result = await original_finish(key, assignment, fence, reply)
+    async def finish(key, assignment, fence, reply, *, timing=None):
+        result = await original_finish(key, assignment, fence, reply, timing=timing)
         scope = replace(turn.session.scope, visitor_id="new-visitor")
         turn.read_session.return_value = replace(turn.session, scope=scope)
         return result

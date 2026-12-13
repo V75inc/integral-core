@@ -33,6 +33,10 @@ class OperationContext(Protocol):
         """Return the active principal's profile ID and bounded display name."""
         ...
 
+    async def web_chat_timing_report(self) -> Dict[str, Any]:
+        """Admin-only measured Web Chat aggregate for this query's workspace."""
+        ...
+
     async def get_entry(self, entry_id: str) -> Any: ...
 
     async def read_entry_records(self, params: Dict[str, Any]) -> Dict[str, Any]:

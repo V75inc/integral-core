@@ -12,3 +12,8 @@ class WebChatTurnReceipt(Object):
     history_scope_digest: str = ""
     history_event_ciphertext: str = ""
     history_completed_at: str = ""
+    # Written once with the reply by the fence CAS; no customer identity or text.
+    analytics_workspace_id: str = ""
+    analytics_profile_key: str = ""
+    analytics_server_ms: int | None = None
+    analytics_runtime_ms: int | None = None
