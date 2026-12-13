@@ -19,7 +19,7 @@ from app.api.errors import (
     ResourceNotFoundError,
 )
 from app.contracts.runtime import ExecutionScope, InvalidExecutionScope
-from app.models.nodes import App
+from app.models.nodes import App, is_profile_user_id
 from app.modules import core_modules
 from app.schemas.policy import Resource, Subject
 from app.services.app_operations.context import OperationContext
@@ -261,6 +261,15 @@ async def _prepare_app_operation(
     actor_subject = subject or Subject(kind="human", id=user_id)
     if actor_subject.kind not in {"human", "agent", "connector"}:
         raise InsufficientPermissionsError(message="Unsupported operation actor")
+    if is_profile_user_id(actor_subject.id):
+        # Named non-login profile principals have their own bounded query
+        # surface. The generic App operation actor contract is not yet bound
+        # to a current profile publication, selected operation and requester
+        # approval/consent. Do not reinterpret a profile principal as either
+        # a human or an ordinary delegated service actor on this path.
+        raise InsufficientPermissionsError(
+            message="Named profile App operation unavailable"
+        )
     try:
         execution_scope = ExecutionScope.create(
             principal_id=actor_subject.id,
