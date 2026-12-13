@@ -103,6 +103,13 @@ export function PublicWebChat({ title, transport, restartMode = 'transport' }: {
     void start(mode);
   }
 
+  function startNewChat() {
+    if (chat.phase !== 'ready' || chat.attempt || operation.current) return;
+    if (window.confirm('Start a new chat? Your current conversation and any unsent message will no longer be visible in this browser chat.')) {
+      retryStart('new');
+    }
+  }
+
   async function send(input?: string) {
     if (chat.phase !== 'ready' || operation.current) return;
     const text = input?.trim() ?? '';
@@ -136,6 +143,8 @@ export function PublicWebChat({ title, transport, restartMode = 'transport' }: {
       <header className="visitor-header"><div className="visitor-header-inner">
         <span className="visitor-mark" aria-hidden="true"><MessageCircle size={20} /></span>
         <Text as="h1" variant="heading-sm" weight="semibold">{title}</Text>
+        {restartMode === 'transport' && chat.phase === 'ready' &&
+          <Button variant="ghost" size="sm" className="ml-auto shrink-0" disabled={Boolean(chat.attempt)} onClick={startNewChat}>New chat</Button>}
       </div></header>
       {chat.phase !== 'ready' ? (
         <Surface border="subtle" radius="card" padding="md" className="visitor-state flex flex-col items-start gap-3">
