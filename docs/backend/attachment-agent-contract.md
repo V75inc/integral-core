@@ -61,3 +61,20 @@ available when automatic preview is too large.
 Chunked uploads are off by default and need storage qualification. Authorized preview/download, content-type handling, URL safety, and persistence must be checked in the browser and API. Deduplication must preserve record access rather than making content globally readable.
 
 The default scanner is `noop`. No malware-screening assurance follows until a real scanner is configured and tested. See [configuration](../ops/CONFIGURATION.md) and [file qualification](../ops/QUALIFICATION.md).
+
+## Audio transcription
+
+The existing `integral_transcribe_audio` tool reads an authorized stored
+audio attachment using the bound workspace's configured batch speech provider.
+It applies the provider's supported MIME types and byte limit alongside the
+Core limit. A blank or whitespace-only provider transcript returns a
+recoverable `empty_transcript` result rather than successful text. Successful
+transcripts remain untrusted content, not verified facts or identity proof.
+This is not a general silence or confidence detector.
+
+The public visitor channels remain text-only; the stored-file tool does not
+authorize public media intake. Shared channel uploads need an independently
+qualified scanner, an approved format/size budget and storage lifecycle,
+current channel admission, and an authorized batch provider, with explicit
+retention and deletion policy. Do not automatically send a transcript as a
+customer message if recognition is unavailable or uncertain.

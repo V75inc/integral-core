@@ -509,10 +509,11 @@ async def test_repeated_meta_message_id_returns_200_and_sends_once(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("message_type", ["image", "audio"])
 async def test_non_text_inbound_stores_receipt_and_sends_text_only_notice(
-    enc_key, test_user, client, sent_texts
+    enc_key, test_user, client, sent_texts, message_type
 ):
-    """Non-text inbound stores a receipt and sends the text-only notice."""
+    """Unsupported media gets one text-only notice even on ordinary redelivery."""
     from app.models.whatsapp_inbound import WhatsAppInboundReceipt
 
     binding = await _ready_binding(test_user)
@@ -521,9 +522,9 @@ async def test_non_text_inbound_stores_receipt_and_sends_text_only_notice(
             [
                 {
                     "from": "15551212",
-                    "id": "wamid.image",
-                    "type": "image",
-                    "image": {"id": "media-1"},
+                    "id": "wamid.media",
+                    "type": message_type,
+                    message_type: {"id": "media-1"},
                 }
             ],
             phone_number_id=_PHONE,
@@ -532,7 +533,9 @@ async def test_non_text_inbound_stores_receipt_and_sends_text_only_notice(
     signature = _jvconnect_signature(raw, _HOOK_SECRET)
     response = await _post_webhook(client, raw, signature, header="X-Hub-Signature-256")
 
-    assert response.status_code == 200
+    repeated = await _post_webhook(client, raw, signature, header="X-Hub-Signature-256")
+
+    assert response.status_code == repeated.status_code == 200
     assert sent_texts == [
         {
             "base_url": "https://connect.example",
@@ -541,9 +544,9 @@ async def test_non_text_inbound_stores_receipt_and_sends_text_only_notice(
             "client": None,
         }
     ]
-    assert [call["message_id"] for call in sent_texts.typing] == ["wamid.image"]
+    assert [call["message_id"] for call in sent_texts.typing] == ["wamid.media"]
     receipts = await WhatsAppInboundReceipt.find(
-        binding_id=binding.id, meta_message_id="wamid.image"
+        binding_id=binding.id, meta_message_id="wamid.media"
     )
     assert len(receipts) == 1
     assert receipts[0].kind == "non_text"
