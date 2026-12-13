@@ -10,6 +10,7 @@ from typing import Any
 import httpx
 
 from app.agentive.services.web_chat_profile_inference import (
+    ProfileModelInput,
     TextModel,
     WebChatModelInput,
     _text,
@@ -56,11 +57,17 @@ def _model_messages(prompt: WebChatModelInput) -> list[dict[str, str]]:
     if not isinstance(prompt, WebChatModelInput) or prompt.history != ():
         raise ValueError("Invalid private model input")
     # The detached port deliberately ignores general caller instructions and
-    # works only for a single test turn. Published persona is the only context.
+    # works only for a single test turn. The host selects the fixed instructions.
     persona = _text(prompt.persona, _MAX_PERSONA_CHARACTERS, empty_ok=True)
+    if isinstance(prompt, ProfileModelInput):
+        raise ValueError("This diagnostic adapter does not support profile tools")
     visitor = _text(prompt.visitor_text, _MAX_INPUT_CHARACTERS)
+    instructions = _SYSTEM
     return [
-        {"role": "system", "content": f"{_SYSTEM}\n\nPublished persona:\n{persona}"},
+        {
+            "role": "system",
+            "content": f"{instructions}\n\nPublished persona:\n{persona}",
+        },
         {"role": "user", "content": visitor},
     ]
 

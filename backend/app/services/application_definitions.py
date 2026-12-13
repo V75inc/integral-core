@@ -24,6 +24,7 @@ from app.models.nodes import (
 )
 from app.services.operational_model_diff import compute_manifest_diff
 from app.services.operational_model_runtime import compile_canonical_manifest
+from app.services.profile_exports import compile_profile_upgrade_baseline
 from app.utils.time import utc_now_iso
 
 
@@ -45,8 +46,10 @@ def derive_local_overrides(
     structural diff without pretending that Core has already chosen how to
     resolve a conflicting package and tenant change.
     """
-    base = compile_canonical_manifest(manifest=dict(base_package_manifest or {}))
-    effective = compile_canonical_manifest(manifest=dict(effective_manifest or {}))
+    base = compile_profile_upgrade_baseline(manifest=dict(base_package_manifest or {}))
+    effective = compile_profile_upgrade_baseline(
+        manifest=dict(effective_manifest or {})
+    )
     base_fingerprint = definition_fingerprint(base)
     effective_fingerprint = definition_fingerprint(effective)
     if base_fingerprint == effective_fingerprint:
@@ -65,8 +68,10 @@ def preview_three_way_package_upgrade(
     incoming_package_manifest: Dict[str, Any],
 ) -> Dict[str, Any]:
     """Conservatively identify package/local conflicts without resolving them."""
-    base = compile_canonical_manifest(manifest=dict(base_package_manifest or {}))
-    effective = compile_canonical_manifest(manifest=dict(effective_manifest or {}))
+    base = compile_profile_upgrade_baseline(manifest=dict(base_package_manifest or {}))
+    effective = compile_profile_upgrade_baseline(
+        manifest=dict(effective_manifest or {})
+    )
     incoming = compile_canonical_manifest(
         manifest=dict(incoming_package_manifest or {})
     )
@@ -288,7 +293,7 @@ def preview_application_definition(
     for application. Record impact stays explicitly unknown until the target
     App runs migration planning; zero would be a misleading claim.
     """
-    before = compile_canonical_manifest(manifest=dict(before_manifest or {}))
+    before = compile_profile_upgrade_baseline(manifest=dict(before_manifest or {}))
     candidate = compile_canonical_manifest(manifest=dict(candidate_manifest or {}))
     structural_diff = compute_manifest_diff(before=before, after=candidate)
     before_ledger = {item["id"]: item for item in build_requirement_ledger(before)}

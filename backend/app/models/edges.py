@@ -57,6 +57,13 @@ class HasProfilePrincipal(Edge):
 HAS_PROFILE_PRINCIPAL = HasProfilePrincipal
 
 
+class SuppliesProfilePrincipal(Edge):
+    """Installed App → non-login profile User provisioned by its template."""
+
+    template_key: str
+    bidirectional: bool = False
+
+
 class HasModelConfiguration(Edge):
     """Workspace → its single revision-bound model selection record."""
 

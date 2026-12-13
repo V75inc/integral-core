@@ -137,7 +137,7 @@ export const appsApi = {
       .then(r => r.data),
   delete: (id: string) => apiClient.delete(`/apps/${id}`),
   listTracks: async (appId: string): Promise<Track[]> => {
-    // No caller reads the per-track operational-model defaults / anchor source from this list.
+    // The compact projection includes anchor_source for track grouping and navigation.
     const { data } = await apiClient.get(`/apps/${appId}/tracks`, { params: { include_details: false } });
     const tracks = (data as { tracks?: Track[] })?.tracks;
     return Array.isArray(tracks) ? tracks : [];

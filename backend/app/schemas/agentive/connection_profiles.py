@@ -34,6 +34,14 @@ class ProfileRevision(BaseModel):
     key: ProfileKey
 
 
+class ManagedOperationActorRevision(BaseModel):
+    """Exact owner lifecycle request; no caller-selected identity or grants."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected_revision: int = Field(ge=0)
+    key: ProfileKey
+
+
 class SaveProfileDraft(ProfileRevision):
     draft: ProfileDraft
 
@@ -45,6 +53,32 @@ class PublishProfile(ProfileRevision):
     connection_ids: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(
         default_factory=list, max_length=100
     )
+
+
+class PublicAppDeclarations(BaseModel):
+    """Inspect public audience metadata before a profile has a published identity."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected_revision: int = Field(ge=0)
+    app_id: str = Field(min_length=1, max_length=200)
+
+
+class InstalledStaticReadCandidates(BaseModel):
+    """Private metadata review of one current installed App and publication."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected_revision: int = Field(ge=0)
+    key: ProfileKey
+    app_id: str = Field(min_length=1, max_length=200)
+
+
+class InstalledStaticReadPreview(InstalledStaticReadCandidates):
+    """Private manager review of one exact installed App content selection."""
+
+    selected_keys: list[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")]] = (
+        Field(min_length=1, max_length=8)
+    )
+    review_fingerprint: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
 class BindProfile(ProfileRevision):
@@ -99,3 +133,38 @@ class RenameWorkspaceAssistant(BaseModel):
     icon: Literal["integral", "book", "search", "message"] | None = None
     avatar: AvatarImage | None = None
     persona: str | None = Field(default=None, max_length=3000)
+
+
+class SaveCapabilitySettings(InstalledStaticReadCandidates):
+    """Replace preferences for a single installation and publication."""
+
+    source_fingerprint: str = Field(pattern=r"^[a-f0-9]{64}$")
+    modes: dict[
+        Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")],
+        Literal["off", "review", "standing"],
+    ] = Field(max_length=100)
+    within_skill: dict[
+        Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")],
+        Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")],
+    ] = Field(default_factory=dict, max_length=100)
+
+
+class ProfilePermissionChange(BaseModel):
+    """No client-supplied grant, actor, issuer or handler."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    app_id: str = Field(min_length=1, max_length=200)
+    source_fingerprint: str = Field(pattern=r"^[a-f0-9]{64}$")
+    modes: dict[
+        Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")],
+        Literal["off", "review", "standing"],
+    ] = Field(max_length=100)
+    within_skill: dict[str, str] = Field(max_length=100)
+
+
+class SaveProfilePermissions(ManagedOperationActorRevision):
+    request_id: str = Field(pattern=r"^[A-Za-z0-9_-]{12,80}$")
+    changes: list[ProfilePermissionChange] = Field(default_factory=list, max_length=32)
+    withdraw: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(
+        default_factory=list, max_length=32
+    )

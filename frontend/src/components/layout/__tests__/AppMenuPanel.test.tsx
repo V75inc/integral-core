@@ -10,6 +10,7 @@ vi.mock('../../../api', () => ({
     get: vi.fn(async () => ({ id: 'app-1', name: 'Payroll Guyana', icon: 'banknote' })),
     listTracks: vi.fn(async () => [
       { id: 't-runs', title: 'Pay Runs', icon: 'calendar-clock', position: 1 },
+      { id: 't-ext', title: 'Run details', anchor_source: { entry_id: 'e-1', field_key: 'details' }, nav_visible: true },
       { id: 't-lines', title: 'Employee Pay', nav_visible: false, position: 2 },
       { id: 't-slips', title: 'Payslips', icon: 'receipt', position: 0 },
     ]),

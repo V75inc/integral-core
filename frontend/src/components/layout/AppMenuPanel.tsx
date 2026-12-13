@@ -89,7 +89,7 @@ export function useCurrentAppId(): { appId: string | null; trackId: string } {
 }
 
 function orderTracks(tracks: Track[]): Track[] {
-  return tracks.filter(isTrackNavVisible).sort((a, b) => {
+  return tracks.filter(track => isTrackNavVisible(track) && !track.anchor_source).sort((a, b) => {
     const ap = typeof a.position === 'number' ? a.position : Number.MAX_SAFE_INTEGER;
     const bp = typeof b.position === 'number' ? b.position : Number.MAX_SAFE_INTEGER;
     return ap - bp || a.title.localeCompare(b.title);
@@ -100,8 +100,8 @@ function itemClass(active: boolean): string {
   return [
     'flex items-center gap-2.5 min-w-0 w-full rounded-[8px] px-2 py-[7px] text-sm transition-colors duration-fast',
     active
-      ? 'bg-[var(--nav-active-bg)] text-[var(--text)] font-medium'
-      : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--panel)]',
+      ? 'app-menu-item-active font-medium'
+      : 'app-menu-item',
   ].join(' ');
 }
 
@@ -155,7 +155,7 @@ export function AppMenuPanel({
   return (
     <nav
       aria-label={`${name} menu`}
-      className="fixed z-rail hidden md:flex flex-col border-r border-[var(--panel-border)] bg-[var(--section-bg)] text-[var(--text)]"
+      className="fixed z-rail hidden md:flex flex-col border-r border-[var(--panel-border)] bg-[var(--section-bg)]"
       style={{
         left: 60,
         width: APP_MENU_WIDTH,
@@ -179,7 +179,7 @@ export function AppMenuPanel({
           onClick={onClose}
           aria-label="Hide the App menu"
           title="Hide the App menu"
-          className="rounded-[8px] p-1 text-[var(--text-muted)] hover:bg-[var(--panel)] hover:text-[var(--text)]"
+          className="rounded-[8px] p-1 app-menu-item"
         >
           <ChevronLeft size={16} strokeWidth={1.75} />
         </button>

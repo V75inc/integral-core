@@ -6,7 +6,7 @@ Both visitor chats show a waiting indicator while a message is in flight. A new 
 
 Under **Appearance**, choose a theme and select **Save configuration** for the full-page link and website embed. **System** follows each visitor’s device setting. The choice saves to the installation. Existing links and embed code use the new appearance on reload. In System mode, an open chat follows live device appearance changes.
 
-The full-page chat and website popup share a text-only Assistant UI conversation based on JVAgent JVMessenger’s thread presentation, with a centered welcome, separate visitor and assistant messages, and a docked composer. Enter sends and Shift+Enter adds a line. The popup launcher opens or closes the sandboxed conversation inside the approved website. Reloading the full page resumes its visitor session; reloading the website starts a fresh embed bootstrap.
+The full-page chat and website popup share a text-only Assistant UI conversation based on JVAgent JVMessenger’s thread presentation, with a centered welcome, separate visitor and assistant messages, and a docked composer. Enter sends and Shift+Enter adds a line. The popup launcher opens or closes the sandboxed conversation inside the approved website. Reloading the full page resumes its visitor session; reloading the website starts a fresh embed bootstrap. The full-page header offers **New chat** when a session is ready. Confirming requests a new conversation through the existing server-controlled session rotation and clears the current view, including unsent text. Cancelling preserves the conversation and draft. During a pending or unconfirmed message, the visitor can first check or retry that message. The temporary embed retains its existing reopen behavior.
 
 In Web Chat Configure, expanding **Full-page chat** reads the already-issued URL for the current installation and published profile. A verified link can be opened or copied. Opening the section does not issue a link or enable the channel.
 
@@ -178,8 +178,14 @@ for document opens, seed exchanges, history reads, and sends. Its document
 router sends only the current embed's `frame-ancestors` allow-list and one
 short-lived seed in the uncacheable iframe HTML. Do not log response bodies or
 Authorization. Do not share this origin with staff cookies or loosen the
-full-page anti-framing rules. Visitors reopen the embed for a new session;
-an expired session cannot restore earlier history.
+full-page anti-framing rules. Closing and reopening the website launcher
+keeps the still-mounted iframe conversation. Confirming **New chat** inside
+the iframe reloads that document and opens a fresh session through the current
+host bootstrap. The **Reload chat** recovery control after expiry or a failed
+open likewise requests a new document, without replaying the previous seed.
+Reloading the website also starts a fresh session; previous embedded history
+cannot be restored across that reload, including when browser storage is
+unavailable. Pending message retries remain in the current live iframe.
 
 Run `test_web_chat_embed_composition_postgres.py` on a disposable PostgreSQL
 store with `INTEGRAL_TEST_WEB_CHAT_EMBED_DIST` pointing to the reviewed build.
@@ -271,3 +277,15 @@ grant separately. Store the grant and session token on the developer's server.
 Send text of up to 1,000 characters and an ID matching `[A-Za-z0-9_-]{1,128}`.
 An expired or revoked bearer returns 401. The host rejects browser-origin and
 cookie headers. The website launcher uses the embed transport instead.
+
+### Publishing illustrations in the standalone visitor build
+
+Supply `WEB_CHAT_PUBLIC_IMAGES_DIR` to `npm run build:web-chat` with a directory
+containing only JPEGs approved for public distribution. Use lowercase ASCII
+names with digits or hyphens and a `.jpg` suffix. The build embeds up to 2 MiB of
+images in its integrity-checked script. An App can return Markdown such as
+`![Example illustration](/web-chat-media/example.jpg)`. Only reviewed names
+resolve, and the browser makes no request to an attachment service. Everyone
+with access to the public build can obtain these images. Rebuild and redeploy
+the visitor assets to add or withdraw files. Omitting the setting builds a chat
+with no published images.

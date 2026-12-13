@@ -174,3 +174,27 @@ async def test_installed_runtime_only_uses_bound_declarations_and_new_turn_scope
     assert {t.name for t in model.last_model_request_parameters.function_tools} == {
         "read"
     }
+
+
+@pytest.mark.asyncio
+async def test_native_result_release_rechecks_profile_after_model_completion():
+    from pydantic_ai.messages import ModelResponse, TextPart
+    from pydantic_ai.models.function import FunctionModel
+
+    binding, grants, _, _ = await setup()
+
+    def respond(messages, info):
+        grants[0] = replace(grants[0], profile_key="revoked")
+        return ModelResponse(parts=[TextPart("This result must not be released.")])
+
+    agent, _ = build_native_runtime(
+        model=FunctionModel(respond),
+        instructions="Answer briefly.",
+        tools=[],
+        scope=binding.bind_scope(scope()),
+        agent_name="synthetic",
+        step_store_backend=InMemoryStepStore(),
+        connection_profile=binding,
+    )
+    with pytest.raises(ProfileDenied):
+        await agent.run("Hello", conversation_id="session")

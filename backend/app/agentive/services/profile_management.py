@@ -169,7 +169,28 @@ def validate_draft(draft, ceiling):
 async def catalogue(actor, workspace, key):
     """Project capability declarations visible to the principal."""
     installed = await installed_catalogue(workspace, actor, key)
-    return {name: cap.declaration for name, cap in installed.items()}
+    # This legacy picker exposes staff reads/instructions. Public and staff
+    # typed App operations use the separate, owner-configured permission
+    # contract and are resolved by load_profile_operations at invocation.
+    if key != "staff":
+        return {}
+    from app.services.capability_audiences import ReadCapabilityAudienceIndex
+
+    declarations = {name: cap.declaration for name, cap in installed.items()}
+    index = ReadCapabilityAudienceIndex(
+        operations={
+            name: {**entry, "kind": "read"}
+            for name, entry in declarations.items()
+            if entry.get("kind") == "tool"
+        },
+        skills={
+            name: {**entry, "kind": "declarative"}
+            for name, entry in declarations.items()
+            if entry.get("kind") == "skill"
+        },
+    )
+    admitted = index.select("internal", current=index.keys)
+    return {name: entry for name, entry in declarations.items() if name in admitted}
 
 
 def audience_of(draft):
@@ -279,7 +300,12 @@ async def _profile_reply(record, key, item):
     rendered = {
         k: v
         for k, v in item.items()
-        if k not in ("service_identity_ready", "service_principal_id")
+        if k
+        not in (
+            "service_identity_ready",
+            "service_principal_id",
+            "template_pending_membership",
+        )
     }
     published = item.get("published")
     if isinstance(published, dict):
@@ -358,7 +384,9 @@ async def migrate_published_principals(actor, workspace, *, apply=False):
         pending = []
         for key, item in profiles.items():
             publication = item.get("published")
-            if not publication:
+            # Installed templates always receive their own actor at installation.
+            # Only manual legacy publications can need adoption.
+            if not publication or item.get("template"):
                 continue
             needs_transport = eligible_public_web_chat_profile(
                 publication
@@ -407,8 +435,16 @@ async def describe(actor, workspace):
         connections = await profile_host().connections(workspace)
     except PermissionError:
         connections = []
+    from app.agentive.services.profile_grants import _enabled
+
     return {
         "revision": found.revision if found else 0,
+        # Publishing a service identity does not itself enable App operations.
+        "public_capability_mode": (
+            "profile_operations" if _enabled(workspace) else "text_only"
+        ),
+        # Match current_review_source. This is a manager-only presentation hint.
+        "public_web_chat_active": bool(found and found.public_web_chat.get("enabled")),
         "profiles": {
             **{key: {"draft": starter(key)} for key in ("public", "staff")},
             **{
@@ -567,6 +603,15 @@ async def save_draft(actor, workspace, body):
             raise BadRequestError("Profile identity cannot be changed")
         draft = body.draft.model_dump()
         draft["audience"] = body.draft.audience or audience_of(item["draft"])
+        if origin := item.get("template"):
+            if (
+                draft["audience"] != origin["defaults"]["audience"]
+                or draft["tools"]
+                or draft["omissions"]
+            ):
+                raise BadRequestError(
+                    "This App profile uses its declared audience and scoped App capabilities"
+                )
         validate_draft(draft, await catalogue(actor, workspace, draft["audience"]))
         await update_avatar(draft, item["draft"], body.draft)
         item["draft"] = draft
@@ -634,6 +679,20 @@ async def publish(actor, workspace, body):
 
         draft = item["draft"]
         audience = audience_of(draft)
+        if origin := item.get("template"):
+            from app.agentive.services.installed_profile_templates import (
+                current_template,
+            )
+
+            if (
+                not await current_template(workspace, origin)
+                or audience != origin["defaults"]["audience"]
+                or draft["tools"]
+                or draft["omissions"]
+            ):
+                raise BadRequestError(
+                    "A current installed App profile template is required"
+                )
         ceiling = await catalogue(actor, workspace, audience)
         validate_draft(draft, ceiling)
         published = item.get("published")
@@ -865,10 +924,24 @@ async def open_published_profile_with_identity(
     )
     selected = set(published["tools"]) & ceiling.keys() & actor_ceiling.keys()
 
+    from app.agentive.services.profile_tools import load_profile_operations
+    from app.services.profile_operation_runtime import current_profile_grant
+
+    operation_bindings, skill_instructions = await load_profile_operations(
+        workspace, key, published["version"]
+    )
+    selected.update(operation_bindings)
+    ceiling.update(
+        {name: declaration for name, (_, _, declaration) in operation_bindings.items()}
+    )
+
     async def authorize(current, name):
         with isolated_permissions_cache():
             if host is not None and not await host.authorize(current, name):
                 return False
+            if name in operation_bindings:
+                invocation, expected, _ = operation_bindings[name]
+                return await current_profile_grant(invocation) == expected
             return name in await catalogue(
                 current.principal_id, current.workspace_id, current.audience
             ) and name in await catalogue(
@@ -877,6 +950,8 @@ async def open_published_profile_with_identity(
 
     def handler(name):
         async def run(current, session, arguments):
+            if name in operation_bindings:
+                raise ProfileDenied("Profile operation requires a host execution scope")
             with isolated_permissions_cache():
                 result = await invoke_installed(
                     current.workspace_id,
@@ -924,6 +999,13 @@ async def open_published_profile_with_identity(
         principal_id,
         declarations={name: ceiling[name] for name in selected},
         turn_scoped=True,
+    )
+    from dataclasses import replace
+
+    binding = replace(
+        binding,
+        operation_bindings=operation_bindings,
+        skill_instructions=skill_instructions,
     )
     return binding, VoiceProfileIdentity(
         published.get("name") or "Integral AI", published.get("persona") or ""

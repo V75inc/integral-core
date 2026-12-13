@@ -14,7 +14,11 @@ from copy import deepcopy
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional
 
-from app.api.errors import BadRequestError, ResourceNotFoundError
+from app.api.errors import (
+    BadRequestError,
+    InsufficientPermissionsError,
+    ResourceNotFoundError,
+)
 from app.contracts.information import schema_revision_from_profile_version
 from app.models.edges import AUTHORED_BY, CONTAINS, IS_OF_TYPE, TAGGED_WITH
 from app.models.nodes import Entry, EntryType, OperationalModel, Tag, Track
@@ -404,10 +408,29 @@ async def _create_entry_in_track(
         provenance = provenance.model_copy(
             update={"synced_at": datetime.fromisoformat(now)}
         )
+    author_id = user_id
+    from app.models.nodes import is_profile_user_id
+
+    if actor_kind == "agent" and is_profile_user_id(actor_id or ""):
+        from app.services.profile_operation_runtime import (
+            current_invocation,
+            current_profile_grant,
+        )
+
+        invocation = await current_invocation()
+        if invocation is None:
+            raise InsufficientPermissionsError("Current profile invocation required")
+        grant = await current_profile_grant(invocation)
+        if (
+            grant.source.profile_principal_id != actor_id
+            or grant.source.manager_id != user_id
+        ):
+            raise InsufficientPermissionsError("Current profile author required")
+        author_id = actor_id
     attributes = dict(
         type_id=resolved_type_id,
         title=title,
-        author_id=user_id,
+        author_id=author_id,
         track_id=track_id,
         tags=tag_ids,
         custom_fields=validated_custom_fields,
@@ -462,7 +485,7 @@ async def _create_entry_in_track(
             )
         raise
 
-    user = await get_user_node(user_id)
+    user = await get_user_node(author_id)
     if user:
         await entry.connect(user, edge=AUTHORED_BY, authored_at=now)
 
