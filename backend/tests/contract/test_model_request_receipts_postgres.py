@@ -21,6 +21,7 @@ from app.agentive.harness.contracts import (
     PhysicalModelRequest,
     ResolvedModelRoute,
 )
+from app.agentive.harness.model_metering import load_metered_calls_for_authorized_run
 from app.agentive.harness.model_observations import (
     _record_id,
     _scope_key,
@@ -96,6 +97,26 @@ async def test_model_receipt_is_encrypted_deduplicated_and_read_from_fresh_conte
         )
         assert restored == terminal
         assert restored.usage is None
+        [fact] = await load_metered_calls_for_authorized_run(
+            run_id=scope.run_id,
+            principal_id=scope.principal_id,
+            workspace_id=scope.workspace_id,
+            thread_id=scope.thread_id,
+        )
+        assert (fact.outcome, fact.model, fact.credential_source) == (
+            "responded",
+            route.model,
+            source,
+        )
+        assert fact.cost_usd is None and fact.input_tokens is None
+        assert route.credential_ref not in fact.model_dump_json()
+        with pytest.raises(RuntimeError, match="does not match its run"):
+            await load_metered_calls_for_authorized_run(
+                run_id=scope.run_id,
+                principal_id=scope.principal_id,
+                workspace_id="another-workspace",
+                thread_id=scope.thread_id,
+            )
         with pytest.raises(RuntimeError, match="route mismatch"):
             await load_bound_model_request_observation(
                 scope=scope,
