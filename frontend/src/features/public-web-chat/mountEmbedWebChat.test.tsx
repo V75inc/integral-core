@@ -91,7 +91,7 @@ describe('detached embed production mount', () => {
       expect.objectContaining({ credentials: 'omit', body: JSON.stringify({ mode: 'resume', bootstrap_seed: seed }) }));
     expect(element.outerHTML).not.toContain(seed);
     expect(element.outerHTML).not.toContain(token);
-    expect(screen.queryByRole('button', { name: /new chat/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New chat' })).toBeEnabled();
   });
 
   it.each([
@@ -129,22 +129,24 @@ describe('detached embed production mount', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it('requires reopening after expiry instead of offering unsupported in-place rotation', async () => {
+  it('offers a document reload after expiry instead of in-place rotation', async () => {
     fetcher.mockResolvedValueOnce(reply(410, { kind: 'expired' }));
     hostConfig();
     mount();
-    expect(await screen.findByText('This chat has expired. Reopen this chat from the website to start again.'))
+    expect(await screen.findByText('This chat has expired. Reload the chat to start a new conversation.'))
       .toBeVisible();
     expect(screen.queryByRole('button', { name: /new chat/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reload chat' })).toBeEnabled();
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it('requires reopening on ambiguous bootstrap failure rather than replaying the proof', async () => {
+  it('offers a document reload on ambiguous bootstrap failure rather than replaying the proof', async () => {
     fetcher.mockRejectedValueOnce(new TypeError('ambiguous'));
     hostConfig();
     mount();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Reopen this chat from the website');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Reload the chat to try again');
     expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reload chat' })).toBeEnabled();
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });
