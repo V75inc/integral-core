@@ -155,7 +155,7 @@ the owner's existing OpenAI credential directly.
 | Voice capability | Gateway route and parity requirements |
 | --- | --- |
 | OpenAI Realtime | `/v1/realtime`. The loopback fixture uses the existing Core Realtime relay and a mock OpenAI endpoint through the locked LiteLLM Gateway. Qualify the actual provider's turn, metadata, cancellation, and audio semantics before migrating the saved profile. |
-| OpenAI GPT-Live | `/v1/live/sessions`. The documented route takes the alias in the initial `session.start` and passes Live events through. Core's installed LiteLLM 1.101.4 Gateway has no Live route. Preserve the separate Live adapter and qualify its timing, completed turn boundaries and work continuations on an upgraded Gateway. [GPT-Live guide](https://docs.litellm.ai/docs/live_sessions) |
+| OpenAI GPT-Live | `/v1/live/sessions`. The documented route takes the alias in the initial `session.start` and passes Live events through. Gateway 1.113.1 can relay Core's session start, audio, client delegation and finalization against a loopback provider. Qualify timing, completed turn boundaries and work continuations against a live provider before enabling a Gateway route. [GPT-Live guide](https://docs.litellm.ai/docs/live_sessions) |
 | xAI Grok Voice 3.0 | xAI lists `grok-voice-3.0`. Qualify this exact ID and its session update, transcript, interruption and tool results through `/v1/realtime`. The LiteLLM xAI guide lists other IDs and a moving alias. [xAI model reference](https://docs.x.ai/developers/pricing) · [LiteLLM xAI guide](https://docs.litellm.ai/docs/providers/xai_realtime) |
 | Gemini Live and Vertex AI | `/v1/realtime` with event translation. Gemini uses a Google AI Studio API key, and Vertex uses Google Cloud credentials, project and location. Gateway tool definitions may need to arrive during initial setup. Vertex ignores later session updates and response creation. Prove audio format, caption boundaries, interruption and tool sequencing before reusing Core's Realtime relay. [Gemini guide](https://docs.litellm.ai/docs/providers/google_ai_studio/realtime) · [Vertex guide](https://docs.litellm.ai/docs/providers/vertex_realtime) |
 | Streaming speech-to-text | OpenAI's `gpt-live-transcribe` uses Realtime transcription intent. Core's dictation already mints a short-lived transcription secret and connects the browser over WebRTC. Migration needs equivalent short-lived token scope, safety headers, language parameters and model-specific turn detection. [LiteLLM Realtime guide](https://docs.litellm.ai/docs/realtime) |
@@ -164,7 +164,7 @@ the owner's existing OpenAI credential directly.
 The qualification scripts run the production browser call entry point with a
 fresh Core data store, normal sign-in, and loopback-only synthetic voice I/O.
 From an isolated checkout, install Core's locked dependencies and install
-`litellm[proxy]==1.101.4` in a separate Python environment. Configure the
+`litellm[proxy]==1.113.1` in a separate Python environment. Configure the
 Gateway to listen on `127.0.0.1:19418` with:
 
 ```yaml
