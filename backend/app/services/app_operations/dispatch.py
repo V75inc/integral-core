@@ -266,14 +266,23 @@ async def _prepare_app_operation(
     if actor_subject.kind not in {"human", "agent", "connector"}:
         raise InsufficientPermissionsError(message="Unsupported operation actor")
     if is_profile_user_id(actor_subject.id):
-        # Named non-login profile principals have their own bounded query
-        # surface. The generic App operation actor contract is not yet bound
-        # to a current profile publication, selected operation and requester
-        # approval/consent. Do not reinterpret a profile principal as either
-        # a human or an ordinary delegated service actor on this path.
-        raise InsufficientPermissionsError(
-            message="Named profile App operation unavailable"
+        from app.services.profile_operation_runtime import current_invocation
+
+        # An unbound named profile cannot use generic dispatch. Only the
+        # trusted current host or canonical approval replay may bind this
+        # exact operation; operation_read_principal then rechecks the grant
+        # and its non-login subject before selecting an issuer audience.
+        invocation = (
+            await current_invocation() if actor_subject.kind == "agent" else None
         )
+        if invocation is None or (
+            invocation.workspace,
+            invocation.app,
+            invocation.operation,
+        ) != (workspace_id, app_id, str(operation_key or "").strip()):
+            raise InsufficientPermissionsError(
+                message="Named profile App operation unavailable"
+            )
     try:
         execution_scope = ExecutionScope.create(
             principal_id=actor_subject.id,

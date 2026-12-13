@@ -221,7 +221,9 @@ async def test_profile_operation_modes(
     from app.schemas.policy import Subject
     from app.services.app_operations.dispatch import invoke_app_operation
 
-    with pytest.raises(AuthorizationUnavailableError):
+    with pytest.raises(
+        InsufficientPermissionsError, match="Named profile App operation unavailable"
+    ):
         await invoke_app_operation(
             user_id=test_user.id,
             subject=Subject(
