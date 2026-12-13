@@ -201,6 +201,9 @@ async def resolve_action_payload(
             "_bundle_slug"
         ):
             raise BadRequestError(message="Operation target resolver unavailable")
+        from app.services.profile_operation_runtime import current_invocation
+
+        invocation = await current_invocation()
         readonly_context = OperationContext(
             user_id=user_id,
             workspace_id=workspace_id,
@@ -209,6 +212,7 @@ async def resolve_action_payload(
             scope=f"operation:{app_id}:{operation_key}",
             bundle_slug=str(spec.get("_bundle_slug") or ""),
             read_only=True,
+            requester=copy.deepcopy(invocation.requester) if invocation else None,
         )
         resolved = await run_tool(resolver_spec, original_body, readonly_context)
         declared_keys = {target["input"] for target in authorization.get("targets", [])}
@@ -523,7 +527,14 @@ async def invoke_app_operation(
         async with operation_principal.admit():
             await result_context.admit(result)
 
-    request_hash = hash_request_payload(original_body)
+    from app.services.profile_operation_runtime import current_invocation
+
+    profile_invocation = await current_invocation()
+    request_hash = hash_request_payload(
+        {"input": original_body, "profile_invocation": profile_invocation.binding()}
+        if profile_invocation
+        else original_body
+    )
     idem_key = str(idempotency_key or "").strip()
     # Execution class, not a default policy action, determines whether a
     # declared capability can produce an effect.  A command that omitted its
@@ -579,6 +590,9 @@ async def invoke_app_operation(
         correlation_id=correlation_id,
         deferred_change_events=[] if is_durable_command else None,
         read_only=operation_kind in _READ_KINDS,
+        requester=(
+            copy.deepcopy(profile_invocation.requester) if profile_invocation else None
+        ),
     )
 
     tool_key = str(spec.get("tool") or "").strip()
@@ -640,9 +654,9 @@ async def invoke_app_operation(
                 output = await invoke_handler()
             else:
                 try:
-                    output = await asyncio.wait_for(
-                        invoke_handler(), timeout=timeout_seconds
-                    )
+                    # Keep the task-bound operation permit in the executing task.
+                    async with asyncio.timeout(timeout_seconds):
+                        output = await invoke_handler()
                 except asyncio.TimeoutError as exc:
                     raise BadRequestError(
                         message=f"read operation {key!r} exceeded its timeout",
@@ -885,3 +899,60 @@ async def sync_app_operations_from_manifest(
     )
     unregister_app_operations(workspace_id, app_id)
     register_app_operations(workspace_id, app_id, bundle_slug, ops)
+
+
+async def prepare_managed_profile_operation(
+    *,
+    workspace_id: str,
+    profile_key: str,
+    app_id: str,
+    capability_key: str,
+    resolved_payload: dict,
+):
+    """Private delegated-function preflight. Never an effect permit or a visitor API.
+
+    Accept one root. Core, not the caller, expands its signed dependency path.
+    A composite command needs its own orchestrator. Do not select a convenient
+    child or skip the rest. No target resolution under another user's identity.
+    """
+    from app.agentive.services import profile_management
+    from app.agentive.services.profile_capability_settings import _load
+    from app.agentive.services.profile_grants import _candidate, _enabled
+    from app.services.app_operation_authority import managed_operation_decision
+
+    if not _enabled(workspace_id):
+        raise InsufficientPermissionsError("Managed profile permissions unavailable")
+    config = await profile_management.record(workspace_id)
+    saved = (
+        config.profile_operation_grants.get(profile_key, {}).get("apps", {}).get(app_id)
+        if config
+        else None
+    )
+    if not saved or capability_key not in saved["contracts"]:
+        raise InsufficientPermissionsError("Current managed capability required")
+    _, _, rows, binding = await _load(
+        saved["issuer"], workspace_id, _candidate(config, profile_key, app_id)
+    )
+    if binding != saved["source"]:
+        raise InsufficientPermissionsError("Profile selection changed")
+    operation = capability_key
+    path: list[str] = []
+    while rows[operation]["type"] == "skill":
+        dependencies = rows[operation]["dependencies"]
+        if len(dependencies) != 1 or operation in path or len(path) >= 32:
+            raise InsufficientPermissionsError("One exact command path required")
+        path.append(operation)
+        operation = dependencies[0]
+    if rows[operation]["type"] != "direct":
+        raise InsufficientPermissionsError("Direct App command required")
+    grant = await managed_operation_decision(
+        workspace_id=workspace_id,
+        profile_key=profile_key,
+        app_id=app_id,
+        operation_key=operation,
+        resolved_payload=copy.deepcopy(resolved_payload),
+        skill_path=tuple(path),
+    )
+    if grant.revision != saved["revision"] or grant.source.revision != config.revision:
+        raise InsufficientPermissionsError("Profile authorization changed")
+    return grant

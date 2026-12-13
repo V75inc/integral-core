@@ -58,17 +58,21 @@ def compute_bundle_payload(bundle_dir: Path) -> bytes:
 def verify_bundle_signature(
     bundle_dir: Path,
     pubkey_b64: Optional[str],
+    *,
+    require_signature: bool = False,
 ) -> SignatureResult:
     """Verify the Ed25519 signature attached to ``bundle_dir``.
 
     Dev mode (no ``pubkey_b64``) and packages without Python/native UI short-circuit
-    to ``verified=True`` per Spec §11; everything else requires a
-    valid ``signature.bin``.
+    to ``verified=True`` per Spec §11 unless a new declaration explicitly
+    requires signed provenance. Other bundles require a valid signature.bin.
     """
     if not pubkey_b64:
         return SignatureResult(True, "dev_mode")
-    if not _bundle_ships_python(bundle_dir) and not any(
-        (bundle_dir / "ui").rglob("*.mjs")
+    if (
+        not require_signature
+        and not _bundle_ships_python(bundle_dir)
+        and not any((bundle_dir / "ui").rglob("*.mjs"))
     ):
         return SignatureResult(True, "no_python")
     sig_path = bundle_dir / _SIGNATURE_FILENAME

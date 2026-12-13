@@ -271,3 +271,15 @@ grant separately. Store the grant and session token on the developer's server.
 Send text of up to 1,000 characters and an ID matching `[A-Za-z0-9_-]{1,128}`.
 An expired or revoked bearer returns 401. The host rejects browser-origin and
 cookie headers. The website launcher uses the embed transport instead.
+
+### Publishing illustrations in the standalone visitor build
+
+Supply `WEB_CHAT_PUBLIC_IMAGES_DIR` to `npm run build:web-chat` with a directory
+containing only JPEGs approved for public distribution. Use lowercase ASCII
+names with digits or hyphens and a `.jpg` suffix. The build embeds up to 2 MiB of
+images in its integrity-checked script. An App can return Markdown such as
+`![Example illustration](/web-chat-media/example.jpg)`. Only reviewed names
+resolve, and the browser makes no request to an attachment service. Everyone
+with access to the public build can obtain these images. Rebuild and redeploy
+the visitor assets to add or withdraw files. Omitting the setting builds a chat
+with no published images.

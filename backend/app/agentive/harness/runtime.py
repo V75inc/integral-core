@@ -128,8 +128,12 @@ def build_native_runtime(
                     "Installed profile requires its own capability source"
                 )
             tools = build_connection_profile_tools(
-                connection_profile, connection_profile.declarations
+                connection_profile,
+                connection_profile.declarations,
+                event_id=scope.run_id,
             )
+        if connection_profile.skill_instructions:
+            instructions += "\n\n" + connection_profile.skill_instructions
         if connection_profile.audience == "public":
             if (
                 skill_directories

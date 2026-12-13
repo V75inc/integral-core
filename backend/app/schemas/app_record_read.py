@@ -17,6 +17,13 @@ class AppRecordRead(BaseModel):
     track_key: str = Field(default="", max_length=160)
     entry_type: str = Field(default="", max_length=160)
     filters: dict[str, Any] = Field(default_factory=dict, max_length=20)
+    include_values: dict[
+        str,
+        Annotated[
+            list[Annotated[str, Field(min_length=1, max_length=120)]],
+            Field(min_length=1, max_length=50),
+        ],
+    ] = Field(default_factory=dict, max_length=5)
     exclude_values: dict[str, list[str | int | bool]] = Field(
         default_factory=dict, max_length=5
     )

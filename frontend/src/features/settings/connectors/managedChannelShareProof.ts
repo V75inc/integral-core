@@ -50,7 +50,11 @@ function safeFullPageUrl(raw: unknown): string | null {
     const host = url.hostname.replace(/\.$/, '');
     const loopback = host === 'localhost' || host.endsWith('.localhost') || host.startsWith('127.') ||
       host === '[::1]' || host === '0.0.0.0';
-    if (url.protocol !== 'https:' || !host || loopback || url.username || url.password ||
+    // A local QA build may display its one pinned TLS visitor origin from local Settings.
+    const localPreview = url.origin === import.meta.env.VITE_LOCAL_WEB_CHAT_VISITOR_ORIGIN &&
+      host.endsWith('.localhost') &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+    if (url.protocol !== 'https:' || !host || (loopback && !localPreview) || url.username || url.password ||
         url.search || url.hash || url.port === '0' || url.href !== raw ||
         !/^\/chat\/[A-Za-z0-9_-]{1,128}$/.test(url.pathname)) return null;
     return url.href;

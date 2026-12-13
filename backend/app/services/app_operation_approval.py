@@ -21,12 +21,19 @@ async def app_approval_binding(
     workspace_id: str,
     original_input: dict,
     idempotency_key: str,
+    profile_invocation: dict | None = None,
 ) -> dict:
     """Bind the current canonical definition and exact original selector input."""
     app, row = await current_definition(app_id)
     if app["context"].get("workspace_id") != workspace_id:
         raise AuthorizationUnavailableError()
+    if profile_invocation is None:
+        from app.services.profile_operation_runtime import current_invocation
+
+        current = await current_invocation()
+        profile_invocation = current.binding() if current else None
     return {
+        **({"profile_invocation": profile_invocation} if profile_invocation else {}),
         "version": 1,
         "app_id": app_id,
         "operation_key": operation_key,
@@ -45,7 +52,7 @@ async def validate_app_approval(
     binding = data.get("app_operation")
     if (
         not isinstance(binding, dict)
-        or set(binding)
+        or set(binding) - {"profile_invocation"}
         != {
             "version",
             "app_id",
@@ -88,6 +95,7 @@ async def validate_app_approval(
         binding["workspace_id"],
         binding["original_input"],
         binding["idempotency_key"],
+        profile_invocation=binding.get("profile_invocation"),
     )
     if current != binding:
         raise AuthorizationUnavailableError()

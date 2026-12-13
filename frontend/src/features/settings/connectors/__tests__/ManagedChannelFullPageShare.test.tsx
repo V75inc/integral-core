@@ -119,6 +119,27 @@ describe('detached managed full-page sharing', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
+  it('accepts only the pinned TLS visitor origin in local QA Settings', () => {
+    const local = 'https://visitor.localhost:9443';
+    const decode = (origin: string) => decodeAuthorizedManagedShare({
+      ...wire, full_page_url: origin + '/chat/reference',
+    }, owner).state;
+    try {
+      vi.stubGlobal('location', new URL('http://127.0.0.1:9067'));
+      vi.stubEnv('VITE_LOCAL_WEB_CHAT_VISITOR_ORIGIN', '');
+      expect(decode(local)).toBe('unavailable');
+      vi.stubEnv('VITE_LOCAL_WEB_CHAT_VISITOR_ORIGIN', local);
+      expect(decode(local)).toBe('verified');
+      expect(decode('https://other.localhost:9443')).toBe('unavailable');
+      expect(decode('https://visitor.localhost:9444')).toBe('unavailable');
+      vi.stubGlobal('location', new URL('https://staff.example.org'));
+      expect(decode(local)).toBe('unavailable');
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it.each([
     null, true, {}, '/chat/abc', '//foreign.example.invalid/chat/abc',
     'http://qualified-visitor.example.invalid/chat/a',

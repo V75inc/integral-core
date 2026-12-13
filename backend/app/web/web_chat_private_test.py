@@ -209,6 +209,7 @@ def create_web_chat_private_test_router(
         "/agentive/managed-channels/{slug}/test",
         send_test,
         ["POST"],
+        auth=True,
         include_in_schema=False,
     )
     detached = BaseRouter().router

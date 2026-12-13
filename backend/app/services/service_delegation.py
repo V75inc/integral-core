@@ -3,6 +3,7 @@
 from typing import Any
 
 from app.middleware.permissions_cache import isolated_permissions_cache
+from app.models.nodes import is_profile_user_id
 from app.schemas.policy import Resource, Subject
 from app.services.permissions import get_user_node
 from app.services.policy_registry import _resolve_subject_node
@@ -85,6 +86,23 @@ async def policy_delegation_allowed(
             raise AuthorizationUnavailableError()
         if not await _subject_contract(subject, actor_row):
             return False
+        from app.models.nodes import is_profile_user_id
+
+        if subject.kind == "agent" and is_profile_user_id(subject.id):
+            from app.services.access_delegation import action_decision
+            from app.services.profile_operation_runtime import profile_policy_allowed
+
+            if not await profile_policy_allowed(policy, subject, action, resource):
+                return False
+            bound_app, operation_key = action[4:].rsplit(":", 1)
+            return (
+                await action_decision(
+                    principal_id=issuer.id,
+                    app_id=bound_app,
+                    operation_key=operation_key,
+                    payload=payload,
+                )
+            ).allowed
         actor_body = actor_row["context"]
         if actor_body.get("is_active") is not True and subject.kind == "agent":
             return False
@@ -291,9 +309,32 @@ async def delegated_principal_ids(subject: Subject) -> tuple[str, ...]:
     database = get_default_context().database
     row = await primary_node_record(database, type(node), node.id)
     if row is None or (
-        subject.kind == "agent" and row["context"].get("is_active") is not True
+        subject.kind == "agent"
+        and not is_profile_user_id(subject.id)
+        and row["context"].get("is_active") is not True
     ):
         raise AuthorizationUnavailableError()
+    if subject.kind == "agent" and is_profile_user_id(subject.id):
+        from app.agentive.services import profile_management
+
+        if not await _subject_contract(subject, row):
+            raise AuthorizationUnavailableError()
+        # This function selects lock participants, not execution authority. The
+        # approval executor calls it before establishing its replay context.
+        # Current grants bound the set without scanning retired policy history.
+        config = await profile_management.record(row["context"]["service_workspace_id"])
+        grants = config.profile_operation_grants.get(
+            row["context"]["service_profile_key"], {}
+        ).get("apps", {})
+        issuers = set()
+        for grant in grants.values():
+            if grant.get("subject") != subject.id:
+                raise AuthorizationUnavailableError()
+            issuer = await get_user_node(grant.get("issuer", ""))
+            if issuer is None:
+                raise AuthorizationUnavailableError()
+            issuers.add(issuer.id)
+        return tuple(sorted(issuers))
     edges = await database.find(
         "edge", {"source": node.id, "entity": HAS_POLICY._entity_name()}, limit=257
     )
@@ -327,7 +368,9 @@ async def delegated_subject_record(subject: Subject) -> tuple[type, str, str]:
         raise AuthorizationUnavailableError()
     row = await primary_node_record(get_default_context().database, type(node), node.id)
     if row is None or (
-        subject.kind == "agent" and row["context"].get("is_active") is not True
+        subject.kind == "agent"
+        and not is_profile_user_id(subject.id)
+        and row["context"].get("is_active") is not True
     ):
         raise AuthorizationUnavailableError()
     if not await _subject_contract(subject, row):
@@ -342,6 +385,10 @@ async def _subject_contract(subject: Subject, row: dict) -> bool:
     from app.agentive.edges import HAS_AGENT_CONFIG, HAS_ORG_AGENT, OWNS
     from app.models.edges import CONTAINS, HAS_CONNECTOR
 
+    if subject.kind == "agent" and is_profile_user_id(subject.id):
+        from app.services.profile_operation_runtime import profile_subject_current
+
+        return await profile_subject_current(subject, row)
     body = row["context"]
     database = get_default_context().database
     if subject.kind == "agent":

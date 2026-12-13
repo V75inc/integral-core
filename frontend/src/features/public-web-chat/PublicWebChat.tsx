@@ -177,7 +177,14 @@ function convertVisitorMessage(message: VisitorMessage): ThreadMessageLike {
   };
 }
 
+declare const __PUBLIC_CHAT_IMAGES__: Readonly<Record<string, string>>;
+function publishedImage(reference: string): string | undefined {
+  if (!/^\/web-chat-media\/[a-z0-9][a-z0-9-]{0,79}\.jpg$/.test(reference)) return undefined;
+  return typeof __PUBLIC_CHAT_IMAGES__ === 'undefined' ? undefined : __PUBLIC_CHAT_IMAGES__[reference];
+}
+
 function safeVisitorLink(value: string, key: string): string | undefined {
+  if (key === 'src') return publishedImage(value) ? value : undefined;
   if (key !== 'href') return undefined;
   try {
     const url = new URL(value);
@@ -190,7 +197,12 @@ function safeVisitorLink(value: string, key: string): string | undefined {
 }
 
 const visitorMarkdownComponents = {
-  img: ({ alt }: { alt?: string }) => alt ? <span>{alt}</span> : null,
+  img: ({ alt, src }: { alt?: string; src?: string }) => {
+    const image = src && publishedImage(src);
+    return image
+      ? <img src={image} alt={alt || 'Illustration'} className="my-2 block h-auto max-h-80 max-w-full rounded-md object-contain" />
+      : alt ? <span>{alt}</span> : null;
+  },
   a: ({ href, children }: { href?: string; children?: React.ReactNode }) => href
     ? <a className="text-primary underline" href={href} target="_blank" rel="noopener noreferrer">{children}</a>
     : <span>{children}</span>,
