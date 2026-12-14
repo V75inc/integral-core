@@ -8,18 +8,76 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime
 from decimal import Decimal
-from typing import Iterable
 
 from pydantic import BaseModel, ConfigDict
 
-from app.agentive.harness.contracts import PhysicalModelRequest
+from app.agentive.harness.contracts import (
+    PhysicalModelRequest,
+    PublicWebChatMeteringScope,
+)
 from app.agentive.harness.jvspatial_store import HarnessPersistenceError
 from app.agentive.harness.model_observations import (
     list_run_model_request_observations,
     summarize_model_usage,
 )
+
+_web_chat_scope: ContextVar[tuple[str, PublicWebChatMeteringScope] | None] = ContextVar(
+    "public_web_chat_metering", default=None
+)
+
+
+@contextmanager
+def bind_public_web_chat_metering(
+    *,
+    workspace_id: str,
+    profile_key: str,
+    provision_id: str,
+    visitor_id: str,
+    event_id: str,
+) -> Iterator[None]:
+    """Bind once at the admitted host, outside the plaintext model port."""
+
+    def key(domain: str, *parts: str) -> str:
+        data = json.dumps(
+            [domain, workspace_id, profile_key, *parts],
+            ensure_ascii=True,
+            separators=(",", ":"),
+        )
+        return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+    # The authenticated Web Chat visitor ID is a random 256-bit token, never
+    # an email, phone number, or IP address. Include the widget provision to
+    # avoid linking visitors between separately configured surfaces.
+    user_key = key("integral:webchat-user:v1", provision_id, visitor_id)
+    scope = PublicWebChatMeteringScope(
+        profile_key=profile_key,
+        user_key=user_key,
+        interaction_key=key("integral:webchat-interaction:v1", user_key, event_id),
+    )
+    token = _web_chat_scope.set((workspace_id, scope))
+    try:
+        yield
+    finally:
+        _web_chat_scope.reset(token)
+
+
+def current_public_web_chat_metering(
+    *, workspace_id: str, profile_key: str
+) -> PublicWebChatMeteringScope | None:
+    """Read only from an independently verified host route."""
+    bound = _web_chat_scope.get()
+    if bound is None:
+        return None
+    if bound[0] != workspace_id or bound[1].profile_key != profile_key:
+        raise HarnessPersistenceError(
+            "Web Chat metering scope does not match model route"
+        )
+    return bound[1]
 
 
 class MeteredModelCall(BaseModel):
@@ -32,9 +90,11 @@ class MeteredModelCall(BaseModel):
     provider: str
     model: str
     credential_source: str | None
+    web_chat: PublicWebChatMeteringScope | None = None
     dispatched_at: datetime
     outcome: str
     input_tokens: int | None
+    cached_input_tokens: int | None = None
     output_tokens: int | None
     cost_usd: Decimal | None
     cost_source: str | None
@@ -67,7 +127,13 @@ def project_metered_calls(
         if (
             len(
                 {
-                    (t.credential_source, t.credential_ref, t.attempt, t.dispatched_at)
+                    (
+                        t.credential_source,
+                        t.credential_ref,
+                        t.attempt,
+                        t.dispatched_at,
+                        t.scope.public_web_chat_metering,
+                    )
                     for t in transitions
                 }
             )
@@ -91,6 +157,30 @@ def project_metered_calls(
             ),
             default=None,
         )
+        # Cache hits are a subset of prompt tokens, never additional usage.
+        # Take them from the same observation as the selected prompt count
+        # rather than joining an old stream snapshot to a later final count.
+        prompt_evidence = max(
+            (
+                t
+                for t in transitions
+                if t.usage is not None and t.usage.input_tokens is not None
+            ),
+            key=lambda t: (
+                t.outcome == "responded" and bool(t.usage.complete),
+                t.observed_at or t.dispatched_at,
+                t.outcome == "responded",
+            ),
+            default=None,
+        )
+        cached = None
+        if prompt_evidence is not None:
+            measured = prompt_evidence.usage
+            if (
+                measured.cached_input_tokens is not None
+                and measured.cached_input_tokens <= measured.input_tokens
+            ):
+                cached = measured.cached_input_tokens
         rows.append(
             MeteredModelCall(
                 call_key=key,
@@ -98,6 +188,7 @@ def project_metered_calls(
                 provider=latest.provider,
                 model=latest.model,
                 credential_source=latest.credential_source,
+                web_chat=latest.scope.public_web_chat_metering,
                 dispatched_at=latest.dispatched_at,
                 outcome=(
                     "responded" if usage.completed_request_count else latest.outcome
@@ -107,6 +198,7 @@ def project_metered_calls(
                     if usage.input_token_request_count
                     else None
                 ),
+                cached_input_tokens=cached,
                 output_tokens=(
                     usage.reported_output_tokens
                     if usage.output_token_request_count

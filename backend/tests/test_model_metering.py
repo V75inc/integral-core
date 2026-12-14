@@ -1,6 +1,6 @@
 """Unit proofs for the Core model-metering consumer contract."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -35,7 +35,7 @@ def intent():
         credential_source="platform",
         credential_ref="private-credential-ref",
         outcome="dispatch_intent",
-        dispatched_at=datetime(2026, 12, 13, tzinfo=timezone.utc),
+        dispatched_at=datetime(2026, 12, 13, tzinfo=UTC),
     )
 
 
@@ -93,3 +93,94 @@ def test_failed_request_with_usage_retains_cost_but_stays_incomplete():
     assert fact.outcome == "failed"
     assert fact.cost_usd == Decimal("0.001")
     assert fact.output_tokens is None and not fact.cost_complete
+
+
+def test_cached_prompt_tokens_are_a_subset_of_the_final_snapshot():
+    dispatch = intent()
+    early = dispatch.model_copy(
+        update={
+            "outcome": "outcome_unknown",
+            "observed_at": dispatch.dispatched_at + timedelta(seconds=1),
+            "usage": ModelUsageObservation(
+                input_tokens=900,
+                cached_input_tokens=700,
+                cost_source="unavailable",
+                complete=False,
+            ),
+        }
+    )
+    final = dispatch.model_copy(
+        update={
+            "outcome": "responded",
+            "observed_at": dispatch.dispatched_at + timedelta(seconds=2),
+            "usage": ModelUsageObservation(
+                input_tokens=1_000,
+                cached_input_tokens=800,
+                output_tokens=200,
+                cost_source="unavailable",
+                complete=True,
+            ),
+        }
+    )
+    [fact] = project_metered_calls([early, final, dispatch, final], workspace_id="ws")
+    assert (fact.input_tokens, fact.cached_input_tokens, fact.output_tokens) == (
+        1_000,
+        800,
+        200,
+    )
+    assert fact.cost_usd is None and not fact.cost_complete
+
+    impossible = final.model_copy(
+        update={"usage": final.usage.model_copy(update={"cached_input_tokens": 1_001})}
+    )
+    [fact] = project_metered_calls([early, impossible, dispatch], workspace_id="ws")
+    assert fact.input_tokens == 1_000 and fact.cached_input_tokens is None
+
+
+def test_web_chat_attribution_is_bound_to_route_and_excludes_raw_identifiers():
+    from app.agentive.harness.model_metering import (
+        bind_public_web_chat_metering,
+        current_public_web_chat_metering,
+    )
+
+    def scope(event="private-event", provision="private-provision"):
+        return bind_public_web_chat_metering(
+            workspace_id="ws",
+            profile_key="tris",
+            provision_id=provision,
+            visitor_id="private-visitor",
+            event_id=event,
+        )
+
+    def current():
+        return current_public_web_chat_metering(workspace_id="ws", profile_key="tris")
+
+    assert current() is None
+    with scope():
+        original = current()
+        with pytest.raises(HarnessPersistenceError):
+            current_public_web_chat_metering(workspace_id="other", profile_key="tris")
+        with pytest.raises(HarnessPersistenceError):
+            current_public_web_chat_metering(workspace_id="ws", profile_key="other")
+        with scope("next-event"):
+            assert original.user_key == current().user_key
+            assert original.interaction_key != current().interaction_key
+        assert current() == original
+        with scope(provision="another-widget"):
+            assert original.user_key != current().user_key
+        dispatch = intent()
+        attributed_scope = HarnessExecutionScope.model_validate(
+            {
+                **dispatch.scope.model_dump(),
+                "connection_audience": "public",
+                "connection_scope_key": "a" * 64,
+                "public_web_chat_metering": original,
+            }
+        )
+        dispatch = dispatch.model_copy(update={"scope": attributed_scope})
+        [row] = project_metered_calls([dispatch, dispatch], workspace_id="ws")
+        assert row.web_chat == original
+        assert "private-" not in row.model_dump_json()
+    assert current() is None
+    with scope():
+        assert current() == original

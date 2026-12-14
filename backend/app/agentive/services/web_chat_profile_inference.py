@@ -330,16 +330,25 @@ class FullPageWebChatProfileInference:
                 session.conversation.provision.provision_id,
             )
             runtime_started_ns = monotonic_ns()
-            reply = _text(
-                await profile_reply(
-                    requester,
-                    WebChatModelInput(_SYSTEM, persona, history, visitor_text),
-                    admitted,
-                    self._complete,
-                    event_id=event_id,
-                ),
-                _MAX_REPLY,
-            )
+            from app.agentive.harness.model_metering import bind_public_web_chat_metering
+
+            with bind_public_web_chat_metering(
+                workspace_id=requester.workspace,
+                profile_key=requester.profile,
+                provision_id=requester.provision,
+                visitor_id=requester.identifier,
+                event_id=event_id,
+            ):
+                reply = _text(
+                    await profile_reply(
+                        requester,
+                        WebChatModelInput(_SYSTEM, persona, history, visitor_text),
+                        admitted,
+                        self._complete,
+                        event_id=event_id,
+                    ),
+                    _MAX_REPLY,
+                )
             runtime_ms = (monotonic_ns() - runtime_started_ns) // 1_000_000
             # Finishing rechecks authority, then consumes the existing fence.
             elapsed_ms = (monotonic_ns() - started_ns) // 1_000_000
