@@ -2,6 +2,8 @@
 
 from jvspatial.core import Object
 
+from app.models.indexing import attribute
+
 
 class WebChatTurnReceipt(Object):
     """A private turn reservation and its optional, write-once encrypted reply."""
@@ -17,3 +19,6 @@ class WebChatTurnReceipt(Object):
     analytics_profile_key: str = ""
     analytics_server_ms: int | None = None
     analytics_runtime_ms: int | None = None
+    analytics_bucket: str = attribute(default="", indexed=True)
+    analytics_user_key: str = ""
+    analytics_interaction_key: str = ""

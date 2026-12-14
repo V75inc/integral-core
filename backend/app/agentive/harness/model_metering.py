@@ -41,7 +41,8 @@ def bind_public_web_chat_metering(
     provision_id: str,
     visitor_id: str,
     event_id: str,
-) -> Iterator[None]:
+    conversation_id: str = "",
+) -> Iterator[PublicWebChatMeteringScope]:
     """Bind once at the admitted host, outside the plaintext model port."""
 
     def key(domain: str, *parts: str) -> str:
@@ -59,11 +60,13 @@ def bind_public_web_chat_metering(
     scope = PublicWebChatMeteringScope(
         profile_key=profile_key,
         user_key=user_key,
-        interaction_key=key("integral:webchat-interaction:v1", user_key, event_id),
+        interaction_key=key(
+            "integral:webchat-interaction:v1", user_key, conversation_id, event_id
+        ),
     )
     token = _web_chat_scope.set((workspace_id, scope))
     try:
-        yield
+        yield scope
     finally:
         _web_chat_scope.reset(token)
 

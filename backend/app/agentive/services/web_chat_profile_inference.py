@@ -330,7 +330,9 @@ class FullPageWebChatProfileInference:
                 session.conversation.provision.provision_id,
             )
             runtime_started_ns = monotonic_ns()
-            from app.agentive.harness.model_metering import bind_public_web_chat_metering
+            from app.agentive.harness.model_metering import (
+                bind_public_web_chat_metering,
+            )
 
             with bind_public_web_chat_metering(
                 workspace_id=requester.workspace,
@@ -338,7 +340,8 @@ class FullPageWebChatProfileInference:
                 provision_id=requester.provision,
                 visitor_id=requester.identifier,
                 event_id=event_id,
-            ):
+                conversation_id=session.conversation.external_conversation_id,
+            ) as reporting:
                 reply = _text(
                     await profile_reply(
                         requester,
@@ -353,7 +356,7 @@ class FullPageWebChatProfileInference:
             # Finishing rechecks authority, then consumes the existing fence.
             elapsed_ms = (monotonic_ns() - started_ns) // 1_000_000
             timing = (
-                WebChatTiming(elapsed_ms, runtime_ms)
+                WebChatTiming(elapsed_ms, runtime_ms, reporting)
                 if elapsed_ms <= 86_400_000
                 else None
             )

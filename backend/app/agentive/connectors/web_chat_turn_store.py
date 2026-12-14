@@ -22,6 +22,7 @@ from app.agentive.connectors.web_chat_turn import (
     WebChatTiming,
     WebChatUnavailable,
 )
+from app.agentive.harness.model_observations import web_chat_metering_bucket
 from app.models.web_chat_turn_receipt import WebChatTurnReceipt
 from app.services.credential_crypto import (
     CIPHER_PREFIX_V1,
@@ -233,6 +234,9 @@ class JvSpatialWebChatTurnStore:
             or key.conversation.provision != assignment.provision
         ):
             return False
+        reporting = timing.reporting if timing is not None else None
+        if reporting is not None and reporting.profile_key != assignment.profile_key:
+            return False
         record_id = _record_id(key)
         try:
             document = await self._database.get("object", record_id)
@@ -272,6 +276,18 @@ class JvSpatialWebChatTurnStore:
                                 "context.analytics_runtime_ms": timing.profile_ms,
                             }
                             if timing is not None
+                            else {}
+                        ),
+                        **(
+                            {
+                                "context.analytics_bucket": web_chat_metering_bucket(
+                                    assignment.provision.workspace_id,
+                                    assignment.profile_key,
+                                ),
+                                "context.analytics_user_key": reporting.user_key,
+                                "context.analytics_interaction_key": reporting.interaction_key,
+                            }
+                            if reporting is not None
                             else {}
                         ),
                         "context.history_completed_at": datetime.now(

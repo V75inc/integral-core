@@ -123,9 +123,18 @@ def turn(monkeypatch):
 
 async def test_one_dispatched_turn_replays_exact_receipt_and_never_passes_scope(turn):
     """Only the durable owner uses the bounded, text-only model port."""
+    from app.agentive.harness.model_metering import current_public_web_chat_metering
+
     started, release = asyncio.Event(), asyncio.Event()
+    bindings = []
 
     async def complete(payload):
+        bindings.append(
+            current_public_web_chat_metering(
+                workspace_id=turn.session.scope.workspace_id,
+                profile_key=turn.session.scope.profile_key,
+            )
+        )
         started.set()
         await release.wait()
         return "Saved answer."
@@ -143,6 +152,8 @@ async def test_one_dispatched_turn_replays_exact_receipt_and_never_passes_scope(
     assert await turn.runner.submit("event", "<plain>\r\nquestion") == original_result
     assert turn.store.finishes == 1
     turn.model.assert_awaited_once()
+    assert len(bindings) == 1 and bindings[0] is not None
+    assert bindings[0].channel == "web_chat"
     payload = turn.model.await_args.args[0]
     assert isinstance(payload, WebChatModelInput)
     assert {field.name for field in fields(payload)} == {
@@ -161,7 +172,27 @@ async def test_one_dispatched_turn_replays_exact_receipt_and_never_passes_scope(
 async def test_measurement_commits_once_with_receipt(
     turn, postgres_raw_db, monkeypatch
 ):
-    from app.agentive.services.web_chat_analytics import recent_completed_timings
+    from datetime import UTC, datetime, timedelta
+
+    from app.agentive.harness.model_metering import current_public_web_chat_metering
+    from app.agentive.services.web_chat_analytics import (
+        recent_completed_timings,
+        replay_completed_interactions,
+    )
+
+    bindings = []
+
+    async def model(payload):
+        bindings.append(
+            current_public_web_chat_metering(
+                workspace_id=turn.session.scope.workspace_id,
+                profile_key=turn.session.scope.profile_key,
+            )
+        )
+        return "Yes, we deliver there."
+
+    turn.model.side_effect = model
+    start = datetime.now(UTC) - timedelta(seconds=1)
 
     monkeypatch.setenv("INTEGRAL_CREDENTIAL_ENC_KEY", "8a" * 32)
     runner = FullPageWebChatProfileInference(
@@ -181,6 +212,22 @@ async def test_measurement_commits_once_with_receipt(
         "items": [],
         "coverage": "no_measurements",
     }
+
+    selectors = {
+        "workspace_id": "workspace",
+        "profile_key": turn.session.scope.profile_key,
+        "since": start,
+        "until": datetime.now(UTC) + timedelta(seconds=1),
+    }
+    [exchange], cursor = await replay_completed_interactions(
+        postgres_raw_db, **selectors
+    )
+    assert cursor is None and exchange.web_chat == bindings[0]
+    assert "Bartica" not in repr(exchange)
+    assert await replay_completed_interactions(
+        postgres_raw_db,
+        **{**selectors, "workspace_id": "other"},
+    ) == ([], None)
 
 
 @pytest.mark.parametrize(

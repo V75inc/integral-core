@@ -13,6 +13,8 @@ from app.agentive.connectors.external_chat import (
     VerifiedExternalChatMessage,
 )
 
+from app.agentive.harness.contracts import PublicWebChatMeteringScope
+
 
 @dataclass(frozen=True)
 class WebChatClaim:
@@ -29,6 +31,7 @@ class WebChatTiming:
 
     server_ms: int
     profile_ms: int
+    reporting: PublicWebChatMeteringScope | None = None
 
     def __post_init__(self) -> None:
         if (
