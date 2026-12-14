@@ -23,6 +23,8 @@ from app.agentive.harness.contracts import (
 from app.agentive.harness.jvspatial_store import HarnessPersistenceError
 from app.agentive.harness.model_observations import (
     list_run_model_request_observations,
+    list_web_chat_metering_page,
+    load_web_chat_metering_transitions,
     summarize_model_usage,
 )
 
@@ -224,3 +226,35 @@ async def load_metered_calls_for_authorized_run(
         thread_id=thread_id,
     )
     return project_metered_calls(observations, workspace_id=workspace_id)
+
+
+async def replay_web_chat_metering(
+    *,
+    workspace_id: str,
+    profile_key: str,
+    since: datetime,
+    until: datetime,
+    after_id: str | None = None,
+    limit: int = 200,
+) -> tuple[list[MeteredModelCall], str | None]:
+    """Internal per-profile subscriber source; authorize before invoking.
+
+    Each changed call is returned with its current canonical evidence, never a
+    partial page total. Incremental consumers replace the call-key fact and
+    reconcile overlapping windows, so a terminal transition or replay does
+    not create another contribution.
+    """
+    page, cursor = await list_web_chat_metering_page(
+        workspace_id=workspace_id,
+        profile_key=profile_key,
+        since=since,
+        until=until,
+        after_id=after_id,
+        limit=limit,
+    )
+    transitions = await load_web_chat_metering_transitions(
+        page,
+        workspace_id=workspace_id,
+        profile_key=profile_key,
+    )
+    return project_metered_calls(transitions, workspace_id=workspace_id), cursor
