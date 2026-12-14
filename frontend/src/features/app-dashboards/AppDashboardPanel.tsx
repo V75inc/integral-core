@@ -24,6 +24,7 @@ import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
 import { useChatPageFocus } from '../../context/ChatPageFocusContext';
 import { Text, Select, Input } from '../../ui';
+import { AgentUsageComparison } from './AgentUsageComparison';
 import { CreateDashboardForm } from './CreateDashboardForm';
 import { WidgetShell } from './WidgetShell';
 import {
@@ -460,6 +461,10 @@ export function AppDashboardPanel({
               </div>
             ) : null}
           </div>
+          {!editMode && activeDashboard?.widgets.some(
+            widget => widget.data_source.query_key === 'web_chat_metering_overview',
+          ) ? <AgentUsageComparison key={activeDashboard.id} appId={appId} dashboardId={activeDashboard.id} /> : null}
+
           <Modal open={!!nameDialog} onClose={() => setNameDialog(null)}
             title={nameDialog?.id ? 'Rename dashboard' : 'New dashboard'}>
             <Modal.Body>
