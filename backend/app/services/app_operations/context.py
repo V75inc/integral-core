@@ -37,6 +37,38 @@ class OperationContext(ToolContext):
         await require_profile_manager(self.user_id, self.workspace_id)
         return await workspace_completed_timings(self.workspace_id)
 
+    async def read_web_chat_metering_page(
+        self,
+        *,
+        stream: str,
+        since: str,
+        until: str,
+        cursor: str | None = None,
+    ) -> Dict[str, Any]:
+        """Read only the admitted App's configured profile feed."""
+        from datetime import datetime
+
+        from app.agentive.services.web_chat_metering_subscription import (
+            read_subscription_page,
+        )
+
+        return await read_subscription_page(
+            self,
+            stream=stream,
+            since=datetime.fromisoformat(since),
+            until=datetime.fromisoformat(until),
+            cursor=cursor,
+        )
+
+    async def current_web_chat_metering_profile(self) -> str:
+        """Recheck the exact subscriber or aggregate dashboard query binding."""
+        from app.agentive.services.web_chat_metering_subscription import (
+            require_subscription,
+        )
+
+        subscribed = await require_subscription(self, summary_only=self.read_only)
+        return subscribed.profile_key
+
     def __getattribute__(self, name: str) -> Any:
         """Fence service delegation and read-only facades before unsupported adapters run."""
         value = object.__getattribute__(self, name)
@@ -76,6 +108,7 @@ class OperationContext(ToolContext):
         readonly_guarded = typed_effects | {"notify_once", "put_attachment", "invoke"}
         human_readonly = app_reads | {
             "is_workspace_administrator",
+            "current_web_chat_metering_profile",
             "web_chat_timing_report",
             "get_workspace_email_delivery_redacted",
             "esign_vault_list",

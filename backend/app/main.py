@@ -1030,6 +1030,13 @@ async def _startup() -> None:
 
     _background_tasks.append(asyncio.create_task(indexing_loop()))
 
+    # Local opt-in: observe durable reporting facts without holding up replies.
+    from app.agentive.services.web_chat_metering_worker import start_web_chat_metering_subscriber
+
+    metering_worker = start_web_chat_metering_subscriber()
+    if metering_worker is not None:
+        _background_tasks.append(metering_worker)
+
     # Routine Tasks — user-issued recurring chat instructions, replayed as an
     # agent turn on a cron cadence (app/services/routine_task_scheduler.py).
     # Fourth instance of the ttl_reclaim_loop / sync_loop / approval_ttl_loop /

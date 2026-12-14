@@ -370,6 +370,11 @@ class FullPageWebChatProfileInference:
                 or durable.claim.state != "replayed"
             ):
                 raise WebChatUnavailable("Web Chat text turn is unavailable")
+            from app.agentive.services.web_chat_metering_worker import (
+                hint_web_chat_metering,
+            )
+
+            hint_web_chat_metering(requester.workspace, requester.profile)
             return _readback(durable)
         except Exception:
             raise WebChatUnavailable("Web Chat text turn is unavailable") from None
