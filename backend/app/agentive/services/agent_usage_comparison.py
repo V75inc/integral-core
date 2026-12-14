@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from statistics import median
 from types import SimpleNamespace
 
 from jvspatial.db import get_database_manager
@@ -54,6 +55,16 @@ def _usage(calls: list[MeteredModelCall]) -> dict:
     }
 
 
+def _models(calls: list[MeteredModelCall]) -> list[dict]:
+    groups = defaultdict(list)
+    for call in {call.call_key: call for call in calls}.values():
+        groups[(call.provider, call.model)].append(call)
+    return [
+        {"provider": provider, "model": model, **_usage(rows)}
+        for (provider, model), rows in sorted(groups.items())
+    ]
+
+
 async def _public(db, workspace, profile, since, until):
     calls, turns = {}, {}
     for alternating_target, load in (
@@ -83,6 +94,11 @@ async def _public(db, workspace, profile, since, until):
         "profile_key": profile, "channel": "public_web_chat",
         "public_visitors": len({r.web_chat.user_key for r in turns.values()}),
         "public_exchanges": len(turns), "completed_staff_runs": None,
+        "median_server_ms": median([row.server_ms for row in turns.values()])
+        if turns else None,
+        "median_runtime_ms": median([row.runtime_ms for row in turns.values()])
+        if turns else None,
+        "models": _models(list(calls.values())),
         **_usage(list(calls.values())),
     }
 
@@ -139,6 +155,7 @@ async def _staff(db, workspace, actor, since, until):
             "profile_key": profile, "channel": "signed_in_chat",
             "public_visitors": None, "public_exchanges": None,
             "completed_staff_runs": len(value["successful"]),
+            "models": _models(value["calls"]),
             **_usage(value["calls"]),
         }
         for profile, value in sorted(groups.items())

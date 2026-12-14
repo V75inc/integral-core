@@ -4,20 +4,7 @@ import { Select, Text } from '../../ui';
 import { Button } from '../../components/ui';
 import apiClient from '../../api/client';
 
-interface ComparisonRow {
-  profile_key: string;
-  agent_name: string;
-  channel: 'public_web_chat' | 'signed_in_chat';
-  public_visitors: number | null;
-  public_exchanges: number | null;
-  completed_staff_runs: number | null;
-  model_calls: number;
-  token_covered_calls: number;
-  input_tokens: number | null;
-  output_tokens: number | null;
-  price_covered_calls: number;
-  estimated_cost_usd: string | null;
-}
+import type { AgentReport, ComparisonRow } from './agentDashboardScope';
 
 const count = (value: number | null) => value === null ? '—' : value.toLocaleString();
 const channels = {
@@ -25,39 +12,46 @@ const channels = {
   signed_in_chat: 'Signed-in Chat',
 } as const;
 
-export function AgentUsageComparison({ appId, dashboardId }: { appId: string; dashboardId: string }) {
-  const [open, setOpen] = useState(false);
-  const [agent, setAgent] = useState('');
-  const [channel, setChannel] = useState('');
-  const query = useQuery({
+export function useAgentUsageReport(appId: string, dashboardId: string | null, enabled: boolean) {
+  return useQuery({
     queryKey: ['agent-usage-comparison', appId, dashboardId],
     queryFn: async () => {
-      const { data } = await apiClient.get<{ rows: ComparisonRow[] }>(
+      const { data } = await apiClient.get<AgentReport>(
         `/apps/${appId}/dashboards/${dashboardId}/agent-usage`,
       );
-      return data.rows;
+      return data;
     },
-    enabled: open,
+    enabled: enabled && !!dashboardId,
     staleTime: 60_000,
+    refetchInterval: 60_000,
     retry: false,
   });
-  const rows = query.data ?? [];
+}
+
+export function AgentUsageComparison({ query, agent, channel, setAgent, setChannel }: {
+  query: ReturnType<typeof useAgentUsageReport>;
+  agent: string;
+  channel: string;
+  setAgent: (value: string) => void;
+  setChannel: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rows: ComparisonRow[] = query.data?.rows ?? [];
   const agents = [...new Map(rows.map(row => [row.profile_key, row.agent_name])).entries()];
   const filtered = rows.filter(row => (!agent || agent === row.profile_key) && (!channel || channel === row.channel));
 
   return (
-    <section aria-label="Agent comparison" className="dashboard-widget mb-4 space-y-3">
+    <section aria-label="Dashboard agent filters" className="dashboard-widget mb-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Text as="h3" variant="body" weight="semibold">Agent Comparison</Text>
-          <Text as="p" variant="meta" tone="muted">Last 24 hours · Configured public agent and your signed-in agent activity</Text>
+          <Text as="h3" variant="body" weight="semibold">Agent Scope</Text>
+          <Text as="p" variant="meta" tone="muted">Last 24 hours · Filters the dashboard below</Text>
         </div>
         <Button size="sm" variant="outline" aria-expanded={open} onClick={() => setOpen(v => !v)}>
           {open ? 'Hide comparison' : 'Compare agents'}
         </Button>
       </div>
-      {open && <>
-        <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-end gap-3">
           <label className="dashboard-picker"><Text as="span" variant="meta" tone="muted">Agent</Text>
             <Select value={agent} onChange={event => setAgent(event.target.value)}>
               <option value="">All agents</option>
@@ -72,6 +66,7 @@ export function AgentUsageComparison({ appId, dashboardId }: { appId: string; da
           </label>
           <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>Refresh data</Button>
         </div>
+        {open && <>
         {query.isPending ? <p role="status">Loading agent activity…</p> :
           query.isError && rows.length === 0 ? <p role="alert">Couldn’t load the comparison. No partial totals are shown.</p> :
           <>

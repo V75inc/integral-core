@@ -81,7 +81,7 @@ async def test_public_duplicate_pages_count_one_exchange_and_never_a_staff_run(m
 
     web = PublicWebChatMeteringScope(profile_key="tris", user_key="a" * 64, interaction_key="b" * 64)
     fact = call(web_chat=web)
-    receipt = SimpleNamespace(workspace_id="workspace", web_chat=web)
+    receipt = SimpleNamespace(workspace_id="workspace", web_chat=web, server_ms=800, runtime_ms=550)
     monkeypatch.setattr(report, "replay_web_chat_metering",
                         AsyncMock(side_effect=[([fact], "next"), ([fact], None)]))
     monkeypatch.setattr(report, "replay_completed_interactions",
@@ -89,6 +89,9 @@ async def test_public_duplicate_pages_count_one_exchange_and_never_a_staff_run(m
     row = await report._public(object(), "workspace", "tris", SINCE, NOW)
     assert (row["public_visitors"], row["public_exchanges"], row["model_calls"]) == (1, 1, 1)
     assert row["completed_staff_runs"] is None
+    assert row["median_server_ms"] == 800 and row["median_runtime_ms"] == 550
+    assert row["models"][0]["model_calls"] == 1
+    assert row["models"][0]["model"] == "model"
 
 
 @pytest.mark.asyncio
