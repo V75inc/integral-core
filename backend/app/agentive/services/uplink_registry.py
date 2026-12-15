@@ -433,17 +433,19 @@ async def _materialize_default_schedule(
                 or current.user_id != principal
             ):
                 return None
+            changed = False
             if (
                 len(live) == 1
                 and legacy != instruction
                 and current.instruction == legacy
             ):
                 current.instruction = instruction
-                current.updated_at = utc_now_iso()
-                await current.save()
-            # The manifest owns this check, so an App update adds or drops it.
+                changed = True
+            # The manifest owns the check; publish it with the instruction.
             if current.run_if_tool != run_if_tool:
                 current.run_if_tool = run_if_tool
+                changed = True
+            if changed:
                 current.updated_at = utc_now_iso()
                 await current.save()
             return current.id
@@ -472,10 +474,8 @@ async def _materialize_default_schedule(
             write_scope=write_scope,
             source_app_id=app_id,
             source_schedule_key=key,
+            run_if_tool=run_if_tool,
         )
-        if run_if_tool:
-            routine.run_if_tool = run_if_tool
-            await routine.save()
     except Exception as e:  # noqa: BLE001
         logger.warning(
             "register_app_agent: failed to materialize schedule %s for App %s "
