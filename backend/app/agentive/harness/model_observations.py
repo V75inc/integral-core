@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 
@@ -30,6 +30,17 @@ def _scope_key(scope: HarnessExecutionScope) -> str:
         (scope.tenant_id, scope.principal_id, scope.thread_id, scope.session_id)
     )
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()
+
+
+def web_chat_metering_bucket(workspace_id: str, profile_key: str) -> str:
+    """Derive a stable reporting bucket for one workspace and public profile."""
+    return hashlib.sha256(
+        json.dumps(
+            ["integral:webchat-metering:v1", workspace_id, profile_key],
+            ensure_ascii=True,
+            separators=(",", ":"),
+        ).encode()
+    ).hexdigest()
 
 
 def _record_id(scope_key: str, request_id: str, outcome: str) -> str:
@@ -82,10 +93,19 @@ async def persist_model_request_observation(
         transition_key = f"{observation.request_id}:{observation.outcome}"
         record_id = _record_id(scope_key, observation.request_id, observation.outcome)
         encoded = _encode(observation, record_id=record_id)
+        reporting = observation.scope.public_web_chat_metering
+        bucket = (
+            web_chat_metering_bucket(
+                observation.scope.workspace_id, reporting.profile_key
+            )
+            if reporting is not None
+            else ""
+        )
         stored, created = await HarnessModelRequestRecord.create_if_absent(
             id=record_id,
             scope_key=scope_key,
             run_key=observation.scope.run_id,
+            web_chat_metering_key=bucket,
             request_key=observation.request_id,
             transition_key=transition_key,
             occurred_at=(
@@ -233,6 +253,130 @@ async def list_run_model_request_observations(
         ):
             raise HarnessPersistenceError("Model accounting does not match its run")
     return observations
+
+
+async def list_web_chat_metering_page(
+    *,
+    workspace_id: str,
+    profile_key: str,
+    since: datetime,
+    until: datetime,
+    after_id: str | None = None,
+    limit: int = 200,
+) -> tuple[list[PhysicalModelRequest], str | None]:
+    """Bounded, replayable source page. Internal authorized subscribers only.
+
+    The time window selects observation time, including late outcomes. Replay
+    consumers must overlap windows and idempotently upsert by call key rather
+    than treating this ID cursor as a global ordering or a billing watermark.
+    """
+    from jvspatial.core.context import get_default_context
+
+    if (
+        not workspace_id
+        or not profile_key
+        or since.tzinfo is None
+        or until.tzinfo is None
+        or since >= until
+        or until - since > timedelta(days=7)
+        or not 1 <= limit <= 500
+        or (
+            after_id is not None
+            and not after_id.startswith("o.HarnessModelRequestRecord.")
+        )
+    ):
+        raise ValueError("Invalid metering replay window")
+    bucket = web_chat_metering_bucket(workspace_id, profile_key)
+    query = {
+        "entity": "HarnessModelRequestRecord",
+        "context.web_chat_metering_key": bucket,
+        "context.occurred_at": {
+            "$gte": since.astimezone(timezone.utc).isoformat(),
+            "$lt": until.astimezone(timezone.utc).isoformat(),
+        },
+    }
+    if after_id is not None:
+        query["id"] = {"$gt": after_id}
+    rows = await get_default_context().database.find(
+        "object",
+        query,
+        sort=[("id", 1)],
+        limit=limit + 1,
+    )
+    observations = []
+    for row in rows[:limit]:
+        record = HarnessModelRequestRecord.model_validate(
+            {
+                "id": row["id"],
+                **row["context"],
+            }
+        )
+        item = _decode(record)
+        reporting = item.scope.public_web_chat_metering
+        if (
+            item.scope.workspace_id != workspace_id
+            or reporting is None
+            or reporting.profile_key != profile_key
+            or record.run_key != item.scope.run_id
+            or record.request_key != item.request_id
+            or record.outcome != item.outcome
+            or record.id
+            != _record_id(_scope_key(item.scope), item.request_id, item.outcome)
+        ):
+            raise HarnessPersistenceError("Model metering replay scope mismatch")
+        observations.append(item)
+    return observations, rows[limit - 1]["id"] if len(rows) > limit else None
+
+
+async def load_web_chat_metering_transitions(
+    observations: list[PhysicalModelRequest],
+    *,
+    workspace_id: str,
+    profile_key: str,
+) -> list[PhysicalModelRequest]:
+    """Materialize touched calls from their exact keys, including earlier intent."""
+    from jvspatial.core.context import get_default_context
+
+    if len(observations) > 500:
+        raise ValueError("Model metering batch exceeds replay limit")
+    expected = {}
+    for item in observations:
+        scope = item.scope
+        if (
+            scope.workspace_id != workspace_id
+            or scope.public_web_chat_metering is None
+            or scope.public_web_chat_metering.profile_key != profile_key
+        ):
+            raise HarnessPersistenceError("Model metering replay scope mismatch")
+        for outcome in (
+            "dispatch_intent",
+            "responded",
+            "failed",
+            "cancelled",
+            "outcome_unknown",
+        ):
+            key = _record_id(_scope_key(scope), item.request_id, outcome)
+            expected[key] = (scope, item.request_id, outcome)
+    if not expected:
+        return []
+    rows = await get_default_context().database.find(
+        "object",
+        {"entity": "HarnessModelRequestRecord", "id": {"$in": list(expected)}},
+        limit=len(expected),
+    )
+    transitions = []
+    for row in rows:
+        record = HarnessModelRequestRecord.model_validate(
+            {
+                **row["context"],
+                "id": row["id"],
+            }
+        )
+        item = _decode(record)
+        if expected.get(record.id) != (item.scope, item.request_id, item.outcome):
+            raise HarnessPersistenceError("Model metering transition was rebound")
+        transitions.append(item)
+    return transitions
 
 
 def unsettled_model_request_ids(

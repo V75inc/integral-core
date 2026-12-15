@@ -21,6 +21,7 @@ from app.agentive.harness.contracts import (
     PhysicalModelRequest,
     ResolvedModelRoute,
 )
+from app.agentive.harness.model_metering import load_metered_calls_for_authorized_run
 from app.agentive.harness.model_observations import (
     _record_id,
     _scope_key,
@@ -96,6 +97,26 @@ async def test_model_receipt_is_encrypted_deduplicated_and_read_from_fresh_conte
         )
         assert restored == terminal
         assert restored.usage is None
+        [fact] = await load_metered_calls_for_authorized_run(
+            run_id=scope.run_id,
+            principal_id=scope.principal_id,
+            workspace_id=scope.workspace_id,
+            thread_id=scope.thread_id,
+        )
+        assert (fact.outcome, fact.model, fact.credential_source) == (
+            "responded",
+            route.model,
+            source,
+        )
+        assert fact.cost_usd is None and fact.input_tokens is None
+        assert route.credential_ref not in fact.model_dump_json()
+        with pytest.raises(RuntimeError, match="does not match its run"):
+            await load_metered_calls_for_authorized_run(
+                run_id=scope.run_id,
+                principal_id=scope.principal_id,
+                workspace_id="another-workspace",
+                thread_id=scope.thread_id,
+            )
         with pytest.raises(RuntimeError, match="route mismatch"):
             await load_bound_model_request_observation(
                 scope=scope,
@@ -120,3 +141,71 @@ async def test_model_receipt_is_encrypted_deduplicated_and_read_from_fresh_conte
         )
     finally:
         set_default_context(original)
+
+
+async def test_public_web_chat_replay_is_paged_and_workspace_profile_scoped():
+    from datetime import timedelta
+
+    from app.agentive.harness.contracts import PublicWebChatMeteringScope
+    from app.agentive.harness.model_metering import (
+        project_metered_calls,
+        replay_web_chat_metering,
+    )
+    from app.agentive.harness.model_observations import list_web_chat_metering_page
+
+    now = datetime.now(timezone.utc)
+    ws = f"webchat-metering-{uuid4().hex}"
+    public = PublicWebChatMeteringScope(
+        profile_key="tris",
+        user_key="a" * 64,
+        interaction_key="b" * 64,
+    )
+    scope = HarnessExecutionScope(
+        tenant_id=ws,
+        workspace_id=ws,
+        principal_id="actor",
+        thread_id="thread",
+        session_id="session",
+        run_id="run",
+        permission_revision="policy",
+        capability_version="v1",
+        connection_scope_key="c" * 64,
+        connection_audience="public",
+        public_web_chat_metering=public,
+    )
+    dispatch = PhysicalModelRequest(
+        request_id="call",
+        scope=scope,
+        provider="provider",
+        model="model",
+        attempt=1,
+        outcome="dispatch_intent",
+        dispatched_at=now,
+        observed_at=now,
+    )
+    reply = dispatch.model_copy(update={"outcome": "responded"})
+    for evidence in [dispatch, reply, reply]:
+        await persist_model_request_observation(evidence)
+    window = {"since": now - timedelta(seconds=1), "until": now + timedelta(seconds=1)}
+    kwargs = {"workspace_id": ws, "profile_key": "tris", **window}
+    first, cursor = await list_web_chat_metering_page(**kwargs, limit=1)
+    later, final_cursor = await list_web_chat_metering_page(
+        **kwargs, limit=1, after_id=cursor
+    )
+    assert len(first) == len(later) == 1 and cursor and final_cursor is None
+    [fully_resolved], first_cursor = await replay_web_chat_metering(**kwargs, limit=1)
+    [retried], end_cursor = await replay_web_chat_metering(
+        **kwargs,
+        limit=1,
+        after_id=first_cursor,
+    )
+    assert first_cursor and end_cursor is None
+    assert fully_resolved == retried and retried.outcome == "responded"
+    [fact] = project_metered_calls(first + later + later, workspace_id=ws)
+    assert fact.web_chat == public and fact.outcome == "responded"
+    assert await list_web_chat_metering_page(
+        **{**kwargs, "profile_key": "another"}
+    ) == ([], None)
+    assert await list_web_chat_metering_page(
+        **{**kwargs, "workspace_id": "another"}
+    ) == ([], None)
