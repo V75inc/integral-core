@@ -8,7 +8,9 @@ import app.api  # noqa: F401 - the app's own import order; workspace_tools alone
 from app.services import routine_task_scheduler as scheduler
 from app.services import workspace_tools
 
-TASK = SimpleNamespace(id="r1", user_id="u1", workspace_id="w1", run_if_tool="demo_pending")
+TASK = SimpleNamespace(
+    id="r1", user_id="u1", workspace_id="w1", run_if_tool="demo_pending"
+)
 
 
 def answer(monkeypatch, result):
@@ -26,7 +28,12 @@ def answer(monkeypatch, result):
 
 @pytest.mark.parametrize(
     "result,idle",
-    [({"count": 0}, True), ({"count": 2}, False), (RuntimeError("no"), True), ({}, True)],
+    [
+        ({"count": 0}, True),
+        ({"count": 2}, False),
+        (RuntimeError("no"), True),
+        ({}, True),
+    ],
 )
 async def test_the_tool_decides(monkeypatch, result, idle):
     calls = answer(monkeypatch, result)

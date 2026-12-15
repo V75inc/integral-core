@@ -106,7 +106,9 @@ def create_meeting(topic: str, start_time: str, duration: int = 30) -> dict[str,
 
 
 @mcp.tool()
-def update_meeting(meeting_id: str, start_time: str, duration: int = 30) -> dict[str, Any]:
+def update_meeting(
+    meeting_id: str, start_time: str, duration: int = 30
+) -> dict[str, Any]:
     """Move a meeting to a new time."""
     _call(
         "PATCH",

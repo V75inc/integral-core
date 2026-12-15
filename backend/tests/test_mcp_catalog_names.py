@@ -24,7 +24,10 @@ def test_sign_in_asks_to_be_renewable_only_when_the_server_offers_it():
 
     offered = ["offline_access", "mcp:execute"]
     assert _with_offline_access("mcp:execute", offered) == "mcp:execute offline_access"
-    assert _with_offline_access("mcp:execute offline_access", offered) == "mcp:execute offline_access"
+    assert (
+        _with_offline_access("mcp:execute offline_access", offered)
+        == "mcp:execute offline_access"
+    )
     assert _with_offline_access("mcp:execute", ["mcp:execute"]) == "mcp:execute"
     assert _with_offline_access(None, offered) is None
 
@@ -41,7 +44,12 @@ async def test_a_call_renews_an_expired_sign_in_first(monkeypatch):
         saved["done"] = True
 
     row = SimpleNamespace(id="c", save=save)
-    auth = {"oauth": {"status": mcp_oauth.OAUTH_STATUS_AUTHORIZED, "tokens": {"expires_at": 1}}}
+    auth = {
+        "oauth": {
+            "status": mcp_oauth.OAUTH_STATUS_AUTHORIZED,
+            "tokens": {"expires_at": 1},
+        }
+    }
     monkeypatch.setattr(mcp_oauth, "refresh_mcp_oauth_tokens", refresh)
     monkeypatch.setattr(mcp_adapter, "plain_auth_state", lambda r: dict(auth))
     monkeypatch.setattr(mcp_adapter, "store_auth_state", lambda r, a: saved.update(a))

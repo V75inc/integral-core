@@ -813,7 +813,9 @@ async def start_package_registered_oauth(
     _require_admitted(row)
     if installation_package_id(row) != package_id:
         raise BadRequestError("Connector is not this package")
-    declared = _with_package_auth(_installed_manifest(row), package_id).get("auth") or {}
+    declared = (
+        _with_package_auth(_installed_manifest(row), package_id).get("auth") or {}
+    )
     client = declared.get("client") or {}
     values = {**(row.package_config or {}), **(credentials or {})}
     client_id = str(values.get(client.get("id_field") or "client_id") or "").strip()
