@@ -56,3 +56,11 @@ it('shows declared defaults and submits unchecked checkboxes as false', async ()
  fireEvent.click(screen.getByRole('button',{name:'Send'}));
  await waitFor(() => expect(extensionsApi.invokeOperation).toHaveBeenCalledWith('a','echo',{message:'Default message',notify:false},expect.any(String)));
 });
+
+it('renders a selected custom field returned as a literal query path', async () => {
+ vi.mocked(extensionsApi.invokeQuery).mockResolvedValueOnce({
+   output: { items: [{ id: 'n.Entry.one', 'custom_fields.profile_label': 'QA Public Agent' }] },
+ } as Awaited<ReturnType<typeof extensionsApi.invokeQuery>>);
+ mount({id:'records',type:'records',query_key:'reporting',title:'Reporting',label_field:'custom_fields.profile_label'});
+ expect(await screen.findByRole('button',{name:'QA Public Agent'})).toBeVisible();
+});

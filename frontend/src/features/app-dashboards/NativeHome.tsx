@@ -13,6 +13,10 @@ import type { HomeElement } from './nativeHomeTypes';
 
 type Props = { appId: string; workspaceId: string; node: HomeElement; preview: boolean; liveData: boolean; refreshVersion?: number; onChanged: () => void };
 function valueAt(value: unknown, path: string): unknown {
+  // QuerySpec returns selected custom field paths as literal keys.
+  if (value && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, path)) {
+    return (value as Record<string, unknown>)[path];
+  }
   return path.split('.').reduce<unknown>((current, key) => current && typeof current === 'object' && Object.prototype.hasOwnProperty.call(current, key) ? (current as Record<string, unknown>)[key] : undefined, value);
 }
 const GAP = { sm: 'gap-3', md: 'gap-5', lg: 'gap-8' };
@@ -57,7 +61,7 @@ export function NativeHome(props: Props) {
   const raw = valueAt(output, node.rows_path || 'items');
   const rows = Array.isArray(raw) ? raw.filter(item => item && typeof item === 'object') as Record<string, unknown>[] : [];
   if (node.type === 'metric') return <DashboardWidgetRenderer type="metric_card" title={node.title || ''} data={{ value: valueAt(output, node.value_path || 'total_estimate') }} />;
-  if (node.type === 'chart') return <div className="min-h-64 min-w-0"><DashboardWidgetRenderer type={`chart_${node.chart_type || 'bar'}`} title={node.title || ''} data={{ series: rows.map(row => ({ label: String(valueAt(row, node.label_field || 'title') ?? 'Untitled'), value: node.value_field ? valueAt(row, node.value_field) : 1 })) }} /></div>;
+  if (node.type === 'chart') return <div className="h-64 min-w-0"><DashboardWidgetRenderer type={`chart_${node.chart_type || 'bar'}`} title={node.title || ''} data={{ series: rows.map(row => ({ label: String(valueAt(row, node.label_field || 'title') ?? 'Untitled'), value: node.value_field ? valueAt(row, node.value_field) : 1 })) }} /></div>;
   return <Surface tone="panel" className="space-y-4 p-5"><Text as="h3" variant="heading-sm">{node.title || 'Records'}</Text>{rows.length ? <ul className="divide-y divide-[var(--border)]">{rows.map((row, index) => <li key={String(row.id || index)} className="py-2"><Button variant="ghost" disabled={preview || !row.id} onClick={async () => {
     try { const target = await extensionsApi.resolveNavigation(appId, { kind: 'entry', id: String(row.id) }); if (mount.current === identity) navigate(target.path); } catch { showToast('This record is unavailable.', 'error'); }
   }}>{String(valueAt(row, node.label_field || 'title') ?? 'Untitled')}</Button></li>)}</ul> : <Text as="p" tone="muted">No records yet.</Text>}</Surface>;
