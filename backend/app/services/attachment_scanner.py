@@ -6,9 +6,13 @@ Operators can register an engine before startup or explicitly select noop.
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import re
+import struct
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable, Dict, Optional
 
 logger = logging.getLogger(__name__)
@@ -67,7 +71,74 @@ class NoopScanner(AttachmentScanner):
         )
 
 
+class ClamAVScanner(AttachmentScanner):
+    """Scan upload bytes over a trusted local clamd Unix socket."""
+
+    name = "clamav"
+    _CHUNK_BYTES = 64 * 1024
+    _REPLY_LIMIT = 4096
+
+    def __init__(self, *, socket_path: str, timeout_seconds: float) -> None:
+        if not Path(socket_path).is_absolute():
+            raise ValueError("ATTACHMENT_CLAMD_SOCKET must be an absolute local path")
+        self.socket_path = socket_path
+        self.timeout_seconds = timeout_seconds
+
+    async def scan(
+        self, *, content: bytes, mime_type: str, filename: str
+    ) -> ScanResult:
+        # Use INSTREAM rather than sending an upload filename or filesystem path.
+        # Bound the entire request, including connect, write, reply, and EOF.
+        writer = None
+        try:
+            async with asyncio.timeout(self.timeout_seconds):
+                reader, writer = await asyncio.open_unix_connection(
+                    self.socket_path, limit=self._REPLY_LIMIT
+                )
+                writer.write(b"zINSTREAM\0")
+                chunks = memoryview(content)
+                for start in range(0, len(chunks), self._CHUNK_BYTES):
+                    chunk = chunks[start : start + self._CHUNK_BYTES]
+                    writer.write(struct.pack("!I", len(chunk)))
+                    writer.write(chunk)
+                    await writer.drain()
+                writer.write(b"\0\0\0\0")
+                await writer.drain()
+                reply = await reader.readuntil(b"\0")
+                if await reader.read(1):
+                    return ScanResult(SCAN_STATUS_FAILED, self.name)
+        except (
+            OSError,
+            asyncio.IncompleteReadError,
+            asyncio.LimitOverrunError,
+        ):
+            return ScanResult(SCAN_STATUS_FAILED, self.name)
+        finally:
+            if writer is not None:
+                # Do not flush unscanned bytes after a timeout or cancellation.
+                writer.transport.abort()
+
+        if reply == b"stream: OK\0":
+            return ScanResult(SCAN_STATUS_CLEAN, self.name)
+        if re.fullmatch(rb"stream: [^\0\r\n]+ FOUND\0", reply):
+            return ScanResult(
+                SCAN_STATUS_BLOCKED, self.name, "ClamAV blocked the upload."
+            )
+        # Engine errors (including size limits) and unrecognized results fail closed.
+        return ScanResult(SCAN_STATUS_FAILED, self.name)
+
+
+def _create_clamav_scanner() -> AttachmentScanner:
+    from app.config import settings
+
+    return ClamAVScanner(
+        socket_path=settings.ATTACHMENT_CLAMD_SOCKET,
+        timeout_seconds=settings.ATTACHMENT_CLAMD_TIMEOUT_SECONDS,
+    )
+
+
 _REGISTRY: Dict[str, Callable[[], AttachmentScanner]] = {
+    "clamav": _create_clamav_scanner,
     "noop": NoopScanner,
 }
 
