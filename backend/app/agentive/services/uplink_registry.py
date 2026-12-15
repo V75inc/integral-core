@@ -355,6 +355,7 @@ async def _materialize_default_schedule(
     description: str,
     params: Optional[Dict[str, Any]] = None,
     legacy_skills: Optional[List[str]] = None,
+    run_if_tool: str = "",
 ) -> Optional[str]:
     """Create (once) the ``RoutineTask`` backing one ``default_schedules[]`` entry.
 
@@ -432,12 +433,19 @@ async def _materialize_default_schedule(
                 or current.user_id != principal
             ):
                 return None
+            changed = False
             if (
                 len(live) == 1
                 and legacy != instruction
                 and current.instruction == legacy
             ):
                 current.instruction = instruction
+                changed = True
+            # The manifest owns the check; publish it with the instruction.
+            if current.run_if_tool != run_if_tool:
+                current.run_if_tool = run_if_tool
+                changed = True
+            if changed:
                 current.updated_at = utc_now_iso()
                 await current.save()
             return current.id
@@ -466,6 +474,7 @@ async def _materialize_default_schedule(
             write_scope=write_scope,
             source_app_id=app_id,
             source_schedule_key=key,
+            run_if_tool=run_if_tool,
         )
     except Exception as e:  # noqa: BLE001
         logger.warning(
@@ -675,6 +684,7 @@ async def register_app_agent(
                 cron=sched.cron,
                 description=sched.description,
                 params=sched.params,
+                run_if_tool=sched.run_if_tool,
             )
             status_label = "scheduled" if routine_id else "manual"
         else:

@@ -1,0 +1,33 @@
+slug: zoom_server
+display_name: Zoom (server-to-server)
+description: Create, move and cancel Zoom meetings with a Zoom Server-to-Server OAuth app. No sign-in screen.
+category: mcp_package
+kind: mcp
+icon: video
+transport: stdio
+command: python
+args:
+  - -m
+  - app.connectors.zoom_server_mcp_server
+auth:
+  type: api_key
+  fields:
+    - name: ZOOM_ACCOUNT_ID
+      label: Zoom account ID
+      secret: false
+      required: true
+    - name: ZOOM_CLIENT_ID
+      label: Zoom client ID
+      secret: false
+      required: true
+    - name: ZOOM_CLIENT_SECRET
+      label: Zoom client secret
+      secret: true
+      required: true
+    - name: ZOOM_HOST_EMAIL
+      label: Meeting host email
+      secret: false
+      required: true
+      hint: The Zoom user who hosts the meetings.
+read_only_tools:
+  - check_sign_in

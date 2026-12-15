@@ -12,6 +12,7 @@ receive-shipment tool is a skill concern, not a substrate one.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Any, Dict, Optional
 
 from app.api.errors import (
@@ -209,6 +210,72 @@ async def invoke_workspace_tool(
     )
     ctx = ToolContext(user_id=user_id, workspace_id=workspace_id, scope=f"tool:{key}")
     return await run_tool(spec, dict(payload or {}), ctx)
+
+
+async def invoke_scheduled_app_read(
+    *,
+    user_id: str,
+    workspace_id: str,
+    app_id: str,
+    tool_key: str,
+    admit_dispatch: Callable[[], Awaitable[bool]],
+) -> Any:
+    """Run one local App-owned read, or return None if its schedule changed."""
+    from app.models.nodes import App
+    from app.services.app_operations.context import OperationContext
+    from app.services.entitlements import require_installed_app_entitlement
+    from app.services.permissions import resolve_role
+
+    app = await App.get(app_id)
+    if (
+        app is None
+        or app.workspace_id != workspace_id
+        or app.lifecycle_state != "active"
+        or not app.installed_package_slug
+        or await resolve_role(user_id, "app", app_id) is None
+    ):
+        raise InsufficientPermissionsError(
+            message="Schedule's source App is unavailable"
+        )
+    await require_installed_app_entitlement(app)
+    spec = lookup_workspace_tool(workspace_id, tool_key)
+    if (
+        spec.get("_bundle_slug") != app.installed_package_slug
+        or str(spec.get("side_effects") or "").strip().lower() not in _READ_SIDE_EFFECTS
+        or not is_agent_callable(spec)
+        or not spec.get("handler_ref")
+        or any(
+            spec.get(key)
+            for key in (
+                "_package_installation_id",
+                "_mcp_connector_id",
+                "_mcp_connector_slug",
+                "connector_writes",
+            )
+        )
+    ):
+        raise InsufficientPermissionsError(
+            message="Schedule condition must be a declared read-only tool of its source App"
+        )
+    await require_workspace_tool_access(
+        user_id=user_id, workspace_id=workspace_id, spec=spec
+    )
+    # App/tool authorization awaited I/O. Check the routine's live state
+    # at dispatch rather than carrying the earlier selection into the read.
+    if not await admit_dispatch():
+        return None
+    # Run the exact admitted spec, not a second lookup of a mutable tool key.
+    return await run_tool(
+        spec,
+        {},
+        OperationContext(
+            user_id=user_id,
+            workspace_id=workspace_id,
+            app_id=app_id,
+            scope=f"tool:{tool_key}",
+            read_only=True,
+        ),
+    )
 
 
 async def require_workspace_tool_access(

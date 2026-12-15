@@ -486,11 +486,57 @@ async def _run_one(task_id: str) -> None:
             )
 
 
-async def _prepare_scheduled_run(
+def _same_condition_snapshot(current: RoutineTask, snapshot: RoutineTask) -> bool:
+    from app.agentive.services.routine_mandate import routine_mandate_fingerprint
+
+    return (
+        current.updated_at,
+        current.source_staging_token,
+        routine_mandate_fingerprint(current),
+    ) == (
+        snapshot.updated_at,
+        snapshot.source_staging_token,
+        routine_mandate_fingerprint(snapshot),
+    )
+
+
+def _is_current_condition(current: RoutineTask | None, task: RoutineTask) -> bool:
+    return (
+        current is not None
+        and current.status == "active"
+        and current.user_id == task.user_id
+        and current.workspace_id == task.workspace_id
+        and _same_condition_snapshot(current, task)
+    )
+
+
+async def _authorized_condition(
     task: RoutineTask,
 ) -> tuple[RoutineTask | None, str | None]:
+    """Recheck current routine authority before any condition is dispatched."""
+    from app.agentive.services.routine_state import locked_routine
+
+    async with locked_routine(task.id, principal_id=task.user_id) as current:
+        if current is None or not _is_current_condition(current, task):
+            return None, None
+        if (
+            current.delivery_mode != "agent"
+            or current.source_staging_token
+            or not current.source_app_id
+            or not current.source_schedule_key
+            or not current.run_if_tool
+        ):
+            return current, "condition requires an App-bundled agent schedule"
+        return current, await _permission_gate(
+            current, allow_pending_app_thread=current.awaits_app_schedule_thread
+        )
+
+
+async def _prepare_scheduled_run(
+    task: RoutineTask, *, condition_checked: bool = False
+) -> tuple[RoutineTask | None, str | None]:
     """Bind an App schedule's first chat under the same fence as owner edits."""
-    if not task.awaits_app_schedule_thread:
+    if not task.awaits_app_schedule_thread and not task.run_if_tool:
         return task, await _permission_gate(task)
 
     from app.agentive.services.routine_state import locked_routine
@@ -504,6 +550,11 @@ async def _prepare_scheduled_run(
             or current.user_id != task.user_id
             or current.workspace_id != task.workspace_id
         ):
+            return None, None
+        if (task.run_if_tool or current.run_if_tool) and (
+            not condition_checked or not _same_condition_snapshot(current, task)
+        ):
+            # A condition edit during the read is for the next slot, not this one.
             return None, None
         reason = await _permission_gate(current, allow_pending_app_thread=True)
         if reason is not None:
@@ -523,8 +574,55 @@ async def _prepare_scheduled_run(
         return current, None
 
 
+async def _nothing_to_do(task: RoutineTask) -> bool:
+    """Read the authorized App condition without creating a chat or agent turn."""
+    from app.agentive.services.routine_state import locked_routine
+    from app.services.workspace_tools import invoke_scheduled_app_read
+
+    async def admit_dispatch() -> bool:
+        # A pause, stop or edit before this fence wins. After it, this is
+        # the current read; don't hold the lock while the handler runs.
+        async with locked_routine(task.id, principal_id=task.user_id) as current:
+            return _is_current_condition(current, task)
+
+    try:
+        result = await asyncio.wait_for(
+            invoke_scheduled_app_read(
+                user_id=task.user_id,
+                workspace_id=task.workspace_id,
+                app_id=task.source_app_id,
+                tool_key=task.run_if_tool,
+                admit_dispatch=admit_dispatch,
+            ),
+            timeout=15,
+        )
+        if result is None:
+            return True
+        count = result["count"]
+    except Exception as exc:  # noqa: BLE001 — defer this slot when uncertain
+        logger.warning(
+            "routine_task_scheduler: condition unavailable for %s (%s)",
+            task.id,
+            type(exc).__name__,
+        )
+        return True
+    return type(count) is not int or count <= 0
+
+
 async def _execute_run(task: RoutineTask) -> None:
-    prepared, reason = await _prepare_scheduled_run(task)
+    if task.run_if_tool:
+        admitted, reason = await _authorized_condition(task)
+        if admitted is None:
+            return
+        if reason is not None:
+            await _auto_pause(admitted, reason=reason)
+            return
+        task = admitted
+        if await _nothing_to_do(task):
+            return
+        prepared, reason = await _prepare_scheduled_run(task, condition_checked=True)
+    else:
+        prepared, reason = await _prepare_scheduled_run(task)
     if prepared is None:
         return
     task = prepared
@@ -546,6 +644,7 @@ async def _execute_run(task: RoutineTask) -> None:
 
     from app.agentive.services import routine_tasks as routine_svc
     from app.agentive.services import work_worker
+    from app.agentive.services.routine_mandate import routine_mandate_fingerprint
     from app.schemas.agentive.work import WorkError
 
     try:
@@ -556,6 +655,9 @@ async def _execute_run(task: RoutineTask) -> None:
             scheduled_for=scheduled_for,
             thread_id=task.thread_id or "",
             app_id=getattr(task, "app_id", "") or "",
+            expected_condition_mandate=(
+                routine_mandate_fingerprint(task) if task.run_if_tool else None
+            ),
         )
         done = await work_worker.process_one_due_item(
             worker_id=f"routine-scheduler:{task.id}",

@@ -146,6 +146,7 @@ async def create_routine_task(
     run_at: Optional[str] = None,
     source_app_id: str = "",
     source_schedule_key: str = "",
+    run_if_tool: str = "",
     pending_thread_title: str = "",
     delivery_mode: str = "agent",
     source_staging_token: str = "",
@@ -209,6 +210,16 @@ async def create_routine_task(
                     message="Watch requires a readable Entry with the selected published semantics"
                 )
             _, watch_fingerprint, _ = snapshot
+    run_if_tool = run_if_tool.strip()
+    if run_if_tool and (
+        not source_app_id
+        or not source_schedule_key
+        or delivery_mode != "agent"
+        or source_staging_token
+    ):
+        raise BadRequestError(
+            message="A condition requires an App-bundled agent schedule"
+        )
     pending_thread_title = pending_thread_title.strip()
     if pending_thread_title and (
         thread_id
@@ -279,6 +290,7 @@ async def create_routine_task(
         run_count=0,
         source_app_id=source_app_id or "",
         source_schedule_key=source_schedule_key or "",
+        run_if_tool=run_if_tool,
         pending_thread_title=pending_thread_title,
         created_at=now,
         updated_at=now,
@@ -634,6 +646,7 @@ async def enqueue_routine_turn_work(
     thread_id: str = "",
     app_id: str = "",
     task_watch_slot: bool = False,
+    expected_condition_mandate: str | None = None,
 ) -> Any:
     """Enqueue a ``kind=routine_turn`` WorkItem for a due fire (idempotent)."""
     from jvspatial.core.context import get_default_context
@@ -654,6 +667,12 @@ async def enqueue_routine_turn_work(
         ):
             raise WorkError("work.policy_denied", "Routine enqueue binding mismatch")
         fingerprint = routine_mandate_fingerprint(routine)
+        if (routine.run_if_tool or expected_condition_mandate is not None) and (
+            expected_condition_mandate != fingerprint
+        ):
+            raise WorkError(
+                "work.policy_denied", "Routine condition changed or was not checked"
+            )
         payload = {
             "routine_id": routine_id,
             "scheduled_for": scheduled_for,
