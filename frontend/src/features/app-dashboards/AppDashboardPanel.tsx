@@ -43,6 +43,8 @@ import {
 } from './dashboardLayout';
 import './dashboardWidgets.css';
 
+const DASHBOARD_GRID_GUTTER = 12;
+
 function loadedAggregate(result: DashboardDrilldownResult): string {
   const items = result.items ?? [];
   const { op, field } = result.calculation;
@@ -472,11 +474,15 @@ export function AppDashboardPanel({
               </div>
             ) : null}
           </div>
-          {activeDashboard && hasAgentScope ? <AgentUsageComparison
-            key={activeDashboard.id} query={usageQuery} agent={agent} channel={channel}
-            setAgent={value => setScope({ dashboardId: activeDashboard.id, agent: value, channel })}
-            setChannel={value => setScope({ dashboardId: activeDashboard.id, agent, channel: value })}
-          /> : null}
+          {activeDashboard && hasAgentScope ? (
+            <div className="mb-4" style={{ marginInline: DASHBOARD_GRID_GUTTER }}>
+              <AgentUsageComparison
+                key={activeDashboard.id} query={usageQuery} agent={agent} channel={channel}
+                setAgent={value => setScope({ dashboardId: activeDashboard.id, agent: value, channel })}
+                setChannel={value => setScope({ dashboardId: activeDashboard.id, agent, channel: value })}
+              />
+            </div>
+          ) : null}
 
           <Modal open={!!nameDialog} onClose={() => setNameDialog(null)}
             title={nameDialog?.id ? 'Rename dashboard' : 'New dashboard'}>
@@ -542,7 +548,8 @@ export function AppDashboardPanel({
                 cols={columns}
                 rowHeight={rowHeight}
                 width={gridWidth}
-                margin={[12, 12]}
+                margin={[DASHBOARD_GRID_GUTTER, DASHBOARD_GRID_GUTTER]}
+                containerPadding={[DASHBOARD_GRID_GUTTER, DASHBOARD_GRID_GUTTER]}
                 compactType="vertical"
                 isDraggable={editMode && canEdit}
                 isResizable={editMode && canEdit}

@@ -51,18 +51,20 @@ export function AgentUsageComparison({ query, agent, channel, setAgent, setChann
 
   if (query.data === null) {
     return (
-      <section aria-label="Dashboard agent filters" className="dashboard-widget mb-4 space-y-3">
+      <section aria-label="Dashboard agent filters" className="dashboard-widget dashboard-agent-scope">
         <p role="alert">Agent activity is unavailable for this dashboard.</p>
-        <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
-          Try again
-        </Button>
+        <div className="dashboard-agent-scope__controls">
+          <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
+            Try again
+          </Button>
+        </div>
       </section>
     );
   }
 
   return (
-    <section aria-label="Dashboard agent filters" className="dashboard-widget mb-4 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section aria-label="Dashboard agent filters" className="dashboard-widget dashboard-agent-scope">
+      <div className="dashboard-agent-scope__heading">
         <div>
           <Text as="h3" variant="body" weight="semibold">Agent Scope</Text>
           <Text as="p" variant="meta" tone="muted">Last 24 hours · Filters the dashboard below</Text>
@@ -71,7 +73,7 @@ export function AgentUsageComparison({ query, agent, channel, setAgent, setChann
           {open ? 'Hide comparison' : 'Compare agents'}
         </Button>
       </div>
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="dashboard-agent-scope__controls">
           <label className="dashboard-picker"><Text as="span" variant="meta" tone="muted">Agent</Text>
             <Select value={agent} onChange={event => setAgent(event.target.value)}>
               <option value="">All agents</option>
