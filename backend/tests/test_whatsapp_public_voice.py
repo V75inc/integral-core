@@ -216,7 +216,9 @@ async def test_public_socket_sends_an_empty_tool_session(monkeypatch):
         return upstream
 
     async def credential(_workspace):
-        return SimpleNamespace(model="gpt-realtime", api_key="not-logged")
+        return SimpleNamespace(
+            provider="openai", model="gpt-realtime", api_key="not-logged"
+        )
 
     async def confirmed(_record):
         return grant

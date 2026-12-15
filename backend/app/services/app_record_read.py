@@ -189,6 +189,10 @@ async def read_app_records(ctx, raw):
             )
         if data.ids is not None:
             query = merge_queries(query, {"id": {"$in": data.ids}})
+        for key, values in data.include_values.items():
+            query = merge_queries(
+                query, {"context.custom_fields." + _field(key): {"$in": values}}
+            )
         for key, values in data.exclude_values.items():
             if len(values) > 10 or any(len(str(value)) > 120 for value in values):
                 raise BadRequestError(
@@ -222,7 +226,13 @@ async def read_app_records(ctx, raw):
                     "app": ctx.app_id,
                     "workspace": ctx.workspace_id,
                     "principal": ctx.user_id,
-                    "input": data.model_dump(exclude={"cursor"}),
+                    "input": data.model_dump(
+                        exclude=(
+                            {"cursor"}
+                            if data.include_values
+                            else {"cursor", "include_values"}
+                        )
+                    ),
                 },
                 sort_keys=True,
             ).encode()

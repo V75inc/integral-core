@@ -628,6 +628,7 @@ def build_integral_json_schema_tool(
     defer_loading: bool,
     sequential: bool = False,
     max_retries: int | None = None,
+    args_validator: Callable[..., Any] | None = None,
 ) -> Tool[Any, Any]:
     """Adapt an Integral JSON Schema tool to Pydantic AI's callable tool API.
 
@@ -644,6 +645,7 @@ def build_integral_json_schema_tool(
         name=name,
         description=description,
         json_schema=dict(json_schema),
+        args_validator=args_validator,
     )
     tool.prepare = prepare
     tool.defer_loading = defer_loading

@@ -1475,7 +1475,9 @@ async def test_phone_socket_delivers_one_pcm_chunk_for_a_valid_bearer(monkeypatc
 
     async def credential(_workspace):
         assert native_voice.principal_has_live_call("user-1")
-        return SimpleNamespace(model="gpt-realtime", api_key="not-logged")
+        return SimpleNamespace(
+            provider="openai", model="gpt-realtime", api_key="not-logged"
+        )
 
     async def allow(scope):
         return SimpleNamespace(id=scope.thread)
@@ -1740,7 +1742,9 @@ def test_phone_voice_attaches_the_relay_and_hangs_up_on_close(monkeypatch):
         return SimpleNamespace()
 
     async def credential(_workspace):
-        return SimpleNamespace(model="gpt-realtime", api_key="not-logged")
+        return SimpleNamespace(
+            provider="openai", model="gpt-realtime", api_key="not-logged"
+        )
 
     monkeypatch.setattr(bridge, "attach_phone_relay", spy_attach)
     monkeypatch.setattr(bridge, "hang_up_phone_call", spy_hangup)
@@ -2232,7 +2236,10 @@ def test_relay_bearer_carries_channel_session_and_defaults_to_empty():
 def test_phone_protocol_qualification(model, expected):
     from app.services.native_voice import supports_phone_voice
 
-    assert supports_phone_voice(SimpleNamespace(model=model)) is expected
+    assert (
+        supports_phone_voice(SimpleNamespace(provider="openai", model=model))
+        is expected
+    )
 
 
 @pytest.mark.unit

@@ -430,7 +430,13 @@ references in the caller's current turn, not a task, approval, or automatic
 recap. Voice uses the authorized native transcript, not a private checkpoint,
 browser draft, uncommitted branch, or other conversation. The native host
 does not persist an active UI branch selection; conflicting stored parent
-links are withheld rather than resolved by guessing.
+links are withheld rather than resolved by guessing. Realtime offers the
+snapshot as a quiet conversation item; GPT-Live supplies it through bounded
+text in its startup input, using the same projection before media admission.
+The provider's session is disposable and its history is not durable chat.
+See the [voice continuity engineering goal](../product/VOICE_CONTINUITY.md)
+for ordinary dialogue persistence, work resumption and real-provider
+reconnect acceptance.
 
 Voice can pull current task status, latest task outcome, or recent saved
 conversation text on demand. A call-local expiring cursor pages and repeats

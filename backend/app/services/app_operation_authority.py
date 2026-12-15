@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any, AsyncIterator
 
 from app.exceptions import AuthorizationUnavailableError
+from app.models.nodes import is_profile_user_id
 from app.schemas.access_delegation import ActionAuthorization
 from app.schemas.policy import Decision, Resource, Subject
 from app.services.access_delegation import action_decision, current_definition
@@ -88,7 +89,9 @@ async def operation_decision(
         ]
         if len(declarations) != 1:
             raise AuthorizationUnavailableError()
-        if declarations[0].get("kind", "execute") != "read":
+        if declarations[0].get("kind", "execute") != "read" or is_profile_user_id(
+            subject.id
+        ):
             from app.services.approved_effect import approved_policy_replay
 
             if not await approved_policy_replay(
@@ -128,6 +131,26 @@ async def operation_read_principal(
         if user is None:
             raise AuthorizationUnavailableError()
         return user.id
+    if is_profile_user_id(subject.id):
+        from app.services.profile_operation_runtime import (
+            current_invocation,
+            current_profile_grant,
+        )
+
+        invocation = await current_invocation()
+        if invocation is None or (
+            invocation.workspace,
+            invocation.app,
+            invocation.operation,
+        ) != (workspace_id, app_id, operation_key):
+            raise AuthorizationUnavailableError()
+        grant = await current_profile_grant(invocation)
+        if subject.id != grant.source.profile_principal_id or (
+            required_delegator_id and required_delegator_id != grant.source.manager_id
+        ):
+            raise AuthorizationUnavailableError()
+        return grant.source.manager_id
+
     from jvspatial.core.context import get_default_context
 
     from app.services.access_delegation import action_role_delegable
@@ -730,3 +753,44 @@ async def email_enqueue_actor(
         payload=permit.payload,
     )
     return author if decision.allowed and author == permit.delegator_id else None
+
+
+async def managed_operation_decision(
+    *,
+    workspace_id: str,
+    profile_key: str,
+    app_id: str,
+    operation_key: str,
+    resolved_payload: dict,
+    skill_path: tuple[str, ...] = (),
+):
+    """Private, task-local delegation check for an installed profile operation.
+
+    Resolve actor, author and signed definition on the server. A positive
+    delegation decision is not a mutation permit or customer confirmation.
+    No client route may supply the dependency path or resolved targets.
+    """
+    from app.agentive.services.profile_grants import current_grant
+    from app.api.errors import InsufficientPermissionsError
+    from app.services.app_operations.registry import get_app_operation
+    from app.services.hooks.tool_dispatch import validate_input
+
+    grant = await current_grant(
+        workspace_id, profile_key, app_id, operation_key, skill_path=skill_path
+    )
+    if grant.kind == "literal" and resolved_payload == {}:
+        return grant
+    spec = get_app_operation(workspace_id, app_id, operation_key)
+    if grant.kind != "direct" or not spec or not spec.get("authorization"):
+        raise InsufficientPermissionsError("Missing managed function authority")
+    validate_input(resolved_payload, spec["input_schema"])
+    # The issuer's current permission is an upper bound, not an execution identity.
+    ceiling = await action_decision(
+        principal_id=grant.source.manager_id,
+        app_id=app_id,
+        operation_key=operation_key,
+        payload=resolved_payload,
+    )
+    if not ceiling.allowed:
+        raise InsufficientPermissionsError("Delegated operation scope unavailable")
+    return grant

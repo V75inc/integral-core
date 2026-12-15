@@ -161,7 +161,7 @@ def model_capabilities(provider: str, model: str) -> dict[str, Any]:
     )
     efforts: list[str] = []
     if reasoning:
-        from litellm.router_utils.reasoning_effort_capability import (
+        from litellm.litellm_core_utils.reasoning_effort_capability import (
             resolve_supported_reasoning_efforts,
         )
 

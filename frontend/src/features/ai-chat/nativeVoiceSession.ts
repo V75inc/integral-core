@@ -7,6 +7,7 @@ export type VoiceSession = {
   surface: "dock" | "home";
   workspaceId: string;
   threadId: string;
+  ready: boolean;
   close: (refresh?: boolean) => void;
 };
 
@@ -20,17 +21,17 @@ const beforeUnload = (event: BeforeUnloadEvent) => {
 };
 const pageHide = () => active?.close(false);
 export const peekVoiceSession = () => active;
-export function claimVoiceSession(session: VoiceSession) {
+export function claimVoiceSession(session: Omit<VoiceSession, "ready">) {
   if (active) return false;
-  active = session;
+  active = { ...session, ready: false };
   window.addEventListener("beforeunload", beforeUnload);
   window.addEventListener("pagehide", pageHide);
   notify();
   return true;
 }
-export function updateVoiceSessionThread(owner: symbol, threadId: string) {
-  if (active?.owner !== owner || active.threadId === threadId) return;
-  active = { ...active, threadId };
+export function markVoiceSessionReady(owner: symbol, threadId: string) {
+  if (active?.owner !== owner || (active.ready && active.threadId === threadId)) return;
+  active = { ...active, threadId, ready: true };
   notify();
 }
 export function releaseVoiceSession(owner: symbol) {

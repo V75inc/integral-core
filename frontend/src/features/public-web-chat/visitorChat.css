@@ -29,6 +29,12 @@
   width: 2rem;
   height: 2rem;
 }
+.visitor-image-description {
+  border-inline-start: 2px solid var(--panel-border);
+  padding-inline-start: .5em;
+  overflow-wrap: anywhere;
+}
+.visitor-image-label { font-weight: 600; }
 .visitor-state { margin: auto; max-width: min(92%, 34rem); }
 .visitor-thread { flex: 1; min-height: 0; }
 .visitor-chat-page { --visitor-inline: max(1rem, calc((100vw - 44rem) / 2)); }

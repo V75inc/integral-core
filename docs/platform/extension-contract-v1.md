@@ -301,7 +301,7 @@ facade typing is also available in the Python SDK.
 `OperationContext.read_entry_records(params)` supplies a generic, ordinary-authority
 read within the installed App; callers cannot supply principal, workspace or App
 scope. It accepts the owning Track title, an optional exact EntryType key, scalar
-filters, a compact field projection, `limit` (1–50), sorting and an opaque cursor.
+filters, an optional `include_values` map (up to five fields, each with 1–50 exact, case-sensitive strings), a compact field projection, `limit` (1–50), sorting and an opaque cursor.
 Track discovery stays inside the rooted App, and type predicates are resolved from
 its rooted schema before selecting Entries. Each raw window retains current
 canonical containment, membership, explicit denies, direct grants and active-App
@@ -371,3 +371,5 @@ Workspace owner. They do not replace ordinary authority. Incomplete or unsupport
 aggregates retain the canonical executor; malformed facts and source failures
 cannot become a successful zero. Candidate framework wheels must be qualified
 separately from the published dependency before release and pinning.
+
+Signed Apps may include workspace profile drafts in `app.profile_templates`. Each installation owns its actors. Administrators review publication and permissions separately. [Template schema and lifecycle](../backend/profile-review-policy.md#installing-an-app-supplied-profile)

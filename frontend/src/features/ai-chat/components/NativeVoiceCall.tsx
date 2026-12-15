@@ -1,4 +1,4 @@
-import { claimVoiceSession, peekVoiceSession, releaseVoiceSession, updateVoiceSessionThread, useVoiceSession } from "../nativeVoiceSession";
+import { claimVoiceSession, peekVoiceSession, releaseVoiceSession, markVoiceSessionReady, useVoiceSession } from "../nativeVoiceSession";
 import { useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { VoiceControlsHost } from "../dock/VoiceControlsHost";
@@ -652,7 +652,7 @@ export function NativeVoiceControls({ surface = "dock", eligible, opening, playi
             return;
           }
           acceptedThreadId = event.thread_id || thread_id;
-          updateVoiceSessionThread(callOwner, acceptedThreadId);
+          markVoiceSessionReady(callOwner, acceptedThreadId);
           if (acceptedThreadId) {
             presentCallReview(reviewOwner, acceptedThreadId);
             void onThreadReady?.(acceptedThreadId, opening);

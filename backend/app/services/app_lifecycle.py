@@ -503,6 +503,35 @@ async def validate_package_creation_descriptions(
         raise BadRequestError(message=str(exc)) from exc
 
 
+async def _activate_with_profile_drafts(app_node, canonical, *, definition=None):
+    """Commit the active installation and any profile drafts together."""
+    from contextlib import nullcontext
+
+    from app.agentive.services.installed_profile_templates import (
+        declarations,
+        sync_templates,
+    )
+    from app.services.app_operations.transaction_scope import postgres_graph_transaction
+    from app.services.membership_write_scope import membership_write_scope
+
+    templates = declarations(canonical)
+    async with (
+        postgres_graph_transaction() if templates else nullcontext(),
+        membership_write_scope(app_node.workspace_id) if templates else nullcontext(),
+    ):
+        app_node.lifecycle_state = "active"
+        app_node.installed_at = utc_now_iso()
+        app_node.updated_at = app_node.installed_at
+        await app_node.save()
+        await _invalidate_app_access_caches(app_node)
+        if definition is not None:
+            await verify_definition_materialization(
+                app_node=app_node, definition=definition
+            )
+        if templates:
+            await sync_templates(app_node, canonical)
+
+
 @invalidates_job_facts
 async def install_app(
     *,
@@ -678,6 +707,14 @@ async def install_app(
                 include_seed_data=seed_pref,
             )
             await _invalidate_app_access_caches(existing_install)
+            if existing_profile and (
+                (existing_profile.manifest or {}).get("app") or {}
+            ).get("profile_templates"):
+                from app.agentive.services.installed_profile_templates import (
+                    sync_templates,
+                )
+
+                await sync_templates(existing_install, existing_canonical)
             logger.info(
                 "install_app: reusing active bundle install %s (slug=%r)",
                 existing_install.id,
@@ -964,16 +1001,8 @@ async def install_app(
                 raise
             logger.exception("hook framework registration failed; continuing")
 
-        # Step 12: Mark active + emit single ChangeEvent.
-        app_node.lifecycle_state = "active"
-        app_node.installed_at = utc_now_iso()
-        app_node.updated_at = app_node.installed_at
-        await app_node.save()
-        await _invalidate_app_access_caches(app_node)
-        await verify_definition_materialization(
-            app_node=app_node,
-            definition=definition,
-        )
+        # Step 12: Mark active and provision any declared profile drafts.
+        await _activate_with_profile_drafts(app_node, canonical, definition=definition)
 
         # ADR-012 — recompile catalogue now that lifecycle is active (bundle
         # register ran while state was still ``installing``).
@@ -1485,11 +1514,7 @@ async def finalize_install(
     invalidate_workspace_profile(app_node.workspace_id)
 
     # Transition to active + emit single ChangeEvent (D-05).
-    app_node.lifecycle_state = "active"
-    app_node.installed_at = utc_now_iso()
-    app_node.updated_at = app_node.installed_at
-    await app_node.save()
-    await _invalidate_app_access_caches(app_node)
+    await _activate_with_profile_drafts(app_node, canonical)
 
     try:
         from app.services.capability_catalogue import compile_workspace_catalogue
@@ -2034,6 +2059,16 @@ async def _update_app_from_library(
         app_node=app_node,
         definition=definition,
     )
+    from app.agentive.services.installed_profile_templates import (
+        declarations,
+        sync_templates,
+    )
+
+    if declarations(canonical) or (
+        current_definition and declarations(current_definition.canonical_manifest)
+    ):
+        await sync_templates(app_node, definition.canonical_manifest)
+
     from app.services.application_upgrade_safety import start_package_upgrade_migrations
 
     migration_tracker = await start_package_upgrade_migrations(
@@ -2335,6 +2370,17 @@ async def _uninstall_app_impl(
 
     if not _defer_registration_cleanup:
         invalidate_workspace_profile(getattr(app_node, "workspace_id", "") or "")
+
+    from app.agentive.services.installed_profile_templates import (
+        declarations,
+        sync_templates,
+    )
+
+    definition = await get_active_application_definition(
+        app_node, repair_legacy_pointer=False
+    )
+    if definition and declarations(definition.canonical_manifest):
+        await sync_templates(app_node, {}, retire=True)
 
     if not archive:
         try:

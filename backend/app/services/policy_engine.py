@@ -145,7 +145,14 @@ async def _find_policies_for_subject(subject: Subject) -> List["Policy"]:
     (``from app.services.policy_engine import evaluate`` must not require
     importing ``Policy`` or ``policy_registry`` to succeed).
     """
+    from app.models.nodes import is_profile_user_id
     from app.services.policy_registry import list_policies_for_subject
+
+    if subject.kind == "agent" and is_profile_user_id(subject.id):
+        from app.services.profile_operation_runtime import current_profile_policy
+
+        policy = await current_profile_policy(subject)
+        return [policy] if policy else []
 
     policies = await list_policies_for_subject(subject.kind, subject.id)
     return [p for p in policies if p.is_active]

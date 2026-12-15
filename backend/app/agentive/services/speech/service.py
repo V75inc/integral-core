@@ -383,6 +383,12 @@ async def transcribe_attachment_for_agent(
     except SttProviderError as exc:
         return _tool_error(f"provider_{exc.code}", exc.message)
 
+    if not transcript.text.strip():
+        return _tool_error(
+            "empty_transcript",
+            "No words were recognized. Try a clearer recording or type the message.",
+        )
+
     # Clamp: max_chars is a model-supplied tool argument. Unbounded, a large
     # value defeats the context cap entirely; 0 falls through to the default
     # because it is falsy; a negative one slices from the end instead of

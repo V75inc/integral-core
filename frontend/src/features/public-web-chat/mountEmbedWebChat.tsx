@@ -53,7 +53,8 @@ export function mountEmbedWebChat(doc: Document) {
   const admitted = extractAndErase(container);
   const root = createRoot(container);
   root.render(admitted
-    ? <PublicWebChat title={admitted.title} transport={admitted.transport} restartMode="reopen-embed" />
+    ? <PublicWebChat title={admitted.title} transport={admitted.transport} restartMode="reopen-embed"
+        onReopenEmbed={() => container.ownerDocument.defaultView?.location.reload()} />
     : <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-3 px-4 py-4 sm:gap-5 sm:px-6 sm:py-6">
         <Text as="h1" variant="heading-md" weight="semibold">Web Chat</Text>
         <Surface border="subtle" radius="card" padding="md">

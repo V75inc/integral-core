@@ -4161,6 +4161,51 @@ def compile_canonical_manifest(
         )
 
 
+def _require_supported_capability_audiences(base: Dict[str, Any], scope: str) -> None:
+    """A compiler must not silently discard an explicit audience declaration.
+
+    The pure audience vocabulary/dependency validator exists, but the shared
+    governed catalogue and invocation paths are not yet wired to it. Refuse
+    opt-in authoring until that integration is reviewed; existing untagged
+    packages retain their ordinary internal behavior unchanged.
+    """
+    from app.services.capability_audiences import (
+        CapabilityAudienceError,
+        normalize_audience,
+    )
+
+    if scope == "workspace":
+        workspace = _as_dict(base.get("workspace"), where="workspace")
+        for entry in _as_list(workspace.get("apps"), where="workspace.apps"):
+            app_entry = _as_dict(entry, where="workspace.apps[]")
+            inline = app_entry.get("profile")
+            if isinstance(inline, dict) and inline.get("scope", "app") == "app":
+                _require_supported_capability_audiences(inline, "app")
+        return
+    sections = (
+        ("operations", "queries", "tools", "skills") if scope == "app" else ("skills",)
+    )
+    container = _as_dict(base.get(scope), where=scope)
+    for section in sections:
+        where = f"{scope}.{section}"
+        for entry in _as_list(container.get(section), where=where):
+            declaration = _as_dict(entry, where=f"{where}[]")
+            if "audience" not in declaration:
+                continue
+            try:
+                normalize_audience(declaration)
+            except CapabilityAudienceError as exc:
+                raise OperationalModelValidationError(
+                    message=f"{where}: {exc}"
+                ) from exc
+            raise OperationalModelValidationError(
+                message=(
+                    f"{where}: explicit capability audience authoring is "
+                    "not enabled until governed profile admission is qualified"
+                )
+            )
+
+
 def _compile_canonical_manifest(
     *,
     manifest: Optional[Dict[str, Any]] = None,
@@ -4225,6 +4270,8 @@ def _compile_canonical_manifest(
         raise BadRequestError(
             message="manifest scope must be 'track', 'app', or 'workspace'"
         )
+
+    _require_supported_capability_audiences(base, scope)
 
     field_composites, normalized_field_composites = _parse_manifest_field_composites(
         base
@@ -4575,6 +4622,66 @@ def _compile_canonical_manifest(
                 app_node.get("queries"),
                 where="app.queries",
             )
+            # Literal, inert authoring data for the private manager preview.
+            # Do not register these as ordinary executable App operations.
+            from app.services.static_app_reads import parse_static_app_reads
+
+            try:
+                static_reads = [
+                    item.model_dump()
+                    for item in parse_static_app_reads(app_node.get("static_reads"))
+                ]
+            except ValueError as exc:
+                raise OperationalModelValidationError(
+                    message="Invalid app.static_reads declaration"
+                ) from exc
+            static_keys = {item["key"] for item in static_reads}
+            other_keys = {
+                item.get("key")
+                for item in [*app_tools, *app_operations, *app_queries, *app_skills]
+            }
+            if static_keys & other_keys:
+                raise OperationalModelValidationError(
+                    message="Static read keys must be distinct from executable capabilities"
+                )
+            profile_templates = []
+            if "profile_templates" in app_node:
+                from app.schemas.agentive.app_profile_templates import parse_templates
+
+                try:
+                    profile_templates = parse_templates(app_node["profile_templates"])
+                except ValueError as exc:
+                    raise OperationalModelValidationError(
+                        message="Invalid app.profile_templates declaration"
+                    ) from exc
+            if "profile_exports" in app_node:
+                from app.services.profile_exports import export_rows
+
+                try:
+                    exports = app_node["profile_exports"]
+                    if not isinstance(exports, dict):
+                        raise ValueError("Invalid profile exports")
+                    export_rows(exports, static_reads, app_operations, app_tools)
+                    skill_keys = {s["key"] for s in exports["skills"]}
+                    if skill_keys & (other_keys | static_keys):
+                        raise ValueError("Duplicate profile skill key")
+                    other_keys |= skill_keys
+                except ValueError as exc:
+                    raise OperationalModelValidationError(
+                        message="Invalid app.profile_exports declaration"
+                    ) from exc
+            # Signed review metadata stays outside all executable registries.
+            if "profile_review" in app_node:
+                from app.services.profile_capability_review import review_declarations
+
+                try:
+                    review_declarations(
+                        app_node["profile_review"], reserved=static_keys | other_keys
+                    )
+                except ValueError as exc:
+                    raise OperationalModelValidationError(
+                        message="Invalid app.profile_review declaration"
+                    ) from exc
             from app.services.storage_indexes.proposals import normalize_requests
 
             try:
@@ -4664,6 +4771,11 @@ def _compile_canonical_manifest(
                 # v2 operational layer (Plan 10-03 MANIFEST-V2-01)
                 "skills": app_skills,
                 "agents": app_agents,
+                **(
+                    {"profile_templates": profile_templates}
+                    if profile_templates
+                    else {}
+                ),
                 "settings_schema": app_settings_schema,
                 "seeds": app_seeds,
                 "permissions": app_permissions,
@@ -4674,6 +4786,17 @@ def _compile_canonical_manifest(
                 # F0 extension contract
                 "operations": app_operations,
                 "queries": app_queries,
+                **({"static_reads": static_reads} if static_reads else {}),
+                **(
+                    {"profile_exports": app_node["profile_exports"]}
+                    if "profile_exports" in app_node
+                    else {}
+                ),
+                **(
+                    {"profile_review": app_node["profile_review"]}
+                    if "profile_review" in app_node
+                    else {}
+                ),
                 **(
                     {
                         "storage_index_requests": storage_index_requests,

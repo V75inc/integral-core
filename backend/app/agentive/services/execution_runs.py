@@ -85,6 +85,12 @@ class AgentRun(Object):
     metadata: Dict[str, Any] = Field(default_factory=dict)
     work_item_id: str = ""
     deadline_at: str = ""
+    # Private identity provenance for a managed, signed-in native profile turn.
+    # Not authorization, requester consent, or an App operation receipt.
+    named_profile_attribution: Dict[str, Any] = Field(default_factory=dict)
+    # Private exact-revision review record. This is requester intent, never
+    # an authorization decision or an App effect receipt.
+    named_profile_review: Dict[str, Any] = Field(default_factory=dict)
 
     @classmethod
     async def find_one(
