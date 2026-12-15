@@ -487,16 +487,26 @@ async def _run_one(task_id: str) -> None:
 
 
 def _same_condition_snapshot(current: RoutineTask, snapshot: RoutineTask) -> bool:
+    from app.agentive.services.routine_mandate import routine_mandate_fingerprint
+
     return (
-        current.source_app_id,
-        current.source_schedule_key,
-        current.run_if_tool,
         current.updated_at,
+        current.source_staging_token,
+        routine_mandate_fingerprint(current),
     ) == (
-        snapshot.source_app_id,
-        snapshot.source_schedule_key,
-        snapshot.run_if_tool,
         snapshot.updated_at,
+        snapshot.source_staging_token,
+        routine_mandate_fingerprint(snapshot),
+    )
+
+
+def _is_current_condition(current: RoutineTask | None, task: RoutineTask) -> bool:
+    return (
+        current is not None
+        and current.status == "active"
+        and current.user_id == task.user_id
+        and current.workspace_id == task.workspace_id
+        and _same_condition_snapshot(current, task)
     )
 
 
@@ -507,13 +517,7 @@ async def _authorized_condition(
     from app.agentive.services.routine_state import locked_routine
 
     async with locked_routine(task.id, principal_id=task.user_id) as current:
-        if (
-            current is None
-            or current.status != "active"
-            or current.user_id != task.user_id
-            or current.workspace_id != task.workspace_id
-            or not _same_condition_snapshot(current, task)
-        ):
+        if current is None or not _is_current_condition(current, task):
             return None, None
         if (
             current.delivery_mode != "agent"
@@ -572,7 +576,14 @@ async def _prepare_scheduled_run(
 
 async def _nothing_to_do(task: RoutineTask) -> bool:
     """Read the authorized App condition without creating a chat or agent turn."""
+    from app.agentive.services.routine_state import locked_routine
     from app.services.workspace_tools import invoke_scheduled_app_read
+
+    async def admit_dispatch() -> bool:
+        # A pause, stop or edit before this fence wins. After it, this is
+        # the current read; don't hold the lock while the handler runs.
+        async with locked_routine(task.id, principal_id=task.user_id) as current:
+            return _is_current_condition(current, task)
 
     try:
         result = await asyncio.wait_for(
@@ -581,9 +592,12 @@ async def _nothing_to_do(task: RoutineTask) -> bool:
                 workspace_id=task.workspace_id,
                 app_id=task.source_app_id,
                 tool_key=task.run_if_tool,
+                admit_dispatch=admit_dispatch,
             ),
             timeout=15,
         )
+        if result is None:
+            return True
         count = result["count"]
     except Exception as exc:  # noqa: BLE001 — defer this slot when uncertain
         logger.warning(

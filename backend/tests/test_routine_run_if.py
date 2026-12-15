@@ -2,7 +2,7 @@
 
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import ANY, AsyncMock
 
 import pytest
 
@@ -31,6 +31,7 @@ TASK = SimpleNamespace(
         ({"count": 0}, True),
         ({"count": 2}, False),
         (RuntimeError("offline"), True),
+        (None, True),
         ({}, True),
         ({"count": "2"}, True),
         ({"count": True}, True),
@@ -46,7 +47,11 @@ async def test_condition_report_is_bounded_and_exact(monkeypatch, result, idle):
     monkeypatch.setattr(workspace_tools, "invoke_scheduled_app_read", dispatch)
     assert await scheduler._nothing_to_do(TASK) is idle
     dispatch.assert_awaited_once_with(
-        user_id="u1", workspace_id="w1", app_id="a1", tool_key="demo_pending"
+        user_id="u1",
+        workspace_id="w1",
+        app_id="a1",
+        tool_key="demo_pending",
+        admit_dispatch=ANY,
     )
 
 
@@ -108,7 +113,9 @@ async def test_no_condition_keeps_ordinary_preparation(monkeypatch):
     reader.assert_not_awaited()
 
 
-async def test_eligible_local_app_tool_receives_exact_read_context(monkeypatch):
+@pytest.mark.parametrize("change", [None, "paused", "cancelled", "edited", "removed"])
+async def test_final_routine_dispatch_after_app_tool_checks(monkeypatch, change):
+    from app.agentive.services import routine_state
     from app.models.nodes import App
     from app.services import entitlements, permissions
 
@@ -126,10 +133,38 @@ async def test_eligible_local_app_tool_receives_exact_read_context(monkeypatch):
     monkeypatch.setattr(permissions, "resolve_role", role)
     monkeypatch.setattr(entitlements, "require_installed_app_entitlement", AsyncMock())
     monkeypatch.setattr(workspace_tools, "lookup_workspace_tool", lambda *_: spec)
-    access = AsyncMock()
+    locked_open = False
+    current = TASK
+    events = []
+
+    async def check_access(**kwargs):
+        nonlocal current
+        events.append("check tool access")
+        if change in ("paused", "cancelled"):
+            current = SimpleNamespace(**{**vars(TASK), "status": change})
+        elif change == "edited":
+            current = SimpleNamespace(**{**vars(TASK), "instruction": "New report"})
+        elif change == "removed":
+            current = None
+
+    @asynccontextmanager
+    async def locked(routine_id, *, principal_id):
+        nonlocal locked_open
+        assert (routine_id, principal_id) == ("r1", "u1")
+        events.append("check routine")
+        locked_open = True
+        try:
+            yield current
+        finally:
+            locked_open = False
+
+    access = AsyncMock(side_effect=check_access)
     monkeypatch.setattr(workspace_tools, "require_workspace_tool_access", access)
+    monkeypatch.setattr(routine_state, "locked_routine", locked)
 
     async def run(selected, payload, ctx):
+        events.append("read App report")
+        assert not locked_open
         assert selected is spec
         assert payload == {}
         assert (ctx.user_id, ctx.workspace_id, ctx.app_id, ctx.read_only) == (
@@ -138,14 +173,19 @@ async def test_eligible_local_app_tool_receives_exact_read_context(monkeypatch):
             "a1",
             True,
         )
-        return {"count": 0}
+        return {"count": 1}
 
-    monkeypatch.setattr(workspace_tools, "run_tool", run)
-    assert await workspace_tools.invoke_scheduled_app_read(
-        user_id="u1", workspace_id="w1", app_id="a1", tool_key="demo_pending"
-    ) == {"count": 0}
+    dispatch = AsyncMock(side_effect=run)
+    monkeypatch.setattr(workspace_tools, "run_tool", dispatch)
+    assert await scheduler._nothing_to_do(TASK) is (change is not None)
     role.assert_awaited_once_with("u1", "app", "a1")
     access.assert_awaited_once_with(user_id="u1", workspace_id="w1", spec=spec)
+    assert events[:2] == ["check tool access", "check routine"]
+    if change is None:
+        assert events[2:] == ["read App report"]
+        dispatch.assert_awaited_once()
+    else:
+        dispatch.assert_not_awaited()
 
 
 async def test_condition_edit_defers_the_slot_without_preparing_new_chat(monkeypatch):

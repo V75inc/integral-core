@@ -12,6 +12,7 @@ receive-shipment tool is a skill concern, not a substrate one.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Any, Dict, Optional
 
 from app.api.errors import (
@@ -212,9 +213,14 @@ async def invoke_workspace_tool(
 
 
 async def invoke_scheduled_app_read(
-    *, user_id: str, workspace_id: str, app_id: str, tool_key: str
+    *,
+    user_id: str,
+    workspace_id: str,
+    app_id: str,
+    tool_key: str,
+    admit_dispatch: Callable[[], Awaitable[bool]],
 ) -> Any:
-    """Run one declared, local App-owned read for an admitted schedule."""
+    """Run one local App-owned read, or return None if its schedule changed."""
     from app.models.nodes import App
     from app.services.app_operations.context import OperationContext
     from app.services.entitlements import require_installed_app_entitlement
@@ -254,6 +260,10 @@ async def invoke_scheduled_app_read(
     await require_workspace_tool_access(
         user_id=user_id, workspace_id=workspace_id, spec=spec
     )
+    # App/tool authorization awaited I/O. Check the routine's live state
+    # at dispatch rather than carrying the earlier selection into the read.
+    if not await admit_dispatch():
+        return None
     # Run the exact admitted spec, not a second lookup of a mutable tool key.
     return await run_tool(
         spec,
