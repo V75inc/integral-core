@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 import { Select, Text } from '../../ui';
 import { Button } from '../../components/ui';
 import apiClient from '../../api/client';
@@ -15,11 +16,19 @@ const channels = {
 export function useAgentUsageReport(appId: string, dashboardId: string | null, enabled: boolean) {
   return useQuery({
     queryKey: ['agent-usage-comparison', appId, dashboardId],
-    queryFn: async () => {
-      const { data } = await apiClient.get<AgentReport>(
-        `/apps/${appId}/dashboards/${dashboardId}/agent-usage`,
-      );
-      return data;
+    queryFn: async (): Promise<AgentReport | null> => {
+      try {
+        const { data } = await apiClient.get<AgentReport>(
+          `/apps/${appId}/dashboards/${dashboardId}/agent-usage`,
+        );
+        return data;
+      } catch (error) {
+        const status = isAxiosError(error) ? error.response?.status : undefined;
+        // A definitive denial replaces the previous cached report. Throwing
+        // here would leave its rows available after a failed background fetch.
+        if (status === 401 || status === 403 || status === 404) return null;
+        throw error;
+      }
     },
     enabled: enabled && !!dashboardId,
     staleTime: 60_000,
@@ -39,6 +48,17 @@ export function AgentUsageComparison({ query, agent, channel, setAgent, setChann
   const rows: ComparisonRow[] = query.data?.rows ?? [];
   const agents = [...new Map(rows.map(row => [row.profile_key, row.agent_name])).entries()];
   const filtered = rows.filter(row => (!agent || agent === row.profile_key) && (!channel || channel === row.channel));
+
+  if (query.data === null) {
+    return (
+      <section aria-label="Dashboard agent filters" className="dashboard-widget mb-4 space-y-3">
+        <p role="alert">Agent activity is unavailable for this dashboard.</p>
+        <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
+          Try again
+        </Button>
+      </section>
+    );
+  }
 
   return (
     <section aria-label="Dashboard agent filters" className="dashboard-widget mb-4 space-y-3">

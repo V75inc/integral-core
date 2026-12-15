@@ -578,7 +578,8 @@ export function AppDashboardPanel({
                           data={scoped[w.id].data} config={w.config} />
                       ) : <WidgetShell title={w.title}>
                         <Text as="p" variant="meta" tone="muted">
-                          {usageQuery.isError ? 'Could not load agent activity.' : 'Loading agent activity…'}
+                          {usageQuery.data === null ? 'Agent activity is unavailable.' :
+                            usageQuery.isError ? 'Could not load agent activity.' : 'Loading agent activity…'}
                         </Text>
                       </WidgetShell>
                     ) : !dataQuery.data && dataQuery.isPending ? (

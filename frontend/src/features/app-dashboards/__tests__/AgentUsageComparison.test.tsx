@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import apiClient from '../../../api/client';
 import { AgentUsageComparison, useAgentUsageReport } from '../AgentUsageComparison';
@@ -23,6 +23,56 @@ function DashboardWithScopedCard() {
 }
 
 vi.mock('../../../api/client', () => ({ default: { get: vi.fn() } }));
+
+const cachedReport = { data: { rows: [{
+  agent_name: 'Scoped QA agent', profile_key: 'scope-test', channel: 'public_web_chat',
+  public_visitors: 9, public_exchanges: 12, completed_staff_runs: null,
+  input_tokens: 40, output_tokens: 20, model_calls: 17,
+  token_covered_calls: 1, price_covered_calls: 0, estimated_cost_usd: null,
+}] } };
+
+it.each([401, 403, 404])('evicts cached rows and card totals after a %i response', async status => {
+  vi.mocked(apiClient.get)
+    .mockResolvedValueOnce(cachedReport)
+    .mockRejectedValueOnce({ isAxiosError: true, response: { status } })
+    .mockRejectedValueOnce({ isAxiosError: true, response: { status: 503 } })
+    .mockResolvedValueOnce(cachedReport);
+  const client = new QueryClient();
+  render(<QueryClientProvider client={client}><DashboardWithScopedCard /></QueryClientProvider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Compare agents' }));
+  expect(await screen.findByRole('rowheader', { name: 'Scoped QA agent' })).toBeVisible();
+  expect(screen.getByLabelText('Model Calls card')).toHaveTextContent('17');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh data' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Agent activity is unavailable');
+  expect(screen.queryByText('Scoped QA agent')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Model Calls card')).toBeEmptyDOMElement();
+  expect(client.getQueryData(['agent-usage-comparison', 'a', 'd'])).toBeNull();
+
+  // A later transient failure cannot resurrect the cleared payload.
+  const retry = screen.getByRole('button', { name: 'Try again' });
+  fireEvent.click(retry);
+  await waitFor(() => expect(client.getQueryState(['agent-usage-comparison', 'a', 'd'])?.status).toBe('error'));
+  expect(client.getQueryData(['agent-usage-comparison', 'a', 'd'])).toBeNull();
+  expect(screen.getByLabelText('Model Calls card')).toBeEmptyDOMElement();
+  await waitFor(() => expect(retry).toBeEnabled());
+  fireEvent.click(retry);
+  expect(await screen.findByRole('rowheader', { name: 'Scoped QA agent' })).toBeVisible();
+  expect(screen.getByLabelText('Model Calls card')).toHaveTextContent('17');
+});
+
+it('continues showing the previous scoped report after a transient refresh failure', async () => {
+  vi.mocked(apiClient.get).mockResolvedValueOnce(cachedReport)
+    .mockRejectedValueOnce({ isAxiosError: true, response: { status: 503 } });
+  const client = new QueryClient();
+  render(<QueryClientProvider client={client}><DashboardWithScopedCard /></QueryClientProvider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Compare agents' }));
+  expect(await screen.findByRole('rowheader', { name: 'Scoped QA agent' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh data' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Showing the previous results');
+  expect(screen.getByRole('rowheader', { name: 'Scoped QA agent' })).toBeVisible();
+  expect(screen.getByLabelText('Model Calls card')).toHaveTextContent('17');
+});
 
 it('filters channel and agent independently and distinguishes missing price from zero', async () => {
   const row = {
