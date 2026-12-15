@@ -533,9 +533,10 @@ class Settings(BaseSettings):
     ATTACHMENT_METADATA_CONCURRENCY: int = 2
     ATTACHMENT_PREVIEW_MAX_BYTES: int = 50 * 1024 * 1024
     # Antivirus / malware scanner identifier. ``noop`` disables scanning
-    # (status flips to ``skipped``). Wire a real engine (e.g. ``clamav``)
-    # via the AttachmentScanner registry when ready.
+    # (status flips to ``skipped``). ``clamav`` screens through a local daemon.
     ATTACHMENT_SCANNER: str = ""
+    ATTACHMENT_CLAMD_SOCKET: str = "/run/clamav/clamd.sock"
+    ATTACHMENT_CLAMD_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0, le=300)
 
     # ===== Avatar pipeline (Phase 9 Plan 09-01, AVT-01) =====
     # Dedicated cap per locked decision A4. NOT shared with

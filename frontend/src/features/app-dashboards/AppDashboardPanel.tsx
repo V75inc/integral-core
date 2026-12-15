@@ -24,6 +24,8 @@ import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
 import { useChatPageFocus } from '../../context/ChatPageFocusContext';
 import { Text, Select, Input } from '../../ui';
+import { AgentUsageComparison, useAgentUsageReport } from './AgentUsageComparison';
+import { isAgentUsageWidget, scopedDashboardWidgets } from './agentDashboardScope';
 import { CreateDashboardForm } from './CreateDashboardForm';
 import { WidgetShell } from './WidgetShell';
 import {
@@ -40,6 +42,8 @@ import {
   widgetsFromLayout
 } from './dashboardLayout';
 import './dashboardWidgets.css';
+
+const DASHBOARD_GRID_GUTTER = 12;
 
 function loadedAggregate(result: DashboardDrilldownResult): string {
   const items = result.items ?? [];
@@ -139,6 +143,16 @@ export function AppDashboardPanel({
     });
   }, [activeDashboardId, activeDashboardName, appName, setPageContext]);
 
+  const hasAgentScope = activeDashboard?.widgets.some(
+    widget => widget.data_source.query_key === 'web_chat_metering_overview',
+  ) ?? false;
+  const [scope, setScope] = useState({ dashboardId: '', agent: '', channel: '' });
+  const agent = scope.dashboardId === activeDashboardId ? scope.agent : '';
+  const channel = scope.dashboardId === activeDashboardId ? scope.channel : '';
+  const usageQuery = useAgentUsageReport(appId, activeDashboardId, hasAgentScope);
+  const scoped = useMemo(() => usageQuery.data && hasAgentScope
+    ? scopedDashboardWidgets(localWidgets, usageQuery.data, agent, channel) : {},
+    [usageQuery.data, hasAgentScope, localWidgets, agent, channel]);
   const dataQuery = useQuery({
     queryKey: ['dashboard-data', appId, activeDashboard?.id],
     queryFn: () =>
@@ -460,6 +474,16 @@ export function AppDashboardPanel({
               </div>
             ) : null}
           </div>
+          {activeDashboard && hasAgentScope ? (
+            <div className="mb-4" style={{ marginInline: DASHBOARD_GRID_GUTTER }}>
+              <AgentUsageComparison
+                key={activeDashboard.id} query={usageQuery} agent={agent} channel={channel}
+                setAgent={value => setScope({ dashboardId: activeDashboard.id, agent: value, channel })}
+                setChannel={value => setScope({ dashboardId: activeDashboard.id, agent, channel: value })}
+              />
+            </div>
+          ) : null}
+
           <Modal open={!!nameDialog} onClose={() => setNameDialog(null)}
             title={nameDialog?.id ? 'Rename dashboard' : 'New dashboard'}>
             <Modal.Body>
@@ -524,7 +548,8 @@ export function AppDashboardPanel({
                 cols={columns}
                 rowHeight={rowHeight}
                 width={gridWidth}
-                margin={[12, 12]}
+                margin={[DASHBOARD_GRID_GUTTER, DASHBOARD_GRID_GUTTER]}
+                containerPadding={[DASHBOARD_GRID_GUTTER, DASHBOARD_GRID_GUTTER]}
                 compactType="vertical"
                 isDraggable={editMode && canEdit}
                 isResizable={editMode && canEdit}
@@ -552,7 +577,19 @@ export function AppDashboardPanel({
                         </button>
                       </div>
                     ) : null}
-                    {!dataQuery.data && dataQuery.isPending ? (
+                    {hasAgentScope && isAgentUsageWidget(w) ? (
+                      scoped[w.id] ? (
+                        scoped[w.id].notApplicable ? <WidgetShell title={scoped[w.id].title}>
+                          <Text as="p" variant="meta" tone="muted">Public Web Chat only</Text>
+                        </WidgetShell> : <DashboardWidgetRenderer type={w.type} title={scoped[w.id].title}
+                          data={scoped[w.id].data} config={w.config} />
+                      ) : <WidgetShell title={w.title}>
+                        <Text as="p" variant="meta" tone="muted">
+                          {usageQuery.data === null ? 'Agent activity is unavailable.' :
+                            usageQuery.isError ? 'Could not load agent activity.' : 'Loading agent activity…'}
+                        </Text>
+                      </WidgetShell>
+                    ) : !dataQuery.data && dataQuery.isPending ? (
                       <WidgetShell title={w.title}>
                         <div role="status"><Text as="p" variant="meta" tone="muted">Loading widget data…</Text></div>
                         <Skeleton className="mt-3 h-16 w-full" />

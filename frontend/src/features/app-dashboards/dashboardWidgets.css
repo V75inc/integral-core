@@ -311,6 +311,38 @@ button.dashboard-pie-legend__row:hover {
   max-width: 24rem;
 }
 .dashboard-picker select { min-width: 0; width: 100%; }
+
+.dashboard-agent-scope {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding: 1rem;
+}
+
+.dashboard-agent-scope__heading,
+.dashboard-agent-scope__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.dashboard-agent-scope__heading {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dashboard-agent-scope__controls {
+  align-items: flex-end;
+}
+
+.dashboard-agent-scope__controls .dashboard-picker {
+  flex: 1 1 12rem;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.375rem;
+  max-width: 16rem;
+}
+
 .dashboard-control-actions {
   display: flex;
   align-items: center;
