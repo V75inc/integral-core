@@ -12,6 +12,7 @@ from app.agentive.connectors.external_chat import (
     ExternalChatReply,
     VerifiedExternalChatMessage,
 )
+from app.agentive.harness.contracts import PublicWebChatMeteringScope
 
 
 @dataclass(frozen=True)
@@ -21,6 +22,24 @@ class WebChatClaim:
     state: Literal["claimed", "in_progress", "replayed", "conflict"]
     fence: str | None = None
     reply: ExternalChatReply | None = None
+
+
+@dataclass(frozen=True)
+class WebChatTiming:
+    """Server timing before reply settlement, excluding network delivery."""
+
+    server_ms: int
+    profile_ms: int
+    reporting: PublicWebChatMeteringScope | None = None
+
+    def __post_init__(self) -> None:
+        """Validate that reported timing is ordered and bounded."""
+        if (
+            type(self.server_ms) is not int
+            or type(self.profile_ms) is not int
+            or not 0 <= self.profile_ms <= self.server_ms <= 86_400_000
+        ):
+            raise ValueError("Invalid Web Chat timing")
 
 
 class WebChatTurnStore(Protocol):
@@ -46,6 +65,8 @@ class WebChatTurnStore(Protocol):
         assignment: ExternalChatAssignment,
         fence: str,
         reply: ExternalChatReply,
+        *,
+        timing: WebChatTiming | None = None,
     ) -> bool:
         """Write a reply once for the current reservation fence."""
         ...
@@ -118,6 +139,8 @@ class WebChatTurnCoordinator:
         assignment: ExternalChatAssignment,
         fence: str,
         reply: ExternalChatReply,
+        *,
+        timing: WebChatTiming | None = None,
     ) -> None:
         """Persist an exact reply without returning anything for delivery."""
         if (
@@ -126,5 +149,7 @@ class WebChatTurnCoordinator:
             or await self._current(message) != assignment
         ):
             raise WebChatUnavailable("Web Chat turn is unavailable")
-        if not await self._store.finish(message.key, assignment, fence, reply):
+        if not await self._store.finish(
+            message.key, assignment, fence, reply, timing=timing
+        ):
             raise WebChatUnavailable("Web Chat turn is unavailable")

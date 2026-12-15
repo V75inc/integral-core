@@ -12,6 +12,7 @@ from app.agentive.connectors.external_chat import (
 )
 from app.agentive.connectors.web_chat_turn import (
     WebChatClaim,
+    WebChatTiming,
     WebChatTurnCoordinator,
     WebChatTurnStore,
     WebChatUnavailable,
@@ -94,7 +95,13 @@ class FullPageWebChatRequests:
         assignment, claim = await coordinator.begin(message)
         return PreparedWebChatTurn(message, assignment, claim)
 
-    async def finish(self, prepared: PreparedWebChatTurn, reply_text: str) -> None:
+    async def finish(
+        self,
+        prepared: PreparedWebChatTurn,
+        reply_text: str,
+        *,
+        timing: WebChatTiming | None = None,
+    ) -> None:
         """Record the exact authorized owner result; do not deliver it."""
         fence = prepared.claim.fence
         if prepared.claim.state != "claimed" or not fence:
@@ -104,4 +111,5 @@ class FullPageWebChatRequests:
             prepared.assignment,
             fence,
             ExternalChatReply(prepared.message.key, reply_text),
+            timing=timing,
         )

@@ -13,6 +13,7 @@ from app.agentive.connectors.external_chat import (
     ExternalChatProvision,
 )
 from app.agentive.connectors.web_chat_turn import WebChatClaim, WebChatUnavailable
+from app.agentive.connectors.web_chat_turn_store import JvSpatialWebChatTurnStore
 from app.agentive.services import profile_management, public_web_chat
 from app.agentive.services.web_chat_admission import VerifiedFullPageSession
 from app.agentive.services.web_chat_profile_inference import (
@@ -44,7 +45,7 @@ class _Store:
             return WebChatClaim("replayed", reply=reply)
         return WebChatClaim("in_progress")
 
-    async def finish(self, key, assignment, fence, reply):
+    async def finish(self, key, assignment, fence, reply, *, timing=None):
         previous, bound, saved = self.receipts[key]
         if bound != assignment or fence != "synthetic-unique" or saved:
             return False
@@ -122,9 +123,18 @@ def turn(monkeypatch):
 
 async def test_one_dispatched_turn_replays_exact_receipt_and_never_passes_scope(turn):
     """Only the durable owner uses the bounded, text-only model port."""
+    from app.agentive.harness.model_metering import current_public_web_chat_metering
+
     started, release = asyncio.Event(), asyncio.Event()
+    bindings = []
 
     async def complete(payload):
+        bindings.append(
+            current_public_web_chat_metering(
+                workspace_id=turn.session.scope.workspace_id,
+                profile_key=turn.session.scope.profile_key,
+            )
+        )
         started.set()
         await release.wait()
         return "Saved answer."
@@ -142,6 +152,8 @@ async def test_one_dispatched_turn_replays_exact_receipt_and_never_passes_scope(
     assert await turn.runner.submit("event", "<plain>\r\nquestion") == original_result
     assert turn.store.finishes == 1
     turn.model.assert_awaited_once()
+    assert len(bindings) == 1 and bindings[0] is not None
+    assert bindings[0].channel == "web_chat"
     payload = turn.model.await_args.args[0]
     assert isinstance(payload, WebChatModelInput)
     assert {field.name for field in fields(payload)} == {
@@ -154,6 +166,68 @@ async def test_one_dispatched_turn_replays_exact_receipt_and_never_passes_scope(
     assert payload.persona == "Answer in a calm style."
     assert payload.history == (("First question\nThanks", "First answer"),)
     assert payload.visitor_text == "<plain>\nquestion"
+
+
+@pytest.mark.postgres
+async def test_measurement_commits_once_with_receipt(
+    turn, postgres_raw_db, monkeypatch
+):
+    from datetime import UTC, datetime, timedelta
+
+    from app.agentive.harness.model_metering import current_public_web_chat_metering
+    from app.agentive.services.web_chat_analytics import (
+        recent_completed_timings,
+        replay_completed_interactions,
+    )
+
+    bindings = []
+
+    async def model(payload):
+        bindings.append(
+            current_public_web_chat_metering(
+                workspace_id=turn.session.scope.workspace_id,
+                profile_key=turn.session.scope.profile_key,
+            )
+        )
+        return "Yes, we deliver there."
+
+    turn.model.side_effect = model
+    start = datetime.now(UTC) - timedelta(seconds=1)
+
+    monkeypatch.setenv("INTEGRAL_CREDENTIAL_ENC_KEY", "8a" * 32)
+    runner = FullPageWebChatProfileInference(
+        turn.read_session,
+        JvSpatialWebChatTurnStore(database=postgres_raw_db),
+        turn.read_history,
+        turn.model,
+    )
+    first = await runner.submit("measured-turn", "Do you deliver to Bartica?")
+    assert first.state == "ready"
+    assert await runner.submit("measured-turn", "Do you deliver to Bartica?") == first
+    turn.model.assert_awaited_once()
+    report = await recent_completed_timings(postgres_raw_db, "workspace")
+    assert report["items"][0]["turns"] == 1
+    assert report["items"][0]["server_ms"] >= report["items"][0]["runtime_ms"]
+    assert await recent_completed_timings(postgres_raw_db, "other-workspace") == {
+        "items": [],
+        "coverage": "no_measurements",
+    }
+
+    selectors = {
+        "workspace_id": "workspace",
+        "profile_key": turn.session.scope.profile_key,
+        "since": start,
+        "until": datetime.now(UTC) + timedelta(seconds=1),
+    }
+    [exchange], cursor = await replay_completed_interactions(
+        postgres_raw_db, **selectors
+    )
+    assert cursor is None and exchange.web_chat == bindings[0]
+    assert "Bartica" not in repr(exchange)
+    assert await replay_completed_interactions(
+        postgres_raw_db,
+        **{**selectors, "workspace_id": "other"},
+    ) == ([], None)
 
 
 @pytest.mark.parametrize(
@@ -263,8 +337,8 @@ async def test_durable_readback_requires_original_verified_session(turn):
     """A session replacement after storage cannot obtain the saved reply."""
     original_finish = turn.store.finish
 
-    async def finish(key, assignment, fence, reply):
-        result = await original_finish(key, assignment, fence, reply)
+    async def finish(key, assignment, fence, reply, *, timing=None):
+        result = await original_finish(key, assignment, fence, reply, timing=timing)
         scope = replace(turn.session.scope, visitor_id="new-visitor")
         turn.read_session.return_value = replace(turn.session, scope=scope)
         return result

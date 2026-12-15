@@ -14,6 +14,7 @@ from app.api.errors import (
     InsufficientPermissionsError,
     MissingAuthenticationError,
     ResourceNotFoundError,
+    ServiceUnavailableError,
 )
 from app.api.utils import export_node, resolve_principal_id
 from app.models.nodes import App, Dashboard
@@ -304,6 +305,44 @@ async def get_app_dashboard_data(
         workspace_id=workspace_id,
     )
     return {"widget_data": widget_data}
+
+
+@endpoint(
+    "/apps/{app_id}/dashboards/{dashboard_id}/agent-usage",
+    methods=["GET"],
+    auth=True,
+    tags=["Dashboards"],
+)
+async def get_dashboard_agent_usage(
+    request: Request, app_id: str, dashboard_id: str
+) -> Dict[str, Any]:
+    """Read agent comparisons without making user filters part of board config."""
+    from app.agentive.services.agent_usage_comparison import (
+        ComparisonBudgetExceeded,
+        read_agent_usage_comparison,
+    )
+
+    user_id = resolve_principal_id(request)
+    if not user_id:
+        raise MissingAuthenticationError(message="Authentication required")
+    workspace_id = await resolve_workspace_id_from_request(request, user_id)
+    if not workspace_id:
+        raise InsufficientPermissionsError(message="Workspace access required")
+    dash = await get_dashboard(
+        user_id=user_id, app_id=app_id, dashboard_id=dashboard_id
+    )
+    if not dash or dash.workspace_id != workspace_id:
+        raise ResourceNotFoundError(message="Dashboard not found")
+    try:
+        return await read_agent_usage_comparison(
+            app_id=app_id, workspace_id=workspace_id, user_id=user_id
+        )
+    except ComparisonBudgetExceeded:
+        raise ServiceUnavailableError(
+            message="This window exceeds the comparison limit. No partial totals are shown.",
+        ) from None
+    except PermissionError:
+        raise InsufficientPermissionsError(message="Analytics access denied") from None
 
 
 @endpoint(
