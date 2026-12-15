@@ -12,7 +12,6 @@ from app.agentive.connectors.external_chat import (
     ExternalChatReply,
     VerifiedExternalChatMessage,
 )
-
 from app.agentive.harness.contracts import PublicWebChatMeteringScope
 
 
@@ -34,6 +33,7 @@ class WebChatTiming:
     reporting: PublicWebChatMeteringScope | None = None
 
     def __post_init__(self) -> None:
+        """Validate that reported timing is ordered and bounded."""
         if (
             type(self.server_ms) is not int
             or type(self.profile_ms) is not int

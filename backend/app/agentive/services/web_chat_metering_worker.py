@@ -116,6 +116,7 @@ async def _run():
 
 
 def start_web_chat_metering_subscriber() -> asyncio.Task | None:
+    """Start the background subscriber only when explicitly enabled."""
     if os.getenv(_ON) != "1":
         return None
     return asyncio.create_task(_run(), name="web-chat-metering-subscriber")

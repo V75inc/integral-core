@@ -33,6 +33,7 @@ def _scope_key(scope: HarnessExecutionScope) -> str:
 
 
 def web_chat_metering_bucket(workspace_id: str, profile_key: str) -> str:
+    """Derive a stable reporting bucket for one workspace and public profile."""
     return hashlib.sha256(
         json.dumps(
             ["integral:webchat-metering:v1", workspace_id, profile_key],

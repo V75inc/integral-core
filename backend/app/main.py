@@ -1031,7 +1031,9 @@ async def _startup() -> None:
     _background_tasks.append(asyncio.create_task(indexing_loop()))
 
     # Local opt-in: observe durable reporting facts without holding up replies.
-    from app.agentive.services.web_chat_metering_worker import start_web_chat_metering_subscriber
+    from app.agentive.services.web_chat_metering_worker import (
+        start_web_chat_metering_subscriber,
+    )
 
     metering_worker = start_web_chat_metering_subscriber()
     if metering_worker is not None:
