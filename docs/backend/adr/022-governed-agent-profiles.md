@@ -44,7 +44,8 @@ The reference implementation and evidence requirements are documented in
 [Agent profile App permissions](../profile-review-policy.md),
 [connector architecture](../connectors.md), and the
 [qualification guide](../../ops/QUALIFICATION.md). Connector readiness and
-privacy/retention, provider behavior, package upgrade compatibility, and live
+[public conversation retention](../public-conversation-retention.md), provider
+behavior, package upgrade compatibility, and live
 rollout need their own evidence; this ADR makes no claim that any particular
 deployment is qualified.
 

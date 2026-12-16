@@ -16,6 +16,7 @@ A source feature, green CI, a built wheel, a healthy container, and an accepted 
 | Resident AI | Actual providers, BYOK modes, approvals, tool outcomes, interruption and recovery |
 | Durable work | Production PostgreSQL contracts, lease/fencing behavior, external-effect reconciliation |
 | Work mandates | Public admission and execution boundaries; do not infer runnable support from a reviewed contract |
+| Public conversation retention | [Proposed launch qualification](../backend/public-conversation-retention.md#public-launch-acceptance): isolate public history, verify expiry and cleanup across stores, and reapply expiry on restore. This is not evidence of a shipped retention worker. |
 | Retrieval | Real encoder/store readiness, source coverage, current authorization, passage accuracy, budgets and end-to-end latency; qualify each adapter separately |
 | Connectors | Each actual service, credential flow, revocation and failure behavior |
 | Attachment screening | Configured adapter behavior; a no-op is not malware screening |
