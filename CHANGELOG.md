@@ -6,6 +6,24 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+## 0.2.0 — proposed PyPI release
+
+### Highlights
+
+- Add profile-scoped Agent Analytics with usage, tokens and cost attributed to the active agent, separating signed-in activity from public Web Chat. Missing provider pricing is shown as unknown, not zero.
+- Add Zoom server-to-server, Read AI and bring-your-own-OAuth meeting connector support. Revalidate routine permissions at dispatch. Add a fail-closed ClamAV adapter for deployments that need attachment scanning.
+- Improve native voice continuity and provider dispatch, including GPT Live browser audio, safe handling of empty calls or transcripts, and verified continuity for eligible WhatsApp sessions.
+- Expand governed staff profile operations, execution attribution and named staff review. Keep business workflows in external Apps and enforce current workspace, profile and capability grants.
+- Improve document, image and declared-query handling, including visitor image captions and bounded historical/relational recall. Document the governed profile boundary and public-conversation retention proposal; those proposals are not new default policies.
+
+### Upgrade notes
+
+- Review the release qualification guide and run representative upgrade tests before deploying. App packages with legacy requester-specific operation declarations require review and renewed owner permission. Optional connectors and attachment scanning still require deployment-specific configuration.
+- This is a release candidate in source. PyPI publication requires independent review, merged exact-revision CI and final artifact checks.
+
+### Changes
+
+
 - Label image descriptions in Web Chat and display the caption supplied with an illustration. Visitors can open an explicit illustration link from the reply.
 
 - Signed Apps can install workspace-specific agent profile drafts. Administrators review the packaged persona, audience and requested capabilities before publication and grants. [App profile templates](docs/backend/profile-review-policy.md#installing-an-app-supplied-profile)
@@ -34,7 +52,7 @@ bump does not establish that a release is available on a package index.
 
 - Preserve a narrow read-only relational workflow nomination for a new authenticated request after a terminal interrupted relational read, using existing scoped Core receipts without changing reconciliation or approvals. Admit a bounded deadline-facet title fallback only for a unique readable task with published due-date semantics.
 
-## 0.1.1 — proposed final release (unpublished)
+## 0.1.1 — PyPI release (2026-12-01)
 
 - Prepare final package identity after qualification of the rc69 prerelease. Publication and exact-artifact qualification remain separate gates.
 
