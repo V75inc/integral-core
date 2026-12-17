@@ -6,7 +6,7 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
-## 0.2.0 — proposed PyPI release
+## 0.1.2 — proposed PyPI release
 
 ### Highlights
 

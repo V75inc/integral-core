@@ -30,7 +30,7 @@ exclude = ["app.packages", "app.packages.*"]
 
 [project]
 name = "integral-core"
-version = "0.2.0"
+version = "0.1.2"
 description = "Integral Foundation (open core) — substrate without commercial Apps"
 readme = "README.md"
 license-files = ["LICENSE", "NOTICE"]
