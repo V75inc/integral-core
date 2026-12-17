@@ -112,7 +112,7 @@ function CurrentShareRead({ owner, channel, reader, readOnOpen }: {
 
   return (
     <div className="flex min-w-0 flex-col items-start gap-2">
-      {!readOnOpen && <Button type="button" size="sm" variant="secondary" disabled={read?.state === 'checking'}
+      {(!readOnOpen || !read || read.state === 'unavailable') && <Button type="button" size="sm" variant="secondary" disabled={read?.state === 'checking'}
         onClick={() => void refresh()}>
         Check full-page link
       </Button>}
@@ -120,7 +120,7 @@ function CurrentShareRead({ owner, channel, reader, readOnOpen }: {
         <Text as="p" variant="body-sm" role="status" tone="muted">Checking full-page sharing…</Text>
       )}
       {(read?.state === 'unavailable' || (readOnOpen && !read)) && (
-        <Text as="p" variant="body-sm" role="status" tone="muted">Reopen Full-page chat to verify the current link.</Text>
+        <Text as="p" variant="body-sm" role="status" tone="muted">The current link could not be verified. Check it again.</Text>
       )}
       {read && (
         <ManagedChannelFullPageShare scope={owner} channel={channel} publication={owner.publication} read={read} canInteract />

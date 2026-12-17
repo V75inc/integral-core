@@ -43,9 +43,10 @@ Requests with no source or a corrupt/expired projection do not invent recall.
   It requires a server-bound native WorkItem and current conversation scope;
   an unbound MCP call has no access. It returns at most three dated caller
   quotations, explicitly as data, not current facts, directives or approval.
-  The currently accepted message is excluded. When no match is indexed,
-  the resident may recover at most eight scoped native threads and eight
-  recent user messages in each using graph adjacency. Only verified matching
+  The currently accepted message is excluded. When no indexed match survives
+  canonical validation (including stale locators for archived sources), the
+  resident may recover at most eight scoped native threads and eight recent
+  user messages in each using graph adjacency. Only verified matching
   sources are projected; there is no unbounded startup migration or scan.
 - Prior assistant text is indexed for provenance, but **never replayed as
   current evidence**. The resident can receive at most three previously
@@ -68,8 +69,16 @@ existing shared physical access path), I-RET-01 (permission at retrieval),
 I-HARNESS-01 and I-CONTEXT-02 (no authority or checkpoint mutation), I-CHAT-01
 (no raw node IDs in human-facing messages), and new I-CONTEXT-03 below.
 No model or embedding call is added to projection or lookup. Retrieval is an
-explicit tool, never an automatic cross-conversation prompt dump. Scope
-identity and current authorization come from the host, not model arguments.
+explicit tool, never an automatic cross-conversation prompt dump. The
+conversational router hands off explicit historical requests when their subject
+is missing from the active thread; the resident calls the scoped recall tool
+with distinctive subject words. For a historical question that spans separate
+statements, the resident may make separate subject lookups and relate the
+verified quotations, preserving conflicts and uncertainty. It must not infer
+a relationship merely from a shared name. This is not a persistent bird's-eye
+workspace canvas or an extracted relationship graph: current Apps, Tracks and
+records still require live governed discovery. Scope identity and current
+authorization come from the host, not model arguments.
 
 **Limits:** lexical subject matching, not exhaustive semantic memory. One small
 spelling error may match only when at least two other subject words match;

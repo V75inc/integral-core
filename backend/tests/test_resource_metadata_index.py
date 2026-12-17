@@ -317,3 +317,61 @@ async def test_discovery_preserves_indexed_track_purpose_ranking(monkeypatch, mo
     )
     assert result["mode"] == mode
     assert result["results"][0]["id"] == selected.id
+
+
+async def test_metadata_normal_updates_refresh_discovery_without_manual_repair():
+    """The supported App/Track mutation path refreshes the durable locator."""
+    from app.services.resource_metadata_update import (
+        update_app_metadata,
+        update_track_metadata,
+    )
+
+    user, workspace, app, track, _ = await graph()
+    await ready(workspace.id)
+    await update_app_metadata(
+        user_id=user.id,
+        app_id=app.id,
+        name="Orchard supplies",
+        description="Seasonal procurement",
+    )
+    await update_track_metadata(
+        user_id=user.id,
+        track_id=track.id,
+        title="Orchard deliveries",
+        purpose="Crate arrival and inspection",
+    )
+    db = get_default_context().database
+    # PostgreSQL commits the event in an outbox; the ordinary event worker,
+    # not the API request, delivers it. No metadata reconciliation is run.
+    from app.services.app_operations.event_outbox import (
+        deliver_pending_operation_events,
+    )
+    from app.services.app_operations.transaction_scope import (
+        graph_transaction_available,
+    )
+
+    if graph_transaction_available():
+        await deliver_pending_operation_events(database=db)
+    for source, name in [(app, "Orchard supplies"), (track, "Orchard deliveries")]:
+        row = await db.get("object", index.identity(index.DOCUMENT, source.id))
+        assert row["context"]["name"] == name
+    found = await search.discover_workspace_resources(
+        user_id=user.id, workspace_id=workspace.id, query="Orchard supplies"
+    )
+    assert found["results"][0]["name"] == "Orchard supplies"
+    assert found["index_coverage"]["kind"] == "eventually_consistent_metadata"
+
+
+async def test_empty_workspace_discovery_does_not_invent_resources():
+    from tests.fixtures.workspaces import make_org_workspace, workspace_owner_id
+
+    workspace = await make_org_workspace("Empty orientation fixture")
+    user_id = await workspace_owner_id(workspace)
+    for repair_complete in (False, True):
+        if repair_complete:
+            await ready(workspace.id)
+        found = await search.discover_workspace_resources(
+            user_id=user_id, workspace_id=workspace.id, query="Orchard supplies"
+        )
+        assert found["results"] == []
+        assert not found["has_more"]

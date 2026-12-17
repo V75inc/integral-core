@@ -87,6 +87,7 @@ async def test_mount_failed_discover_uses_reason(
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("connector_test_key")
 async def test_refresh_emits_connector_update_change_event(
     authenticated_client: AsyncClient,
 ):
@@ -142,6 +143,7 @@ async def test_refresh_rejects_non_mcp_connector(authenticated_client: AsyncClie
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("connector_test_key")
 async def test_health_probe_after_stdio_mount(authenticated_client: AsyncClient):
     workspace_id = await _workspace_id(authenticated_client)
     clear_workspace_registrations(workspace_id)
@@ -289,6 +291,7 @@ async def test_registry_preview_does_not_persist(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("oauth_kind", ["discovered", "catalog", "none"])
+@pytest.mark.usefixtures("connector_test_key")
 async def test_reauthorize_keeps_the_existing_mount(
     authenticated_client: AsyncClient, test_user, monkeypatch, oauth_kind
 ):
@@ -378,6 +381,7 @@ async def test_reauthorize_keeps_the_existing_mount(
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("connector_test_key")
 async def test_reauthorize_uses_the_admitted_package_endpoints(
     authenticated_client: AsyncClient, test_user, monkeypatch
 ):

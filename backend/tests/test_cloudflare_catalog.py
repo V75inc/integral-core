@@ -44,7 +44,7 @@ def test_cloudflare_tools_do_not_bypass_approval(remote_name):
 
 @pytest.mark.asyncio
 async def test_cloudflare_catalog_install_stops_at_owner_consent(
-    authenticated_client, monkeypatch
+    authenticated_client, monkeypatch, connector_test_key
 ):
     """Use real mount/persistence; mock only the external OAuth handshake."""
     from app.agentive.connectors import mcp_adapter, mcp_oauth

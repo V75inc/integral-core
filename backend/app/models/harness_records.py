@@ -121,6 +121,9 @@ class HarnessModelRequestRecord(Object):
     """Append-only intent/outcome observation for one physical model call."""
 
     scope_key: str = attribute(default="", indexed=True)
+    # Bounded replay scans select one workspace/profile without decrypting
+    # unrelated observations. The encrypted scope remains authoritative.
+    web_chat_metering_key: str = attribute(default="", indexed=True)
     run_key: str = attribute(default="", indexed=True)
     request_key: str = attribute(default="", indexed=True)
     transition_key: str = attribute(default="", indexed=True)

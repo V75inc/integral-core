@@ -2,6 +2,7 @@ import axios from 'axios';
 import { getApiBaseURL } from '../config';
 import { getHostSession } from '../host/session';
 import apiClient from './client';
+import { browserRequest, requireBrowserResponse } from './session';
 import { normalizeUserMe } from './helpers';
 import type { User } from '../types';
 import type { Workspace } from './workspaces';
@@ -21,7 +22,7 @@ export interface SignupResponse extends LoginResponse {
 
 export const authApi = {
   login: (email: string, password: string): Promise<LoginResponse> =>
-    apiClient.post('/auth/login', { email, password }).then(r => r.data),
+    apiClient.post('/auth/login', { email, password }, browserRequest()).then(r => requireBrowserResponse(r.data)),
   signup: (
     email: string,
     password: string,
@@ -36,8 +37,8 @@ export const authApi = {
         ...(workspaceName?.trim()
           ? { workspaceName: workspaceName.trim() }
           : {}),
-      })
-      .then(r => r.data),
+      }, browserRequest())
+      .then(r => requireBrowserResponse(r.data)),
   me: (): Promise<User> =>
     apiClient.get('/auth/me').then(async r => {
       const user = normalizeUserMe(r.data);
@@ -47,8 +48,9 @@ export const authApi = {
       return profile ? { ...user, email: profile.email } : user;
     }),
   /** Blacklists the current JWT on the server (requires Bearer token). */
-  logout: (accessToken: string) => axios.post(`${getApiBaseURL()}/auth/logout`, undefined, {
-    headers: { Authorization: `Bearer ${accessToken}` }, timeout: 20_000,
+  logout: (accessToken: string, handle?: string | null) => axios.post(`${getApiBaseURL()}/auth/logout`, undefined, {
+    withCredentials: !!handle,
+    headers: { Authorization: `Bearer ${accessToken}`, ...(handle ? browserRequest(handle).headers : {}) }, timeout: 20_000,
   }).then(r => r.data),
   updateProfile: (data: Record<string, unknown>): Promise<User> =>
     apiClient

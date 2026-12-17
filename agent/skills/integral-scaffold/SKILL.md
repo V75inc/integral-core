@@ -237,6 +237,24 @@ not on the Feed: when a track has several, mark the most useful one
        "target":"entry","target_track_types":["…"],
        "target_entry_types":["…"],"allow_cross_track":true,"many":false}}
      ```
+   - **Cross-App lookup** — When the requested lookup points to an Entry in
+     another existing App, use the actual target App name returned by
+     `integral_list_apps`, and its actual Track and EntryType identities.
+     Read the relevant Track schema once and include the explicit App
+     declaration in both the reviewed blueprint and the build field spec:
+     ```json
+     {"key":"project","name":"Project","type":"relation","relation":{
+       "target":"entry","target_app":"<existing App name>",
+       "allow_cross_app":true,"resolution":"workspace",
+       "target_track_types":["<actual Track type>"],
+       "target_entry_types":["<actual EntryType key>"],
+       "allow_cross_track":true,"many":false}}
+     ```
+     Use workspace resolution only for a uniquely identified target App;
+     if there are multiple matching Apps, clarify which one the user means
+     before proposing. The declaration must be reviewed before any seeds
+     reference the existing records. Do not substitute a sibling-Track-only
+     relation or infer cross-App opt-in from an Entry id.
    - **Anchor** — `relation` with `target: track` → `ANCHORS`. Parent owns a
      heavyweight detail collection with its own views/ACLs. Prefer **multiple
      EntryTypes under one anchored track** + `entry_type_keys` on views over
@@ -359,25 +377,23 @@ Do not inspect every Track before starting, and do not repeat schema reads
 already returned in this turn. If one part cannot proceed, explain what is
 missing and continue with the part that can.
 
-Decide dashboard scope before proposing every new App. Include a dashboard
-by default when the brief describes a recurring review, decision, or comparison
-that can be supported by the planned records. Examples include a coordinator
-prioritizing service calls every morning, a team monitoring deadlines or
-exceptions, and an owner reviewing spending or receipts. The user does not
-need to ask for a dashboard by name. Treat Operations Overview as a strong
-signal to include one. A saved queue shows which records to act on, while
-a dashboard can show the size or shape of that workload across statuses,
-dates, or Tracks. Include both when they answer different questions.
+**Default delivery requirement: infer and propose an operational dashboard
+for every new, nonblank operational App.** The user does not need to ask for
+one by name. Home and dashboard are separate deliverables: a Home tab, a saved
+table, or a board never satisfies the dashboard requirement. Choose meaningful
+metrics from the planned records and fields, even when there are no records yet.
+For workflows with a business status field, prefer a total record count and a
+status breakdown; include pending or overdue counts only if supported by exact
+planned status or date filters. For example, a Purchase Requests App with
+Pending, Approved and Rejected statuses gets a Purchase Requests Overview with
+total requests, pending requests, and requests by status. The board still
+serves the separate action-taking workflow.
 
-For example, Facilities Dispatch needs a morning dashboard with separate
-Service Calls and Inspections status breakdowns, plus due or overdue counts
-if supported by the planned fields and filters. A simple Print Requests app
-can omit analytics if people only submit and check individual requests.
-A handbook can omit analytics if people mainly look up resources. Respect
-an explicit request to omit dashboards and never invent a metric, data source,
-or reporting requirement. If omitting one, briefly say why in the proposal.
-An empty new App can still have a dashboard when its planned fields support
-the analysis.
+For a resource-only App where no useful operational decision or supporting
+data exists, or when the user explicitly asks for a blank App or no dashboard,
+omit the dashboard and state why in the proposal. Never invent a metric, data
+source, or reporting requirement. An empty operational App should still have
+its dashboard when the planned fields support the analysis.
 
 When included, name the dashboard and its widgets in the first proposal and
 `blueprint.dashboard`. Use `integral_describe_dashboard_substrate` to confirm
@@ -453,14 +469,24 @@ Track, no `tag_groups` yet) — never also under `tracks` — and the parent
 entry type carries the field that anchors it:
 `{"key":"details","name":"Details","type":"relation","relation":{"target":"track","target_track_template":"tpl.details"}}`.
 
-Start empty unless the user requested sample records or supplied records to
-include. Do not introduce demonstration rows or offer them as a default.
-For each requested seed, put only values the user supplied or explicitly approved in
-`fields`. Leave every other field absent, including dates, locations, status,
-and contact details on a Demo or Example record. Show the exact proposed seed
-values in the design preview. Ask before adding an illustrative value: it
-becomes a saved record after the build. Do not fill blanks just to populate a
-table or calendar.
+Start empty unless the user explicitly requested sample records, fictional
+demo data, or supplied records to include. A request for a demo by itself
+does not authorize writing records; ask only if unclear whether the user
+wants a populated demo. Never seed a production App simply because its dashboard
+would look better with data.
+
+When fictional demo data is explicitly requested, prepare a small coherent set
+of representative, clearly labeled Example or Demo entries spanning the actual
+workflow states and views. Use only invented, non-sensitive illustrative values;
+do not use real names, contact details, customer records or external destinations.
+Include all required fields and use the declared select options and valid types.
+Dates and amounts may be fictional in this expressly requested demo, but must
+be identified as examples. Include the exact proposed seed titles and field
+values in the design preview and typed `blueprint.seeds` for approval.
+The user approving this explicit preview authorizes those values; do not ask
+for a separate seed confirmation. For supplied records, use only supplied or
+explicitly approved values and leave unspecified optional fields absent.
+Never add extra rows or change approved seed values during the build.
 
 **Check coverage first.** Pass the blueprint to
 `integral_check_design_coverage` before `integral_propose_design`. Replace

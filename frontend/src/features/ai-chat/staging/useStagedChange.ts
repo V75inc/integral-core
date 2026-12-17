@@ -269,8 +269,34 @@ export function useStagedChange(
   const bless = useCallback(
     async () => {
       setStatus((prev) => ({ kind: 'loading', state: prev.state }));
+      // A response can be lost after the server has recorded this exact
+      // decision. Re-read only the current token; never retry its write or
+      // nudge the agent on an uncertain response.
+      const reconcile = async (message: string, known?: StagedChange | null) => {
+        const fresh = known ?? await getStagingTokenState(staged.token);
+        if (!fresh || fresh.token !== staged.token || fresh.state === 'pending') {
+          setStatus(prev => ({ kind: 'error', state: prev.state, message }));
+          return;
+        }
+        if (fresh.state === 'consumed') {
+          const nav = fresh.consumed_nav ?? extractConsumedNav(fresh.execute_result, staged);
+          setConsumedNav(nav);
+          stashUndoTokensFromConsumedNav(staged.token, nav);
+          if (fresh.execute_result) void invalidateAfterAgentWrite(queryClient, { staged, executeResult: fresh.execute_result });
+        }
+        setStatus(fresh.last_error?.message
+          ? { kind: 'error', state: fresh.state, message: fresh.last_error.message }
+          : { kind: 'idle', state: fresh.state });
+        window.dispatchEvent(new CustomEvent('integral:staging-state-changed', {
+          detail: { token: staged.token, state: fresh.state, last_error: fresh.last_error },
+        }));
+      };
       try {
         const current = await getStagingTokenState(staged.token);
+        if (current?.token === staged.token && (current.state === 'consumed' || current.state === 'revoked' || current.state === 'expired')) {
+          await reconcile('This proposal already has a closed decision.', current);
+          return;
+        }
         const requiresStrongConfirmation = Boolean(
           current?.requires_strong_confirmation ??
             staged.requires_strong_confirmation,
@@ -293,11 +319,7 @@ export function useStagedChange(
         }
         const res = await blessStagingToken(staged.token, { strongConfirmation });
         if (!res.ok) {
-          setStatus((prev) => ({
-            kind: 'error',
-            state: prev.state,
-            message: res.message ?? 'Approval failed.',
-          }));
+          await reconcile(res.message ?? 'Approval failed.');
           return;
         }
 
@@ -374,11 +396,7 @@ export function useStagedChange(
           onNeedsAgentNudge?.('staging_follow_through');
         }
       } catch (err) {
-        setStatus((prev) => ({
-          kind: 'error',
-          state: prev.state,
-          message: err instanceof Error ? err.message : 'Network error.',
-        }));
+        await reconcile(err instanceof Error ? err.message : 'Network error.');
       }
     },
     [staged, queryClient, onNeedsAgentNudge, onNeedsStrongConfirmation],

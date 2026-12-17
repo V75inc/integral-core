@@ -26,10 +26,27 @@ class OperationContext(Protocol):
     operation_key: str
     idempotency_key: Optional[str]
     correlation_id: Optional[str]
+    # Trusted channel context, never copied from model tool arguments.
+    requester: Optional[Dict[str, Any]]
 
     async def current_user_profile(self) -> Dict[str, str]:
         """Return the active principal's profile ID and bounded display name."""
         ...
+
+    async def web_chat_timing_report(self) -> Dict[str, Any]:
+        """Admin-only measured Web Chat aggregate for this query's workspace."""
+        ...
+
+    async def read_web_chat_metering_page(
+        self,
+        *,
+        stream: str,
+        since: str,
+        until: str,
+        cursor: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+    async def current_web_chat_metering_profile(self) -> str: ...
 
     async def get_entry(self, entry_id: str) -> Any: ...
 

@@ -27,6 +27,7 @@ class ScheduledRunSpec(BaseModel):
     skill: str = ""
     params: Dict[str, Any] = Field(default_factory=dict)
     description: str = ""
+    run_if_tool: str = ""
     status: Literal["scheduled", "manual"] = "manual"
 
 

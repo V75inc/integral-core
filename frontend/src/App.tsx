@@ -186,6 +186,9 @@ const ApprovalsPage = lazy(() =>
     default: m.ApprovalsPage,
   })),
 );
+const TasksPage = lazy(() =>
+  import('./components/tasks/TasksPage').then((m) => ({ default: m.TasksPage })),
+);
 const BackgroundTasksPage = lazy(() =>
   import('./components/routines/BackgroundTasksPage').then((m) => ({
     default: m.BackgroundTasksPage,
@@ -380,6 +383,7 @@ export default function App({ guardVoiceNavigation = false }: { guardVoiceNaviga
         <Route path="settings" element={<SettingsPage />} />
         {/* Phase 7 Plan 07-04 (UX-03) — agent action approval queue. */}
         <Route path="approvals" element={<ApprovalsPage />} />
+        <Route path="tasks" element={<TasksPage />} />
         <Route path="background-tasks" element={<BackgroundTasksPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

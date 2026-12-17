@@ -361,7 +361,12 @@ async def test_member_revocation_withholds_memory_even_for_owned_thread(
 @pytest.mark.asyncio
 @pytest.mark.postgres
 @pytest.mark.contract
-async def test_legacy_bounded_resident_recovery_populates_index(postgres_graph_context):
+@pytest.mark.parametrize(
+    "stale_match", [False, True], ids=["empty-index", "archived-match"]
+)
+async def test_legacy_bounded_resident_recovery_populates_index(
+    postgres_graph_context, stale_match
+):
     from app.services.agent_scope import (
         current_chat_thread_id,
         current_scope_workspace_id,
@@ -375,6 +380,19 @@ async def test_legacy_bounded_resident_recovery_populates_index(postgres_graph_c
     )
     message.created_at = (datetime.now(timezone.utc) - timedelta(days=21)).isoformat()
     await message.save()
+    if stale_match:
+        # An ordinary archive intentionally retains the disposable pointer,
+        # but the older committed and currently accessible source must not be
+        # hidden by it during bounded resident recovery.
+        from app.services.chat_threads import archive_thread
+
+        archived = await create_thread(
+            user_id=scope.principal,
+            workspace_id=scope.workspace,
+            provider_id="integral_native",
+        )
+        await _remember(scope, archived, "The violet lantern milestone was Tuesday.")
+        await archive_thread(archived)
     assert await memory.recall(scope, "violet lantern") is None
     current = await create_thread(
         user_id=scope.principal,
@@ -401,8 +419,11 @@ async def test_legacy_bounded_resident_recovery_populates_index(postgres_graph_c
     finally:
         for var, token in reversed(tokens):
             var.reset(token)
-    recalled = await memory.recall(scope, "violet lantern")
-    assert recalled and recalled.pointer.message == message.id
+    _, pointers = await memory.MemoryIndex(scope).read()
+    assert any(p.message == message.id for p in pointers)
+    if not stale_match:
+        recalled = await memory.recall(scope, "violet lantern")
+        assert recalled and recalled.pointer.message == message.id
 
 
 @pytest.mark.asyncio
@@ -610,3 +631,271 @@ async def test_delete_thread_messages_prunes_projection_without_losing_other_thr
 )
 def test_bounded_lexical_typo_tolerance(query, terms, expected):
     assert memory._matches(set(memory._terms(query)), terms) is expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.postgres
+@pytest.mark.contract
+async def test_native_chat_worker_recalls_across_separate_conversations(
+    authenticated_client, monkeypatch
+):
+    """Exercise authenticated HTTP chat, durable worker and real native broker.
+
+    Model selection/output and background worker timing are controlled; no
+    external provider or demo workspace is involved. The scripted model verifies
+    the evidence the broker supplies, not a real provider's retrieval judgment.
+    """
+    import json
+
+    from pydantic_ai.messages import ToolReturnPart, UserPromptPart
+    from pydantic_ai.models.function import DeltaToolCall, FunctionModel
+
+    from app.agentive.services.work_worker import process_one_due_item
+    from app.agentive.work_models import WorkItem
+    from app.api import ai_chat
+    from app.models.edges import CONTAINS
+    from app.models.nodes import ChatThread
+    from app.services import chat_providers
+    from app.services.chat_providers import ChatBackendRegistry
+    from app.services.chat_providers.pydantic_ai_provider import PydanticAIProvider
+
+    workspace_response = await authenticated_client.post(
+        "/api/workspaces", json={"name": "Historical memory fixture"}
+    )
+    assert workspace_response.status_code == 200, workspace_response.text
+    workspace_id = workspace_response.json()["workspace"]["id"]
+    scope_response = await authenticated_client.put(
+        "/api/users/me/scope", json={"workspace_id": workspace_id}
+    )
+    assert scope_response.status_code == 200, scope_response.text
+    headers = {"X-Integral-Scope": f"ws:{workspace_id}"}
+    provider = PydanticAIProvider()
+    registry = ChatBackendRegistry()
+    registry.register(provider)
+    monkeypatch.setattr(chat_providers, "get_registry", lambda: registry)
+    monkeypatch.setattr(ai_chat, "get_registry", lambda: registry)
+    monkeypatch.setattr(ai_chat.settings, "INTEGRAL_NATIVE_DURABLE_CHAT_ENABLED", True)
+    observed = []
+    queries = iter(
+        [
+            "opal convoy",
+            "opal convoy",
+            "opal convoy",
+            "cedar rollout",
+            "opal convoy",
+            "cedar rollout",
+        ]
+    )
+
+    async def respond_light(messages, info):
+        assert "request_operational_context" in {t.name for t in info.output_tools}
+        assert "another native conversation" in str(
+            messages
+        ) or "another native conversation" in str(info)
+        latest = [
+            part.content
+            for message in messages
+            for part in message.parts
+            if isinstance(part, UserPromptPart)
+        ][-1]
+        if "?" not in str(latest):
+            yield {
+                0: DeltaToolCall(
+                    name="answer_conversation",
+                    json_args=json.dumps(
+                        {"text": "Noted.", "category": "supplied_text"}
+                    ),
+                    tool_call_id="answer",
+                )
+            }
+        else:
+            yield {
+                0: DeltaToolCall(
+                    name="request_operational_context",
+                    json_args="{}",
+                    tool_call_id="route",
+                )
+            }
+
+    async def respond_heavy(messages, info):
+        results = [
+            part.content
+            for message in messages
+            for part in message.parts
+            if isinstance(part, ToolReturnPart)
+            and part.tool_name == "integral_recall_prior_conversation"
+        ]
+        if results:
+            result = results[-1]
+            observed.append(result)
+            if len(results) == 1 and any(
+                "Cedar rollout" in item["text"] for item in result["statements"]
+            ):
+                # The first lookup resolved the project and the named bridge to
+                # the commitment, but contains no deadline. Resolve it separately.
+                assert all(
+                    "Thursday" not in item["text"] for item in result["statements"]
+                )
+                yield {
+                    0: DeltaToolCall(
+                        name="integral_recall_prior_conversation",
+                        json_args=json.dumps({"query": "customs checklist"}),
+                        tool_call_id="recall-commitment",
+                    )
+                }
+            elif len(results) == 2:
+                # Only the actual canonical tool outputs supply these facts.
+                assert any(
+                    "Mira Sol owns the Cedar rollout" in item["text"]
+                    for item in results[0]["statements"]
+                )
+                assert any("Thursday" in item["text"] for item in result["statements"])
+                assert any("Friday" in item["text"] for item in result["statements"])
+                assert result["ambiguous"] and result["requires_current_lookup"]
+                yield (
+                    "You said Mira Sol owns the Cedar rollout and its customs "
+                    "checklist. You first said Thursday, then moved it to Friday. "
+                    "Those are historical statements, not verified current status."
+                )
+            else:
+                yield (
+                    "Historical quotations received."
+                    if result["statements"]
+                    else "No matching historical quotations."
+                )
+        else:
+            assert "integral_recall_prior_conversation" in {
+                t.name for t in info.function_tools
+            }
+            yield {
+                0: DeltaToolCall(
+                    name="integral_recall_prior_conversation",
+                    json_args=json.dumps({"query": next(queries)}),
+                    tool_call_id="recall",
+                )
+            }
+
+    async def model(*args, model_role="heavy", **kwargs):
+        if model_role == "light":
+            return FunctionModel(stream_function=respond_light)
+        return FunctionModel(stream_function=respond_heavy)
+
+    monkeypatch.setattr(provider, "_build_turn_model", model)
+
+    # The real HTTP path commits the user's message and WorkItem, then opens
+    # the ordinary durable stream. Drive the standard worker in place of a
+    # background daemon to keep this scoped fixture deterministic.
+    stream = ai_chat.stream_chat_turn_events
+
+    async def drain_then_stream(request, thread_id, work_item_id, after_sequence=0):
+        item = await WorkItem.get(f"o.WorkItem.{work_item_id}")
+        scope = memory.MemoryScope(item.principal_id, item.workspace_id)
+        _, pointers = await memory.MemoryIndex(scope).read()
+        assert any(
+            p.message == item.input_payload["accepted_message_id"] for p in pointers
+        )
+        finished = await process_one_due_item(
+            work_item_id=work_item_id, worker_id="memory-fixture", lease_seconds=120
+        )
+        assert finished is not None and finished.status == "succeeded", (
+            getattr(finished, "failure", None),
+            getattr(finished, "status", None),
+        )
+        return await stream(request, thread_id, work_item_id, after_sequence)
+
+    monkeypatch.setattr(ai_chat, "stream_chat_turn_events", drain_then_stream)
+
+    async def submit(thread, text, request_id):
+        response = await authenticated_client.post(
+            f"/api/chat/threads/{thread.id}/messages",
+            headers=headers,
+            json={"text": text, "client_request_id": request_id},
+        )
+        assert response.status_code == 200, response.text
+        assert response.headers["X-Integral-Work-Item"]
+        assert response.headers["X-Integral-Accepted-Message"]
+        assert "event: turn-accepted" in response.text
+        assert "event: turn-settled" in response.text
+
+    async def new_thread():
+        response = await authenticated_client.post(
+            "/api/chat/threads",
+            headers=headers,
+            json={"provider_id": "integral_native", "agent_id": "integral_core"},
+        )
+        assert response.status_code == 200, response.text
+        thread = await ChatThread.get(response.json()["id"])
+        assert thread is not None
+        return thread
+
+    thread = await new_thread()
+    # First query in an empty scope cannot recall itself.
+    await submit(thread, "What did I say about the opal convoy?", "empty")
+    assert observed[-1]["statements"] == []
+    # The ordinary accepted submission commits the caller's statement and the
+    # index even before asynchronous assistant processing.
+    earlier = await new_thread()
+    await submit(earlier, "The opal convoy is due on Tuesday.", "original")
+    await submit(
+        await new_thread(), "What did I say about the opal convoy?", "populated"
+    )
+    assert any("Tuesday" in item["text"] for item in observed[-1]["statements"])
+    # A later independently submitted correction is available without rebuilding.
+    await submit(await new_thread(), "The opal convoy moved to Friday.", "correction")
+    await submit(await new_thread(), "What did I say about the opal convoy?", "updated")
+    assert any("Friday" in item["text"] for item in observed[-1]["statements"])
+    assert observed[-1]["requires_current_lookup"] is True
+
+    # Independently introduced project ownership, related deliverable and
+    # correction: no single source contains all of the requested facts.
+    for i, fact in enumerate(
+        [
+            "Mira Sol owns the Cedar rollout and its customs checklist.",
+            "The customs checklist was promised for Thursday.",
+            "The customs checklist moved to Friday; Thursday no longer applies.",
+        ]
+    ):
+        await submit(await new_thread(), fact, f"relationship-{i}")
+    relation_thread = await new_thread()
+    await submit(
+        relation_thread,
+        "From our prior conversations, who owns the Cedar rollout, and when did I say its deliverable was due?",
+        "relation-query",
+    )
+    assert len(observed) == 5
+    messages = await relation_thread.nodes(
+        edge=[CONTAINS], node=["ChatMessage"], direction="out", limit=10
+    )
+    (answer,) = [m for m in messages if m.role == "assistant"]
+    text = memory._message_text(answer)
+    assert "Mira Sol" in text and "Thursday" in text and "Friday" in text
+    assert "not verified current status" in text
+
+    # Archive via the ordinary authenticated route, not by editing projection
+    # storage. The stale locator no longer produces its Tuesday quotation.
+    archived = await authenticated_client.delete(
+        f"/api/chat/threads/{earlier.id}", headers=headers
+    )
+    assert archived.status_code == 200, archived.text
+    await submit(
+        await new_thread(), "What did I say about the opal convoy?", "after-archive"
+    )
+    assert all("Tuesday" not in item["text"] for item in observed[-1]["statements"])
+    assert any("Friday" in item["text"] for item in observed[-1]["statements"])
+
+    # Same authenticated person in a distinct empty workspace should not
+    # inherit the earlier workspace's private conversation memory.
+    foreign = await authenticated_client.post(
+        "/api/workspaces", json={"name": "Separate memory fixture"}
+    )
+    assert foreign.status_code == 200, foreign.text
+    foreign_id = foreign.json()["workspace"]["id"]
+    selected = await authenticated_client.put(
+        "/api/users/me/scope", json={"workspace_id": foreign_id}
+    )
+    assert selected.status_code == 200, selected.text
+    headers["X-Integral-Scope"] = f"ws:{foreign_id}"
+    await submit(
+        await new_thread(), "What did I say about the Cedar rollout?", "other-workspace"
+    )
+    assert observed[-1]["statements"] == []

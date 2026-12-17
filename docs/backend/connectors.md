@@ -477,9 +477,16 @@ pill reports hosting readiness separately.
 - **Website popup launcher** lets the manager select an approved parent HTTPS
   origin and check its embed code. Pasting the issued code on that site adds a
   “Chat with us” disclosure. Opening it loads the dedicated embed iframe with
-  its own visitor session and exact parent policy.
+  its own visitor session and exact parent policy. To include approved product
+  illustrations, build both visitor artifacts with `WEB_CHAT_PUBLIC_IMAGES_DIR`
+  pointing at the reviewed public JPEGs. Install each complete build in its
+  own asset directory and refresh the host's pinned asset fingerprints.
 - **Full-page URL** lets the manager check, copy and open the currently issued
-  visitor URL when the independent visitor host is ready.
+  visitor URL when the independent visitor host is ready. For a local QA
+  workspace build, set `VITE_LOCAL_WEB_CHAT_VISITOR_ORIGIN` at build time to
+  the exact approved HTTPS visitor origin under `.localhost`. Local Settings
+  can then display that host’s issued link after the usual publication and
+  ownership checks. The link works only on the machine hosting the preview.
 
 Each public transport uses its own verified host. Disabling the installation
 or revoking the binding is enforced by the server on subsequent use.

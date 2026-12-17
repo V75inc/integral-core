@@ -28,7 +28,7 @@ import {
   type ChatHandoff,
 } from '../features/ai-chat/chatHandoff';
 
-export type AssistantDockView = 'chat' | 'inbox';
+export type AssistantDockView = 'chat' | 'inbox' | 'tasks';
 
 type AssistantDockContextValue = {
   open: boolean;
@@ -88,18 +88,13 @@ export function AssistantDockProvider({ children }: { children: ReactNode }) {
   }, [voice?.owner, voice?.surface]);
 
   const dockCall = useCallback((session: { surface: string }) => session.surface === "dock", []);
-  const setView = useCallback((next: AssistantDockView) => {
-    if (next === "inbox") guardDeparture(() => setViewState(next), dockCall);
-    else setViewState(next);
-  }, [guardDeparture, dockCall]);
+  // Selecting a panel does not leave the conversation. The dock keeps its
+  // chat runtime and voice transport mounted, with live controls above panels.
+  const setView = useCallback((next: AssistantDockView) => setViewState(next), []);
   const openDock = useCallback((opts?: { view?: AssistantDockView }) => {
-    if (opts?.view === "inbox") {
-      guardDeparture(() => { setViewState("inbox"); setOpen(true); }, dockCall);
-    } else {
-      if (opts?.view) setViewState(opts.view);
-      setOpen(true);
-    }
-  }, [guardDeparture, dockCall]);
+    if (opts?.view) setViewState(opts.view);
+    setOpen(true);
+  }, []);
   const closeDock = useCallback(() => guardDeparture(() => setOpen(false), dockCall), [guardDeparture, dockCall]);
   const suppressDock = useCallback(() => { if (peekVoiceSession()?.surface !== "dock") setOpen(false); }, []);
   const toggleDock = useCallback(() => {

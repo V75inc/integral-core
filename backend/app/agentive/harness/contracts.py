@@ -22,6 +22,17 @@ from pydantic import (
 )
 
 
+class PublicWebChatMeteringScope(BaseModel):
+    """Server-derived reporting keys. Never supplied to the model or tools."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    profile_key: str = Field(min_length=1, max_length=256)
+    user_key: str = Field(pattern=r"^[0-9a-f]{64}$")
+    interaction_key: str = Field(pattern=r"^[0-9a-f]{64}$")
+    channel: Literal["web_chat"] = "web_chat"
+
+
 class HarnessExecutionScope(BaseModel):
     """Trusted IDs and revisions that fence one Harness execution.
 
@@ -43,6 +54,7 @@ class HarnessExecutionScope(BaseModel):
     capability_version: str
     connection_scope_key: str | None = None
     connection_audience: Literal["public", "staff"] | None = None
+    public_web_chat_metering: PublicWebChatMeteringScope | None = None
 
     @field_validator(
         "tenant_id",
@@ -75,6 +87,11 @@ class HarnessExecutionScope(BaseModel):
             or any(c not in "0123456789abcdef" for c in self.connection_scope_key)
         ):
             raise ValueError("Connection scope must be a server-generated digest")
+        if (
+            self.public_web_chat_metering is not None
+            and self.connection_audience != "public"
+        ):
+            raise ValueError("Public metering requires an admitted public connection")
         if self.tenant_id != self.workspace_id:
             raise ValueError(
                 "Integral tenant scope must match the authorized workspace"
@@ -84,10 +101,14 @@ class HarnessExecutionScope(BaseModel):
     @model_serializer(mode="wrap")
     def _serialize_scope(
         self, serialize: SerializerFunctionWrapHandler
-    ) -> dict[str, str]:
+    ) -> dict[str, Any]:
         """Keep the canonical native shape for persisted receipts and digests."""
         value = serialize(self)
-        for key in ("connection_scope_key", "connection_audience"):
+        for key in (
+            "connection_scope_key",
+            "connection_audience",
+            "public_web_chat_metering",
+        ):
             if value.get(key) is None:
                 value.pop(key, None)
         return value

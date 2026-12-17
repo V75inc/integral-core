@@ -748,7 +748,11 @@ def _environment(
         "OAUTH_ISSUER_URL": f"http://127.0.0.1:{web_port}",
         "FRONTEND_ORIGIN": f"http://127.0.0.1:{web_port}",
         "APP_BASE_URL": f"http://127.0.0.1:{web_port}",
-        "EMAIL_PROVIDER": "console",
+        # Per-installation settings are explicit; unlike inherited terminal
+        # credentials, a deliberately selected mail service is permitted.
+        # Console remains a non-delivering, production-safe default.
+        "EMAIL_PROVIDER": (env.get("EMAIL_PROVIDER") or "console").strip().lower()
+        or "console",
         "RATE_LIMIT_DISABLED": "0",
         "INTEGRAL_NATIVE_DURABLE_CHAT_ENABLED": "true",
         "PYTHONPATH": str(Path(__file__).resolve().parents[1]),

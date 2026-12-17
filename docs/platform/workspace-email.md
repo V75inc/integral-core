@@ -39,6 +39,11 @@ Core's root and local Compose stacks honor `EMAIL_PROVIDER` from the shell or
 selected `--env-file`, defaulting to `console` when unset or empty. Recreate the
 API container after changing environment settings; restarting it retains the
 previous environment.
+Managed `integral up` installations honor a provider explicitly saved in the
+installation's private `settings.env`, not inherited shell credentials. Stop
+and restart after changes. With no provider configured, managed production-mode
+installations do not deliver external email. Configuration readiness, provider
+acceptance and confirmed delivery remain distinct.
 The durable enqueue API returns `message_id` and `status: queued`, without
 claiming successful delivery. A retry returns the original enqueue receipt,
 not current delivery state; retained WorkItems bind its content hash after

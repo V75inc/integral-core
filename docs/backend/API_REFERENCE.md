@@ -321,6 +321,7 @@ Regenerate with `backend/.venv/bin/python scripts/build_documentation.py --inven
 | POST | `/chat/threads/{thread_id}/mandate-reviews` | [propose_chat_mandate_review](../../backend/app/api/ai_chat.py) |
 | POST | `/chat/threads/{thread_id}/mandate-reviews/entry-read` | [propose_chat_entry_read_mandate](../../backend/app/api/ai_chat.py) |
 | POST | `/chat/threads/{thread_id}/messages` | [send_message](../../backend/app/api/ai_chat.py) |
+| POST | `/chat/threads/{thread_id}/review-reply` | [reply_to_chat_review](../../backend/app/api/ai_chat.py) |
 | POST | `/chat/threads/{thread_id}/system-message` | [append_system_message](../../backend/app/api/ai_chat.py) |
 | POST | `/chat/threads/{thread_id}/work-items/{work_item_id}/cancel` | [cancel_chat_turn](../../backend/app/api/ai_chat.py) |
 | GET | `/chat/threads/{thread_id}/work-items/{work_item_id}/events` | [replay_chat_turn_events](../../backend/app/api/ai_chat.py) |
@@ -833,6 +834,14 @@ Regenerate with `backend/.venv/bin/python scripts/build_documentation.py --inven
 | PUT | `/tags/{tag_id}` | [update_tag](../../backend/app/api/tags.py) |
 | GET | `/tags/{tag_id}/children` | [list_tag_children](../../backend/app/api/tags.py) |
 | GET | `/tags/{tag_id}/tree` | [get_tag_tree](../../backend/app/api/tags.py) |
+
+## tasks
+
+| Methods | Declared path | Handler |
+|---|---|---|
+| GET | `/tasks` | [get_tasks](../../backend/app/api/tasks.py) |
+| POST | `/tasks` | [create_task](../../backend/app/api/tasks.py) |
+| GET | `/tasks/destinations` | [get_task_destinations](../../backend/app/api/tasks.py) |
 
 ## tools
 

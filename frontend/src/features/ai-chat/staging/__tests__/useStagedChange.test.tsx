@@ -397,3 +397,30 @@ describe('useStagedChange — a refusal this surface did not witness', () => {
     expect(result.current.error).toBeNull();
   });
 });
+
+
+it('reads the exact recorded state after a lost approval response without replaying the approval', async () => {
+  vi.mocked(api.getStagingTokenState).mockResolvedValueOnce(staged).mockResolvedValueOnce(staged)
+    .mockResolvedValueOnce({ ...staged, state: 'consumed', execute_result: { entry_id: 'n.Entry.1' } });
+  vi.mocked(api.blessStagingToken).mockRejectedValueOnce(new Error('Connection interrupted'));
+  const onNeedsAgentNudge = vi.fn();
+  const { result } = renderHook(() => useStagedChange(staged, { onNeedsAgentNudge }), { wrapper });
+  await act(async () => { await result.current.bless(); });
+  expect(result.current.state).toBe('consumed');
+  expect(result.current.error).toBeNull();
+  expect(api.blessStagingToken).toHaveBeenCalledTimes(1);
+  expect(onNeedsAgentNudge).not.toHaveBeenCalled();
+});
+
+it('preserves a genuine recorded application failure and never auto-retries it', async () => {
+  vi.mocked(api.getStagingTokenState).mockResolvedValueOnce(staged).mockResolvedValueOnce(staged)
+    .mockResolvedValueOnce({ ...staged, state: 'blessed', last_error: { message: 'Saved effect failed' } });
+  vi.mocked(api.blessStagingToken).mockResolvedValueOnce({ ok: false, message: 'Approval failed' });
+  const onNeedsAgentNudge = vi.fn();
+  const { result } = renderHook(() => useStagedChange(staged, { onNeedsAgentNudge }), { wrapper });
+  await act(async () => { await result.current.bless(); });
+  expect(result.current.state).toBe('blessed');
+  expect(result.current.error).toBe('Saved effect failed');
+  expect(api.blessStagingToken).toHaveBeenCalledTimes(1);
+  expect(onNeedsAgentNudge).not.toHaveBeenCalled();
+});

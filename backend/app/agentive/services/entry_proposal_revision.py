@@ -64,6 +64,9 @@ def editable_operations(sc: StagedChange) -> list[tuple[int, dict[str, Any]]]:
             )
         )
         and isinstance(op.get("payload"), dict)
+        # Task capture has a reviewed definition/outcome fence. Corrections
+        # must reject and re-capture rather than silently drop that contract.
+        and op["payload"].get("task_capture") is None
         and str(
             op["payload"].get("track_id")
             if op["kind"] in {"create_entry", "file_content"}

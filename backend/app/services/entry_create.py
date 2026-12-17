@@ -14,7 +14,11 @@ from copy import deepcopy
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional
 
-from app.api.errors import BadRequestError, ResourceNotFoundError
+from app.api.errors import (
+    BadRequestError,
+    InsufficientPermissionsError,
+    ResourceNotFoundError,
+)
 from app.contracts.information import schema_revision_from_profile_version
 from app.models.edges import AUTHORED_BY, CONTAINS, IS_OF_TYPE, TAGGED_WITH
 from app.models.nodes import Entry, EntryType, OperationalModel, Tag, Track
@@ -151,6 +155,7 @@ async def _create_entry_in_track(
     authorization_subject: Optional[Subject] = None,
     provenance: Optional[Provenance] = None,
     idempotency_key: str = "",
+    task_capture: Optional[Dict[str, Any]] = None,
     shared_create: bool = False,
     change_event_sink: Optional[Callable[[Dict[str, Any]], None]] = None,
 ) -> Entry:
@@ -385,15 +390,47 @@ async def _create_entry_in_track(
         entry_type=resolved_type,
     )
 
+    if task_capture is not None:
+        from app.services.task_capture import assert_task_capture
+
+        await assert_task_capture(
+            user_id=user_id,
+            track=track,
+            entry_type=resolved_type,
+            title=title,
+            body=body,
+            fields=validated_custom_fields,
+            capture=task_capture,
+        )
+
     now = utc_now_iso()
     if provenance is not None and provenance.source == "connector":
         provenance = provenance.model_copy(
             update={"synced_at": datetime.fromisoformat(now)}
         )
+    author_id = user_id
+    from app.models.nodes import is_profile_user_id
+
+    if actor_kind == "agent" and is_profile_user_id(actor_id or ""):
+        from app.services.profile_operation_runtime import (
+            current_invocation,
+            current_profile_grant,
+        )
+
+        invocation = await current_invocation()
+        if invocation is None:
+            raise InsufficientPermissionsError("Current profile invocation required")
+        grant = await current_profile_grant(invocation)
+        if (
+            grant.source.profile_principal_id != actor_id
+            or grant.source.manager_id != user_id
+        ):
+            raise InsufficientPermissionsError("Current profile author required")
+        author_id = actor_id
     attributes = dict(
         type_id=resolved_type_id,
         title=title,
-        author_id=user_id,
+        author_id=author_id,
         track_id=track_id,
         tags=tag_ids,
         custom_fields=validated_custom_fields,
@@ -448,7 +485,7 @@ async def _create_entry_in_track(
             )
         raise
 
-    user = await get_user_node(user_id)
+    user = await get_user_node(author_id)
     if user:
         await entry.connect(user, edge=AUTHORED_BY, authored_at=now)
 
@@ -517,6 +554,7 @@ async def create_entry_in_track(
     authorization_subject: Optional[Subject] = None,
     provenance: Optional[Provenance] = None,
     idempotency_key: str = "",
+    task_capture: Optional[Dict[str, Any]] = None,
     change_event_sink: Optional[Callable[[Dict[str, Any]], None]] = None,
 ) -> Entry:
     """Canonical create; graph edges and its event fact share the PG commit."""
@@ -618,6 +656,7 @@ async def create_entry_in_track(
                     authorization_subject=authorization_subject,
                     provenance=provenance,
                     idempotency_key=idempotency_key,
+                    task_capture=task_capture,
                     shared_create=shared_create,
                     change_event_sink=change_event_sink or events.append,
                 )
@@ -642,7 +681,16 @@ async def create_entry_in_track(
         and actor_kind == "human"
         and user_id != "public"
         and authorization_subject is None
-        and not any((custom_fields, tags, attachment_ids, provenance, idempotency_key))
+        and not any(
+            (
+                custom_fields,
+                tags,
+                attachment_ids,
+                provenance,
+                idempotency_key,
+                task_capture,
+            )
+        )
         and change_event_sink is None
         and not track.template_id
         and not get_workspace_hooks(track.workspace_id, "entry.create")

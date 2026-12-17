@@ -728,6 +728,39 @@ async def _legacy_candidates(
     return found
 
 
+async def _verified_statements(
+    scope: MemoryScope,
+    wanted: set[str],
+    matches: list[MemoryPointer],
+    *,
+    candidate_limit: int = 3,
+    result_limit: int = 3,
+    source_links: bool = False,
+) -> list[dict[str, str]]:
+    """Read a bounded window of candidates from currently admitted history."""
+    statements = []
+    for pointer in matches[:candidate_limit]:
+        message = await _source(scope, pointer.thread, pointer.message)
+        if (
+            message is None
+            or message.role != "user"
+            or _revision(message) != pointer.revision
+        ):
+            continue
+        text = _message_text(message)
+        if not text or len(text) > MAX_TEXT or not _matches(wanted, _terms(text)):
+            continue
+        statement = {"date": pointer.occurred_at, "text": text}
+        if source_links:
+            from urllib.parse import quote
+
+            statement["href"] = f"/agent?thread={quote(pointer.thread, safe='')}"
+        statements.append(statement)
+        if len(statements) >= result_limit:
+            break
+    return statements
+
+
 async def recall_for_dispatch(*, user_id: str, query: str) -> dict:
     """Resident-only history reader; the broker binds identity and active turn.
 
@@ -788,8 +821,12 @@ async def recall_for_dispatch(*, user_id: str, query: str) -> dict:
                 and p.message != capture.accepted_message
                 and _matches(wanted, p.terms)
             ]
+            statements = await _verified_statements(scope, wanted, matches)
             recovered = []
-            if not matches:
+            # A lexical hit in the disposable index is not a successful recall:
+            # archive, deletion or changed canonical text may invalidate every
+            # candidate. Allow the same bounded legacy recovery as an index miss.
+            if not statements:
                 try:
                     async with asyncio.timeout(2):
                         recovered = await _legacy_candidates(
@@ -798,27 +835,9 @@ async def recall_for_dispatch(*, user_id: str, query: str) -> dict:
                     matches = sorted(
                         recovered, key=lambda p: p.occurred_at, reverse=True
                     )
+                    statements = await _verified_statements(scope, wanted, matches)
                 except TimeoutError:
                     pass
-            # No more than three canonical source reads. Missing or changed
-            # sources are never substituted from the cached projection.
-            statements = []
-            for pointer in matches[:3]:
-                message = await _source(scope, pointer.thread, pointer.message)
-                if (
-                    message is None
-                    or message.role != "user"
-                    or _revision(message) != pointer.revision
-                ):
-                    continue
-                text = _message_text(message)
-                if (
-                    not text
-                    or len(text) > MAX_TEXT
-                    or not _matches(wanted, _terms(text))
-                ):
-                    continue
-                statements.append({"date": pointer.occurred_at, "text": text})
             evidence = []
             seen_entries = set()
             for pointer in [

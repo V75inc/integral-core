@@ -277,6 +277,10 @@ export function usePromptQueue() {
       closed?: boolean;
     }) => {
       if (live.current.activeThreadId !== activeThreadId) return;
+      // A committed action response is newer than reads which started before
+      // it. Do not let an older poll reopen an already-resolved card.
+      generation.current += 1;
+      setRefreshError(null);
       setQueueScope(activeThreadId);
       if (res.closed) {
         setOpen(false);
@@ -339,7 +343,13 @@ export function usePromptQueue() {
       if (!activeThreadId || !current || current.kind !== 'staged_write' || busy)
         return;
       setBusy(true);
-      setError(null);
+      // A late response from this review must not change another thread's
+      // visible error state. Reconciliation may still observe the saved
+      // decision and invalidate its data.
+      const showError = (message: string | null) => {
+        if (live.current.activeThreadId === activeThreadId) setError(message);
+      };
+      showError(null);
       let applicationConfirmed = false;
       try {
         const staged = await getStagingTokenState(current.token);
@@ -347,6 +357,12 @@ export function usePromptQueue() {
           throw new Error(
             'Could not verify the impact of this change. Refresh and try again.',
           );
+        }
+        if (staged.token === current.token && ['consumed', 'revoked', 'expired'].includes(staged.state)) {
+          // Another surface or an earlier click resolved this exact card.
+          // Observe the server queue; never submit a second decision.
+          await refresh();
+          return;
         }
         const requiresStrongConfirmation =
           staged.requires_strong_confirmation;
@@ -381,15 +397,15 @@ export function usePromptQueue() {
             typeof exec?.message === 'string' && exec.message.trim()
               ? exec.message
               : 'The change was approved but the write was refused.';
-          setError(msg);
-          window.dispatchEvent(new Event('staging-state-changed'));
+          showError(msg);
+          window.dispatchEvent(new CustomEvent('staging-state-changed', { detail: { threadId: activeThreadId } }));
           return;
         }
         if (!exec) {
-          setError(
+          showError(
             'Approval was recorded. Application is still pending; refresh to check its result.',
           );
-          window.dispatchEvent(new Event('staging-state-changed'));
+          window.dispatchEvent(new CustomEvent('staging-state-changed', { detail: { threadId: activeThreadId } }));
           return;
         }
         // mark-write only when the executor consumed the token — a merely
@@ -402,11 +418,11 @@ export function usePromptQueue() {
               last_error?: { message?: string } | null;
             }
           )?.last_error;
-          setError(
+          showError(
             lastErr?.message?.trim() ||
               'Approved, but the write has not completed yet.',
           );
-          window.dispatchEvent(new Event('staging-state-changed'));
+          window.dispatchEvent(new CustomEvent('staging-state-changed', { detail: { threadId: activeThreadId } }));
           return;
         }
         applicationConfirmed = stagedState === 'consumed' || blessRes.consumed === true;
@@ -420,27 +436,39 @@ export function usePromptQueue() {
         });
         if (res.error) throw new Error(res.detail || 'The change has not finished applying.');
         applyQueueResult(res as never);
-        window.dispatchEvent(new Event('staging-state-changed'));
+        window.dispatchEvent(new CustomEvent('staging-state-changed', { detail: { threadId: activeThreadId } }));
       } catch (err: unknown) {
+        // If the action response was lost or queue reconciliation raced it,
+        // distinguish the saved decision from an unresolved transport error.
+        // This re-reads the exact token, never retries the mutation.
+        const fresh = await getStagingTokenState(current.token);
+        if (fresh?.token === current.token && fresh.state === 'consumed') {
+          await invalidateAfterAgentWrite(queryClient, { staged: fresh, executeResult: fresh.execute_result });
+          await refresh();
+          return;
+        }
+        if (fresh?.token === current.token && fresh.last_error?.message) {
+          showError(fresh.last_error.message);
+          window.dispatchEvent(new CustomEvent('staging-state-changed', { detail: { threadId: activeThreadId } }));
+          return;
+        }
         const detail =
           err && typeof err === 'object' && 'response' in err
             ? (err as { response?: { data?: { message?: string; detail?: string } } })
                 .response?.data
             : undefined;
-        setError(
+        const reason = detail?.message || detail?.detail || (err instanceof Error ? err.message : '');
+        showError(
           applicationConfirmed
             ? 'The change was applied, but approval status could not refresh. Refresh status; do not approve it again.'
-            : detail?.message ||
-            detail?.detail ||
-            (err instanceof Error ? err.message : '') ||
-            'Could not verify approval or application. Refresh status before retrying.',
+            : 'Could not verify approval or application. Refresh status before retrying.' + (reason ? ' ' + reason : ''),
         );
-        window.dispatchEvent(new Event('staging-state-changed'));
+        window.dispatchEvent(new CustomEvent('staging-state-changed', { detail: { threadId: activeThreadId } }));
       } finally {
         setBusy(false);
       }
     },
-    [activeThreadId, applyQueueResult, busy, strongReviewToken, current, queryClient],
+    [activeThreadId, applyQueueResult, busy, strongReviewToken, current, queryClient, refresh],
   );
 
   const rejectWrite = useCallback(async () => {
@@ -499,7 +527,8 @@ export function usePromptQueue() {
     items,
     page,
     busy,
-    error: scopeCurrent ? error ?? refreshError : null,
+    error: scopeCurrent ? error : null,
+    refreshError: scopeCurrent ? refreshError : null,
     refresh,
     answerQuestion,
     skipQuestion,

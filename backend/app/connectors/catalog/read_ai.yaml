@@ -1,0 +1,15 @@
+slug: read_ai
+display_name: Read AI
+description: Find your Read AI meetings and read their transcripts and summaries. Sign in with your Read account.
+category: mcp_server
+kind: mcp
+icon: mic
+transport: streamable_http
+url: https://api.read.ai/mcp
+auth:
+  type: none
+  fields: []
+# Names from Read AI's published MCP article. Every other tool stages an approval card.
+read_only_tools:
+  - list_meetings
+  - get_meeting_by_id

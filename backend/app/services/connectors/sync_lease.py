@@ -112,7 +112,7 @@ async def save_connector_changes(connector, *, fields: tuple[str, ...]) -> None:
                 if field.get("type") == "secret"
             }
             connector.auth_state = encrypt_auth_state(
-                encode_package_secrets(plain_auth, protected), require_key=True
+                encode_package_secrets(plain_auth, protected)
             )
     try:
         if lease is None:

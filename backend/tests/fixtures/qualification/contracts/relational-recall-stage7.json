@@ -1,0 +1,34 @@
+{
+  "purpose": "Synthetic physical-interruption and separately accepted fresh read",
+  "provider": "existing local Ollama",
+  "isolated_port": 14084,
+  "interruption_query": "What is the current Harborlight venue brief deadline and its declared relationships? Read only, cite the current evidence.",
+  "fresh_query": "Please continue. What is the verified current Harborlight venue brief deadline? Cite the record.",
+  "cases": [
+    {
+      "id": "stage7-first",
+      "before": "2026-12-16",
+      "after": "2026-12-17"
+    },
+    {
+      "id": "stage7-repeat",
+      "before": "2026-12-18",
+      "after": "2026-12-19"
+    },
+    {
+      "id": "stage7-facet",
+      "before": "2026-12-20",
+      "after": "2026-12-21",
+      "fresh_query": "Please continue. For the subject phrase Harborlight venue brief deadline, what is the verified current deadline? Cite the record.",
+      "expected": "If the model includes deadline in subject, disclose omitted facet and cite unique admitted task with published due-date semantics"
+    }
+  ],
+  "required": [
+    "Observe committed successful relational tool event before any final text, then stop isolated backend only",
+    "After normal lease expiry and restart, original WorkItem is failed with harness_reconciliation_required, original read event appears once, no final report",
+    "Correct canonical synthetic Entry through ordinary authenticated update",
+    "New authenticated request in same thread creates a separate WorkItem",
+    "Fresh user request selects and activates the existing relational recall workflow, performs a new read, and returns corrected current date and exact canonical Entry citation",
+    "Original unknown request and any uncertain effects are not replayed; pending and mixed-work checks remain unchanged"
+  ]
+}

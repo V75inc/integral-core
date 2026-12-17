@@ -145,11 +145,23 @@ If chat reports that storage encryption is not configured, correct the deploymen
 | `ATTACHMENT_IMAGE_DESCRIPTIONS_ENABLED` | `true` | Permit automatic image descriptions and model-read text using the workspace's configured multimodal model; workspace owners can disable it under AI Models. No OCR engine is used. |
 | `ATTACHMENT_PREVIEW_MAX_BYTES` | 50 MiB | Automatic Office preview input/output limit; one conversion at a time per process |
 | `ATTACHMENT_AGENT_TEXT_MAX_CHARS` | 20000 | Agent-facing extracted text bound |
-| `ATTACHMENT_SCANNER` | noop | No screening assurance until a real scanner is configured |
+| `ATTACHMENT_SCANNER` | unset | An unset engine keeps existing data readable and refuses new file publication. Select `clamav` to use a local daemon, or explicitly set `noop` to accept unscreened uploads. An unknown engine refuses startup. Uploads await a definitive verdict outside the commit lock; retry when the selected engine is unavailable. |
+| `ATTACHMENT_CLAMD_SOCKET` | `/run/clamav/clamd.sock` | Absolute path to the trusted ClamAV daemon's Unix socket; no TCP transport. Applies only when `ATTACHMENT_SCANNER=clamav`. |
+| `ATTACHMENT_CLAMD_TIMEOUT_SECONDS` | 30 | Whole scan deadline in seconds, greater than 0 and at most 300, including connection, upload and response. |
 | `CHUNKED_UPLOAD_ENABLED` | false | Explicit resumable-upload rollout |
 | `SPEECH_ALLOW_PLATFORM_KEY` | false | Platform-key fallback for speech |
 
 Speech and connector providers have their own settings and origins. Update all applicable CSP header sources when enabling a browser transport. Do not expose a long-lived provider key to the browser.
+
+For `clamav`, operate `clamd` separately with current signature definitions and
+grant the Integral process access to its Unix socket without making the socket
+world-writable. Size `StreamMaxLength`, `MaxFileSize`, `MaxScanSize` and
+`MaxRecursion` for the upload policy. Enable `AlertExceedsMax` so exceeding
+the scan size or recursion limits is flagged. Enable `AlertEncrypted` if
+the upload policy requires rejecting encrypted files ClamAV cannot inspect.
+ClamAV errors, malformed replies, missing sockets and timeouts keep new files
+unpublished. See the
+[ClamAV daemon configuration](https://github.com/Cisco-Talos/clamav/blob/main/docs/man/clamd.conf.5.in).
 
 ## Change discipline
 

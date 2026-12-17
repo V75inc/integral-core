@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import type { Entry, EntryTypeNode, SavedView } from '../../../types';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import apiClient from '../../../api/client';
 
 const mockTracksList = vi.fn();
 const mockEntriesList = vi.fn();
@@ -22,6 +25,7 @@ import { ReportCenterWidget } from '../ReportCenterWidget';
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
 });
 
 function view(config: Record<string, unknown>): SavedView {
@@ -100,4 +104,36 @@ describe('ReportCenterWidget with source_track', () => {
     expect(screen.queryByText('approved')).not.toBeInTheDocument();
     expect(screen.getAllByText('active').length).toBeGreaterThan(0);
   });
+  it('renders a sourced relation label and timezone-stable date rather than raw stored values', async () => {
+    mockTracksList.mockResolvedValue([{ id: 'trk_requests', title: 'Requests', template_id: 'requests' }]);
+    mockEntriesList.mockResolvedValue([{
+      id: 'e1', title: 'Synthetic request',
+      custom_fields: { supplier: 'supplier-1', received: '2026-10-05' },
+    }] as unknown as Entry[]);
+    mockEntryTypesList.mockResolvedValue([{
+      id: 'et1', name: 'Request', form_schema: { fields: [
+        { key: 'supplier', name: 'Supplier', type: 'relation',
+          relation: { target: 'entry', target_entry_types: ['supplier'], many: false } },
+        { key: 'received', name: 'Received', type: 'date' },
+      ] }
+    }] as unknown as EntryTypeNode[]);
+    const lookup = vi.spyOn(apiClient, 'post').mockResolvedValue({
+      data: { targets: [{ id: 'supplier-1', title: 'Example Supplier', track_id: 'trk_suppliers' }] },
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><MemoryRouter>
+      <ReportCenterWidget view={view({ source_track: 'requests', reports: [
+        { key: 'requests', kind: 'table', title: 'Request register', columns: [
+          { label: 'Supplier', field: 'custom_fields.supplier' },
+          { label: 'Received', field: 'custom_fields.received' },
+        ] }
+      ] })} entries={[]} fields={[]} isLoading={false} onEntryOpen={noop} />
+    </MemoryRouter></QueryClientProvider>);
+    expect(await screen.findByText('Example Supplier')).toBeInTheDocument();
+    expect(screen.getByText('05 Oct 2026')).toBeInTheDocument();
+    expect(screen.queryByText('supplier-1')).not.toBeInTheDocument();
+    expect(screen.queryByText('2026-10-05')).not.toBeInTheDocument();
+    expect(lookup).toHaveBeenCalled();
+  });
+
 });

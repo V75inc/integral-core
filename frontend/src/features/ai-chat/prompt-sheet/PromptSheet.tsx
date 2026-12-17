@@ -68,6 +68,7 @@ function InlineReview({ sheet, item, canDecide }: {
           : 'View details to check the status and available actions.'}
       </Text>
       {canDecide && <Text as="p" variant="body-sm" tone="muted">You can say yes, suggest a change, ask a question, or say no or not yet.</Text>}
+      {!expanded && sheet.refreshError && <Text as="p" variant="body-sm" tone="muted" role="status">{sheet.refreshError}</Text>}
       <button type="button" className="underline underline-offset-2" aria-expanded={expanded}
         onClick={() => { if (sheet.strongReviewToken === item.token) sheet.cancelStrongReview(); setExpanded(!expanded); }}><Text variant="body-sm" tone="muted">{expanded ? 'Hide details' : 'View details'}</Text></button>
     </div>
@@ -147,6 +148,7 @@ function PromptSheetView({
         />
       )}
 
+      {sheet.refreshError && <Text as="p" variant="body-sm" tone="muted" role="status">{sheet.refreshError}</Text>}
       {sheet.error && sheet.current.kind === 'question' ? (
         <ExpandableChatError summary={<Text as="span" variant="body-sm" tone="danger">{sheet.error}</Text>} className="mt-2">
           <Text as="p" variant="body-sm" tone="danger">{sheet.error}</Text>

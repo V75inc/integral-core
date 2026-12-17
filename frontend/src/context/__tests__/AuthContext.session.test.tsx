@@ -30,6 +30,9 @@ vi.mock('../../api', () => ({
 
 vi.mock('../../api/session', () => ({
   getSessionGeneration: vi.fn(() => 0),
+  currentAccessCredential: () => localStorage.getItem('t75_token'),
+  getBrowserSession: () => null,
+  restoreBrowserAccess: vi.fn(),
   clearTokens: vi.fn(),
   getAccessToken: vi.fn(() => 'access-1'),
   installActivityListeners: vi.fn(),

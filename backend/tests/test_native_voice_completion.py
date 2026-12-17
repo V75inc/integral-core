@@ -683,6 +683,86 @@ async def test_slow_task_progress_is_quiet_verified_bounded_and_final_once(monke
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("finishes_at_progress_boundary", [False, True])
+async def test_short_build_completion_wins_over_progress_notice(
+    monkeypatch, finishes_at_progress_boundary
+):
+    browser, provider = Browser(), Provider()
+    scope = native_voice.VoiceScope("caller", "workspace", "", "thread")
+    check = AsyncMock(return_value=SimpleNamespace(id=scope.thread))
+    submit = AsyncMock(
+        return_value=SimpleNamespace(work_item_id="build", message_id="accepted")
+    )
+    monkeypatch.setattr(native_voice, "authorize", check)
+    monkeypatch.setattr(chat_turn_submissions, "submit_chat_turn", submit)
+    monkeypatch.setattr(native_voice, "RESULT_IDLE_SECONDS", 0.001)
+    monkeypatch.setattr(native_voice, "RESULT_POLL_SECONDS", 0.005)
+    if finishes_at_progress_boundary:
+        monkeypatch.setattr(native_voice, "WORK_PROGRESS_INTERVALS", (0.04,))
+    relay = native_voice.VoiceRelay(browser, provider, scope, check=check)
+    terminal = False
+    boundary_seen = False
+
+    async def status(*args):
+        nonlocal boundary_seen, terminal
+        since = relay.progress_at.get("build")
+        if (
+            finishes_at_progress_boundary
+            and since is not None
+            and asyncio.get_running_loop().time() - since >= 0.04
+        ):
+            if boundary_seen:
+                terminal = True
+            boundary_seen = True
+        return ("succeeded", "The app is ready.") if terminal else ("running", None)
+
+    monkeypatch.setattr(native_voice, "_delegated_status", status)
+    call = asyncio.create_task(relay.run())
+    try:
+        await event(provider.outbox)
+        await provider.inbox.put({"type": "session.updated"})
+        await event(browser.outbox)
+        await _send_tool(provider, "initial", "initial")
+        assert "accepted" in (await event(provider.outbox))["item"]["output"]
+        if not finishes_at_progress_boundary:
+            # Under the production patience interval, a short task is quiet.
+            with pytest.raises(TimeoutError):
+                await asyncio.wait_for(provider.outbox.get(), 0.06)
+            terminal = True
+        result = await completed_readout(provider, "The app is ready.")
+        assert "The app is ready." in result["response"]["instructions"]
+        assert relay.progress_counts["build"] == 0
+        await provider.inbox.put(
+            {
+                "type": "response.created",
+                "response": {
+                    "id": "final",
+                    "metadata": result["response"]["metadata"],
+                },
+            }
+        )
+        await provider.inbox.put(
+            {
+                "type": "response.output_audio.delta",
+                "response_id": "final",
+                "delta": "AAE=",
+            }
+        )
+        assert await event(browser.outbox) == b"\x00\x01"
+        await provider.inbox.put(
+            {
+                "type": "response.done",
+                "response": {"id": "final", "status": "completed"},
+            }
+        )
+        await asyncio.sleep(0.02)
+        assert relay.protocol_counts["readout_sent"] == 1
+    finally:
+        await browser.inbox.put({"type": "websocket.disconnect"})
+        await call
+
+
+@pytest.mark.asyncio
 async def test_call_duration_limit_has_distinct_explanation(monkeypatch):
     browser, provider = Browser(), Provider()
     relay = native_voice.VoiceRelay(
@@ -691,7 +771,7 @@ async def test_call_duration_limit_has_distinct_explanation(monkeypatch):
         native_voice.VoiceScope("caller", "workspace", "", "thread"),
         check=AsyncMock(),
     )
-    monkeypatch.setattr(native_voice, "MAX_CALL_SECONDS", 0.03)
+    monkeypatch.setattr(native_voice, "BROWSER_REALTIME_CALL_SECONDS", 0.03)
     call = asyncio.create_task(relay.run())
     await event(provider.outbox)
     explanation = await event(browser.outbox)

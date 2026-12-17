@@ -272,6 +272,7 @@ class OpenAILiveSession:
         self.socket = socket
         self.model = model
         self.session_id = ""
+        self.expires_at: int | None = None
         self.ready = False
         self.closing = False
         self.closed = False
@@ -372,6 +373,8 @@ class OpenAILiveSession:
                     self.session_id = _text(
                         session.get("id"), limit=256, label="session ID"
                     )
+                    expiry = session.get("expires_at")
+                    self.expires_at = expiry if type(expiry) is int else None
                     self.ready = True
                     return
         except BaseException:
@@ -456,6 +459,15 @@ class OpenAILiveSession:
             raise LiveProtocolError("Live event before session readiness")
         if self.closing:
             return None
+        if kind == "session.updated":
+            session = event.get("session")
+            if isinstance(session, dict) and session.get("id") == self.session_id:
+                expiry = session.get("expires_at")
+                if type(expiry) is int and (
+                    self.expires_at is None or expiry < self.expires_at
+                ):
+                    self.expires_at = expiry
+            return None
         if kind == "session.output_audio.delta":
             try:
                 pcm = base64.b64decode(event["delta"], validate=True)
@@ -510,7 +522,7 @@ class OpenAILiveSession:
             )
         return None
 
-    async def close(self, *, timeout: float = 3) -> bool:
+    async def close(self, *, timeout: float = 3, drain: bool = False) -> bool:
         """Request finalization once; bound transport cleanup even on failure."""
         async with self._close_lock:
             if self.closing:
@@ -520,7 +532,14 @@ class OpenAILiveSession:
                 if self.ready and not self.closed:
                     await self._send({"type": "session.close"})
                     try:
-                        await asyncio.wait_for(self._finalized.wait(), timeout)
+                        async with asyncio.timeout(timeout):
+                            if drain:
+                                # The browser left and its relay readers have stopped.
+                                # Consume the terminal acknowledgement without delivery.
+                                while not self._finalized.is_set():
+                                    await self.receive()
+                            else:
+                                await self._finalized.wait()
                     except TimeoutError:
                         pass
             finally:
@@ -528,3 +547,16 @@ class OpenAILiveSession:
                 self.ready = False
                 await self.socket.close()
             return self._finalized.is_set()
+
+
+async def open_conversation(
+    model: str, api_key: str
+) -> VoiceSocket | OpenAILiveSession:
+    """Open the official wire contract for an admitted OpenAI voice model."""
+    protocol = model_protocol(model)
+    if protocol is None:
+        raise ValueError("Unsupported conversational voice model")
+    socket = await connect_voice_socket(model, api_key, protocol=protocol)
+    if protocol == VoiceWireProtocol.LIVE:
+        return OpenAILiveSession(socket, model)
+    return socket

@@ -509,3 +509,63 @@ def test_attachment_only_workflow_projects_atomic_filing_not_batch_construction(
     assert "it owns its complete batch lifecycle" in skill
     assert "do not automatically cancel a populated batch" in skill
     assert "authorized" in skill
+
+
+def test_scaffold_proposes_dashboard_for_nonblank_operational_apps() -> None:
+    scaffold = " ".join(_skill("integral-scaffold").lower().split())
+    assert (
+        "infer and propose an operational dashboard for every new, nonblank operational app"
+        in scaffold
+    )
+    assert (
+        "a home tab, a saved table, or a board never satisfies the dashboard requirement"
+        in scaffold
+    )
+    assert "purchase requests overview" in scaffold
+    assert "blank app or no dashboard" in scaffold
+    assert "dashboard in the same approved batch" in scaffold
+
+
+def test_scaffold_fictional_seeds_require_explicit_request_and_preview() -> None:
+    scaffold = " ".join(_skill("integral-scaffold").lower().split())
+    assert (
+        "start empty unless the user explicitly requested sample records, fictional demo data, or supplied records to include"
+        in scaffold
+    )
+    assert (
+        "a request for a demo by itself does not authorize writing records" in scaffold
+    )
+    assert (
+        "exact proposed seed titles and field values in the design preview" in scaffold
+    )
+    assert "never add extra rows or change approved seed values" in scaffold
+    assert "never seed a production app" in scaffold
+
+
+def test_scaffold_discloses_cross_app_relation_declaration() -> None:
+    """Expose the required relation declaration consistently."""
+    scaffold = _skill("integral-scaffold")
+    assert '"target_app":"<existing App name>"' in scaffold
+    assert '"allow_cross_app":true' in scaffold
+    assert '"resolution":"workspace"' in scaffold
+    assert "both the reviewed blueprint and the build field spec" in scaffold
+    assert "Do not substitute a sibling-Track-only" in scaffold
+    operations = _manifest_tool("integral_build_approved_design")["params"][
+        "operations"
+    ]["desc"]
+    assert "relation.target_app" in operations
+    assert "relation.allow_cross_app=true" in operations
+    assert "relation.resolution" in operations
+
+
+def test_dashboard_new_name_does_not_route_to_existing_board_update() -> None:
+    """Make dashboard creation explicit and avoid repeated grounding."""
+    dashboard = " ".join(_skill("integral-dashboards").split())
+    assert "use `integral_create_dashboard` with the requested name" in dashboard
+    assert "`is_default: false`" in dashboard
+    assert "stage the create next" in dashboard
+    assert "do not repeatedly call `integral_list_dashboards`" in dashboard
+    create = _manifest_tool("integral_create_dashboard")["summary"]
+    update = _manifest_tool("integral_update_dashboard")["summary"]
+    assert "create it even when another board exists" in create
+    assert "never substitute for an explicitly requested new dashboard" in update

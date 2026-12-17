@@ -1,7 +1,7 @@
 ---
 name: integral-dashboards
 description: Create and edit distinct App Home tabs, and compose app-scoped analytics dashboards — create, adjust, add/remove widgets, change layout, rename. Use for bar charts, KPI tiles, edits to an existing board, or vague requests like the best dashboard for this App.
-allowed-tools: integral_find_workspace_resources integral_get_page_context integral_preview_app_home integral_describe_dashboard_substrate integral_list_dashboards integral_read_dashboard_data integral_suggest_dashboard integral_create_dashboard integral_update_dashboard integral_delete_dashboard integral_update_app integral_read_app_home integral_list_tracks integral_describe_model integral_activity_digest integral_count_entries integral_list_apps
+allowed-tools: integral_find_workspace_resources integral_get_page_context integral_preview_app_home integral_describe_dashboard_substrate integral_list_dashboards integral_read_dashboard_data integral_suggest_dashboard integral_create_dashboard integral_update_dashboard integral_delete_dashboard integral_update_app integral_read_app_home integral_list_tracks integral_get_track_schema integral_describe_model integral_activity_digest integral_count_entries integral_list_apps
 ---
 
 # Integral dashboards — SOP
@@ -142,6 +142,24 @@ Once a proposal is staged, present it and stop until the user decides.
 - Only cite dashboard names and widget titles returned by tools in this turn.
 
 ## Procedure
+
+Choose the operation based on the latest user request, not on whether the
+App already has any dashboard. If the user explicitly requests a new, named
+dashboard while preserving its existing board, use `integral_create_dashboard`
+with the requested name, nonempty widgets and `is_default: false`. Do not
+update the existing board or replace its default designation.
+
+For an explicit new dashboard, ground the App and relevant Track and collect
+the required palette, published field identities and eligible source bindings
+once. Reuse those successful results across widget composition in the same
+turn. When the new name and source fields are established, stage the create
+next; do not repeatedly call `integral_list_dashboards`,
+`integral_describe_dashboard_substrate`, or `integral_suggest_dashboard`.
+List dashboards once only if needed to distinguish the requested new board
+from an existing board of that name. The returned suggestions already carry
+source identities, so consult the specific schema only if an essential field
+was not returned. If no eligible source remains, explain which requested
+widget is unsupported rather than cycling through the same reads.
 
 1. **Ground** — confirm `app_id` (page focus or `integral_list_apps`). Optionally
    `integral_list_tracks`, `integral_activity_digest(scope=app, scope_id=app_id)`.

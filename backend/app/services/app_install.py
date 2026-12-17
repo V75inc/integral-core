@@ -668,7 +668,10 @@ async def _plant_seed_attachments(
     """Materialize portable template attachments on a newly planted Entry."""
     if not isinstance(attachments, list):
         return
-    from app.services.attachment_scanner import get_attachment_scanner
+    from app.services.attachment_scanner import (
+        get_attachment_scanner,
+        scan_for_publication,
+    )
     from app.services.attachment_storage import get_attachment_storage_service
     from app.services.url_safety import validate_public_http_url
 
@@ -708,8 +711,8 @@ async def _plant_seed_attachments(
                     message=f"Template attachment {filename!r} is empty or exceeds 25 MiB"
                 )
             scanner = get_attachment_scanner()
-            verdict = await scanner.scan(
-                content=content, mime_type=mime_type, filename=filename
+            verdict = await scan_for_publication(
+                scanner, content=content, mime_type=mime_type, filename=filename
             )
             if verdict.is_blocked:
                 raise OperationalModelValidationError(

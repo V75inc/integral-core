@@ -205,13 +205,14 @@ async def _assignment_readiness(
     if not policy.allowed or get_registry().get(edge.resident_provider_id) is None:
         return "needs_reassignment"
 
-    task = await _published_assignment_task(entry_id, track_id, entry_data)
+    task = await published_task_snapshot(entry_id, track_id, entry_data)
     return "awaiting_execution_policy" if task else "needs_task_setup"
 
 
-async def _published_assignment_task(
+async def published_task_snapshot(
     entry_id: str, track_id: str, entry_data: dict
 ) -> dict[str, Any] | None:
+    """Resolve published task semantics; callers must first admit the Entry."""
     from app.contracts.task_semantics import FieldOutcome, validate_task_semantics
     from app.services.app_graph import get_track_attached_operational_model
 
@@ -268,7 +269,7 @@ async def _published_assignment_task(
     )
     if not isinstance(outcome, str) or not outcome.strip():
         return None
-    return {
+    snapshot = {
         "entry_type_id": type_id,
         "definition_id": profile.id,
         "definition_revision": profile.version_number,
@@ -280,6 +281,34 @@ async def _published_assignment_task(
         "due_date": mapped_value(semantics.due_date_field_id),
         "dependencies": mapped_value(semantics.dependencies_field_id),
     }
+    if semantics.tracking:
+        tracking = semantics.tracking
+        status = mapped_value(tracking.status_field_id)
+        snapshot.update(
+            {
+                "tracking": tracking.model_dump(exclude_none=True),
+                "domain_status": (
+                    tracking.status_map.get(status) if isinstance(status, str) else None
+                ),
+                "owner": mapped_value(tracking.owner_field_id),
+                "project": mapped_value(tracking.project_field_id),
+                "blocker": mapped_value(tracking.blocker_field_id),
+                "evidence": (
+                    mapped_value(tracking.completion_evidence.relation_field_id)
+                    if tracking.completion_evidence
+                    else None
+                ),
+                "relation_keys": {
+                    field["id"]: field["key"]
+                    for field in fields
+                    if field.get("type") == "relation"
+                    and field.get("id")
+                    and field.get("key")
+                },
+                "dependency_field_id": semantics.dependencies_field_id,
+            }
+        )
+    return snapshot
 
 
 async def read_declared_task(
@@ -313,7 +342,7 @@ async def read_declared_task(
         )
         if not decision.allowed:
             return None
-        task = await _published_assignment_task(
+        task = await published_task_snapshot(
             entry_id,
             location.track_id,
             (records.get(entry_id) or {}).get("context") or {},
@@ -678,7 +707,7 @@ async def resident_assignment_review_scope(
             track_id = location.track_id
             entry_revision = entry_data.get("record_revision", 1)
             task = (
-                await _published_assignment_task(entry_id, track_id, entry_data)
+                await published_task_snapshot(entry_id, track_id, entry_data)
                 if track_id
                 else None
             )

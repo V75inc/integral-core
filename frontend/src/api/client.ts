@@ -10,7 +10,7 @@ import { getApiBaseURL } from '../config';
 import { normalizeDeepStrings } from '../utils/textEncoding';
 import {
   getAccessToken,
-  getRefreshToken,
+  hasRefreshCredential,
   isRefreshInFlight,
   checkSessionDeadline,
   redirectToLogin,
@@ -217,7 +217,7 @@ apiClient.interceptors.response.use(
     // Unauthenticated visitors on public surfaces (invite links, auth pages)
     // must never be bounced to /login by background 401s (e.g. stale
     // operational-model-substrate calls from a prior bundle).
-    if (onPublicSurface && !getRefreshToken() && !isHostManagedSession()) {
+    if (onPublicSurface && !hasRefreshCredential() && !isHostManagedSession()) {
       return Promise.reject(err);
     }
 
@@ -234,7 +234,7 @@ apiClient.interceptors.response.use(
 
     // No refresh token stored — nothing to try. Same as before: clear
     // and bounce.
-    if (!getRefreshToken() && !isHostManagedSession()) {
+    if (!hasRefreshCredential() && !isHostManagedSession()) {
       redirectToLogin();
       return Promise.reject(err);
     }

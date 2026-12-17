@@ -1589,7 +1589,10 @@ async def _restore_file(
     user_id: str,
     stored_keys: list[str],
 ) -> Attachment:
-    from app.services.attachment_scanner import get_attachment_scanner
+    from app.services.attachment_scanner import (
+        get_attachment_scanner,
+        scan_for_publication,
+    )
     from app.services.attachment_upload_shared import resolve_effective_mime
     from app.services.url_safety import validate_public_http_url
 
@@ -1607,8 +1610,11 @@ async def _restore_file(
             content_type_claim=spec.mime_type,
             filename=spec.filename,
         )
-        verdict = await get_attachment_scanner().scan(
-            content=content, mime_type=mime, filename=spec.filename
+        verdict = await scan_for_publication(
+            get_attachment_scanner(),
+            content=content,
+            mime_type=mime,
+            filename=spec.filename,
         )
         if verdict.is_blocked or verdict.status not in {"clean", "skipped"}:
             raise BadRequestError(

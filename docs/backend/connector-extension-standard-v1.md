@@ -252,3 +252,11 @@ caller enforces the actual secure origin split and staff authentication.
 Contributed routers do not install lifecycle callbacks. Independently
 reviewed distribution discovery remains the pure v1 package contract;
 it does not use this route admission path at import or discovery.
+
+Credential-bearing writes require a configured storage encryption key for every
+connector, including MCP mounts. Public configuration can be saved without a
+key. Existing plaintext rows remain readable during upgrades. With the service
+stopped and the deployment's storage key configured, use
+`integral connectors migrate-credentials --dry-run` to count affected rows,
+then run the migration without the dry-run flag. Review historical backup
+access when deciding whether to rotate provider credentials.

@@ -3428,6 +3428,146 @@ def _require(args: Dict[str, Any], *keys: str) -> None:
         raise ValueError(f"missing required argument(s): {', '.join(missing)}")
 
 
+async def _stage_capture_tasks(args: Dict[str, Any]) -> Dict[str, Any]:
+    """One explicit capture review, never assignment or execution authority."""
+    import hashlib
+    import json
+
+    from jvspatial.core.context import get_default_context
+
+    from app.agentive.services.proposal_origin import (
+        current_proposal_origin,
+        interactive_resident_proposal,
+    )
+    from app.agentive.staging import is_batch_open
+    from app.agentive.work_models import WorkItem
+    from app.models.edges import CONTAINS
+    from app.models.nodes import ChatMessage, ChatThread
+    from app.schemas.tasks import TaskDraft
+    from app.services.agent_scope import current_scope_workspace_id
+    from app.services.task_capture import normalize_outcome, prepare_task
+
+    principal = _bound_propose_principal()
+    workspace = current_scope_workspace_id.get() or ""
+    session = _bound_propose_session_id()
+    proof = current_proposal_origin(principal, workspace)
+    if not proof or not interactive_resident_proposal():
+        raise ValueError("Task capture requires an explicit native user conversation")
+    item = await WorkItem.get(f"o.WorkItem.{proof['work_item_id']}")
+    thread = await ChatThread.get(proof["thread_id"])
+    message_id = (item.input_payload or {}).get("accepted_message_id") if item else None
+    message = await ChatMessage.get(message_id) if message_id else None
+    if (
+        item is None
+        or item.kind != "chat_turn"
+        or item.origin != "interactive_chat"
+        or item.principal_id != principal
+        or item.workspace_id != workspace
+        or thread is None
+        or thread.id != item.thread_id
+        or thread.user_id != principal
+        or thread.workspace_id != workspace
+        or thread.archived
+        or thread.provider_id != "integral_native"
+        or thread.agent_profile_key
+        or (thread.provider_session_id or "").startswith(("wa:", "web:", "pkg:"))
+        or message is None
+        or message.role != "user"
+        or message.thread_id != thread.id
+        or len(
+            await get_default_context().find_edges_between(
+                thread.id, message.id, edge_class=CONTAINS
+            )
+        )
+        != 1
+    ):
+        raise ValueError(
+            "Task capture requires a current committed native caller message"
+        )
+    if is_batch_open(principal, session):
+        raise ValueError(
+            "Finish or cancel the open batch before proposing captured tasks"
+        )
+    raw = args.get("tasks")
+    if not isinstance(raw, list) or not 1 <= len(raw) <= 10:
+        raise ValueError("Provide one to ten explicit tasks")
+    unique: dict[tuple[str, str, str], TaskDraft] = {}
+    for value in raw:
+        draft = TaskDraft.model_validate(value)
+        key = (draft.track_id, draft.entry_type_id, normalize_outcome(draft.outcome))
+        if key in unique:
+            previous = unique[key]
+            if (previous.due_date, previous.notes) != (draft.due_date, draft.notes):
+                raise ValueError(
+                    "Two task drafts share an outcome but disagree on details; clarify before review"
+                )
+            continue
+        unique[key] = draft
+    operations: list[dict[str, Any]] = []
+    for draft in unique.values():
+        row = await prepare_task(
+            user_id=principal,
+            workspace_id=workspace,
+            draft=draft,
+            native_user=False,
+        )
+        track_title = row.pop("track_title")
+        type_name = row.pop("type_name")
+        lines = [
+            f"**Record task:**\n\n{_sd.format_review_text(draft.outcome)}",
+            f"**Destination:**\n\n{_sd.format_review_text(track_title + ' / ' + type_name)}",
+            f"- **Requested deadline:** {draft.due_date.isoformat() if draft.due_date else 'Not specified'}",
+            "- **Assignment:** Tracking only; no task assignment or execution.",
+        ]
+        initial_state = row["task_capture"].get("initial_status")
+        if initial_state:
+            lines.append(f"- **Initial tracking status:** {initial_state}")
+        if row["body"]:
+            lines.append(f"**Context:**\n\n{_sd.format_review_text(row['body'])}")
+        operations.append(
+            {
+                "kind": "create_entry",
+                "summary": f"Record task: {row['title']}",
+                "diff_human": "\n".join(lines),
+                "diff_machine": {"op": "create_entry", **row},
+                "payload": row,
+            }
+        )
+    # Stable reviewed content, not a model-selected key. Retry of the same
+    # capture in this thread reuses the existing pending decision. The
+    # canonical writer additionally checks existing visible outcomes at commit.
+    digest = hashlib.sha256(
+        json.dumps(
+            [
+                principal,
+                workspace,
+                sorted(
+                    [operation["payload"] for operation in operations],
+                    key=lambda row: (
+                        row["track_id"],
+                        row["entry_type"],
+                        normalize_outcome(row["task_capture"]["outcome"]),
+                    ),
+                ),
+            ],
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+    ).hexdigest()
+    return {
+        "kind": "batch",
+        "summary": f"Record {len(operations)} task"
+        + ("s" if len(operations) != 1 else ""),
+        "diff_human": "Tracking only. Approve to record these tasks; no assignment or execution. To correct this review, reject it and request a new capture.\n\n"
+        + "\n\n".join(op["diff_human"] for op in operations),
+        "diff_machine": {"operations": operations},
+        "payload": {
+            "operations": operations,
+            "idempotency_key": "task-capture-v1:" + digest,
+        },
+    }
+
+
 async def _stage_bulk_update_entries(args: Dict[str, Any]) -> Dict[str, Any]:
     """Use ordinary Entry commands under one review and durable batch journal."""
     from app.exceptions import BadRequestError
@@ -3941,6 +4081,12 @@ TOOL_BINDINGS: Dict[str, ToolBinding] = {
         service_ref=_h("app.services.working_memory", "recall_for_dispatch"),
         service_param_map=_pick("query"),
     ),
+    "integral_recall_relationships": ToolBinding(
+        service_ref=_h(
+            "app.services.relational_recall", "recall_relationships_for_dispatch"
+        ),
+        service_param_map=_pick("subjects", "presentation"),
+    ),
     "integral_get_page_context": ToolBinding(
         service_ref=_h(
             "app.services.chat_page_context", "get_page_context_for_dispatch"
@@ -4265,6 +4411,11 @@ TOOL_BINDINGS: Dict[str, ToolBinding] = {
     "integral_update_entry": ToolBinding(stager=_stage_update_entry),
     "integral_delete_entry": ToolBinding(stager=_stage_delete_entry),
     # ---- Phase 0 enabler tools ----
+    "integral_list_tracked_tasks": ToolBinding(
+        service_ref=_h("app.services.task_visibility", "list_tasks_for_dispatch"),
+        service_param_map=_pick("limit", "cursor", "track_id"),
+    ),
+    "integral_capture_tasks": ToolBinding(stager=_stage_capture_tasks),
     "integral_bulk_update_entries": ToolBinding(stager=_stage_bulk_update_entries),
     "integral_bulk_move_entries": ToolBinding(stager=_stage_bulk_move_entries),
     "integral_bulk_delete_entries": ToolBinding(stager=_stage_bulk_delete_entries),

@@ -372,6 +372,20 @@ async def _discover_as_metadata(
     return None
 
 
+def _with_offline_access(
+    scope: Optional[str], supported: Optional[List[str]]
+) -> Optional[str]:
+    """Also ask to renew the sign-in when the server offers it.
+
+    A challenge that names only the tool scope otherwise yields a short-lived
+    token with nothing to renew it, and the connector stops working within the hour.
+    """
+    if not scope or "offline_access" not in (supported or []):
+        return scope
+    asked = scope.split()
+    return scope if "offline_access" in asked else " ".join([*asked, "offline_access"])
+
+
 async def start_mcp_oauth_session(
     mcp_url: str,
     *,
@@ -424,7 +438,10 @@ async def start_mcp_oauth_session(
             _require_same_host(endpoint_url, issuer, label)
             await validate_outbound_http_url(str(endpoint_url))
         www_scope = extract_scope_from_www_auth(probe_response)
-        scope = get_client_metadata_scopes(www_scope, prm, as_metadata)
+        scope = _with_offline_access(
+            get_client_metadata_scopes(www_scope, prm, as_metadata),
+            getattr(as_metadata, "scopes_supported", None),
+        )
         client_metadata = OAuthClientMetadata(
             redirect_uris=[AnyHttpUrl(redirect_uri)],
             client_name="Integral MCP Connector",

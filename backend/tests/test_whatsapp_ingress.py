@@ -509,10 +509,11 @@ async def test_repeated_meta_message_id_returns_200_and_sends_once(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("message_type", ["image", "audio"])
 async def test_non_text_inbound_stores_receipt_and_sends_text_only_notice(
-    enc_key, test_user, client, sent_texts
+    enc_key, test_user, client, sent_texts, message_type
 ):
-    """Non-text inbound stores a receipt and sends the text-only notice."""
+    """Unsupported media gets one text-only notice even on ordinary redelivery."""
     from app.models.whatsapp_inbound import WhatsAppInboundReceipt
 
     binding = await _ready_binding(test_user)
@@ -521,9 +522,9 @@ async def test_non_text_inbound_stores_receipt_and_sends_text_only_notice(
             [
                 {
                     "from": "15551212",
-                    "id": "wamid.image",
-                    "type": "image",
-                    "image": {"id": "media-1"},
+                    "id": "wamid.media",
+                    "type": message_type,
+                    message_type: {"id": "media-1"},
                 }
             ],
             phone_number_id=_PHONE,
@@ -532,7 +533,9 @@ async def test_non_text_inbound_stores_receipt_and_sends_text_only_notice(
     signature = _jvconnect_signature(raw, _HOOK_SECRET)
     response = await _post_webhook(client, raw, signature, header="X-Hub-Signature-256")
 
-    assert response.status_code == 200
+    repeated = await _post_webhook(client, raw, signature, header="X-Hub-Signature-256")
+
+    assert response.status_code == repeated.status_code == 200
     assert sent_texts == [
         {
             "base_url": "https://connect.example",
@@ -541,9 +544,9 @@ async def test_non_text_inbound_stores_receipt_and_sends_text_only_notice(
             "client": None,
         }
     ]
-    assert [call["message_id"] for call in sent_texts.typing] == ["wamid.image"]
+    assert [call["message_id"] for call in sent_texts.typing] == ["wamid.media"]
     receipts = await WhatsAppInboundReceipt.find(
-        binding_id=binding.id, meta_message_id="wamid.image"
+        binding_id=binding.id, meta_message_id="wamid.media"
     )
     assert len(receipts) == 1
     assert receipts[0].kind == "non_text"
@@ -1062,6 +1065,108 @@ async def test_unknown_sender_gets_a_tool_free_public_reply(
     stored = await WhatsAppVisitorExchange.find(session_key=session_key)
     assert len(stored) == 1
     assert stored[0].visitor_text == "hello"
+    _assert_no_chat_submit()
+
+
+@pytest.mark.asyncio
+async def test_public_text_continues_the_current_line_conversation(
+    enc_key, test_user, test_user2, client, sent_texts, monkeypatch
+):
+    """Ordinary provider events retain their completed public conversation."""
+    from app.agentive.nodes import ChannelIdentity
+    from app.models.whatsapp_inbound import WhatsAppInboundReceipt
+    from app.models.whatsapp_visitor import WhatsAppVisitorExchange
+
+    first_line = await _ready_binding(test_user)
+    second_phone = "456"
+    second_line = await _ready_binding(test_user2, phone=second_phone)
+    first_grant = dataclasses.replace(
+        _public_grant(), workspace_id=first_line.workspace_id
+    )
+    second_grant = dataclasses.replace(
+        first_grant,
+        workspace_id=second_line.workspace_id,
+        grant_id="grant-2",
+        profile_key="other-greeter",
+    )
+    grants_by_line = {
+        first_line.id: first_grant,
+        second_line.id: second_grant,
+    }
+    seen = []
+
+    async def grants(binding):
+        return [grants_by_line[binding.id]]
+
+    async def complete(grant, session_key, prompt):
+        seen.append((grant, session_key, prompt))
+        return {
+            "I need two blue mugs": "Two blue mugs noted.",
+            "Make that four": "Four blue mugs noted.",
+            "Hello": "How can I help?",
+        }[prompt.visitor_text]
+
+    monkeypatch.setattr(
+        "app.agentive.services.whatsapp_public_profile.live_public_profile_grants",
+        grants,
+    )
+    monkeypatch.setattr(
+        "app.agentive.services.whatsapp_public_profile._complete_public_text",
+        complete,
+    )
+
+    async def receive(text, event, phone):
+        raw = _raw_payload(
+            _envelope(
+                [_text_message(text, sender="15559999", message_id=event)],
+                phone_number_id=phone,
+            )
+        )
+        response = await _post_webhook(
+            client,
+            raw,
+            _jvconnect_signature(raw, _HOOK_SECRET),
+            header="X-Jvconnect-Signature",
+        )
+        assert response.status_code == 200
+
+    await receive("I need two blue mugs", "wamid.public-first", _PHONE)
+    await receive("Make that four", "wamid.public-followup", _PHONE)
+    await receive("Make that four", "wamid.public-followup", _PHONE)
+    # This is a separate, normally configured line and profile.
+    await receive("Hello", "wamid.other-line", second_phone)
+
+    assert len(seen) == 3
+    first, followup, other = seen
+    assert first[0] == followup[0] == first_grant
+    assert first[1] == followup[1]
+    assert first[2].history == ()
+    assert followup[2].history == (("I need two blue mugs", "Two blue mugs noted."),)
+    assert other[0] == second_grant
+    assert other[1] != first[1]
+    assert other[2].history == ()
+    assert all("no tools" in prompt.instructions for _, _, prompt in seen)
+    assert [call["body"] for call in sent_texts] == [
+        "Two blue mugs noted.",
+        "Four blue mugs noted.",
+        "How can I help?",
+    ]
+    exchanges = await WhatsAppVisitorExchange.find(session_key=first[1])
+    assert {exchange.event_id for exchange in exchanges} == {
+        "wamid.public-first",
+        "wamid.public-followup",
+    }
+    assert len(exchanges) == 2
+    assert len(await WhatsAppVisitorExchange.find(session_key=other[1])) == 1
+    receipt = await WhatsAppInboundReceipt.find(
+        binding_id=first_line.id, meta_message_id="wamid.public-followup"
+    )
+    assert len(receipt) == 1
+    assert receipt[0].status == "notice_sent"
+    assert (
+        await ChannelIdentity.find(channel="whatsapp", channel_user_id="+15559999")
+        == []
+    )
     _assert_no_chat_submit()
 
 

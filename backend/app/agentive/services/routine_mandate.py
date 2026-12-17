@@ -34,6 +34,14 @@ def routine_mandate_fingerprint(routine: Any) -> str:
         )
         for key, default in _DEFAULTS.items()
     }
+    condition = (
+        routine.get("run_if_tool", "")
+        if isinstance(routine, dict)
+        else getattr(routine, "run_if_tool", "")
+    )
+    # Preserve identity for existing unconditioned routines.
+    if condition:
+        fields["run_if_tool"] = condition
     if fields["delivery_mode"] == "task_watch":
         fields["watch_entry_id"] = (
             routine.get("watch_entry_id", "")

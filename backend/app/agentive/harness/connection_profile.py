@@ -27,6 +27,8 @@ class NativeConnectionProfile:
     audience: str
     declarations: dict = field(default_factory=dict)
     turn_scoped: bool = False
+    operation_bindings: dict = field(default_factory=dict)
+    skill_instructions: str = ""
 
     @classmethod
     async def open(
@@ -40,6 +42,15 @@ class NativeConnectionProfile:
     ) -> "NativeConnectionProfile":
         session = await executor.open(connection_id, principal_id)
         grant = await executor.current_grant(connection_id, principal_id, session)
+        if executor.has_read_capability_contract:
+            # The typed host supplies the declaration projection itself; do not
+            # disclose arbitrary extra declarations from model or client input.
+            declarations = await executor.current_read_declarations(
+                connection_id, principal_id, session
+            )
+            # Use only these typed declarations and a fresh per-turn scope,
+            # never resident tools or stored results from an older grant.
+            turn_scoped = True
         return cls(
             executor,
             connection_id,
@@ -99,6 +110,12 @@ class NativeProfilePolicy(AbstractCapability):
     async def before_run(self, ctx):
         await self.profile.current()
 
+    async def after_run(self, ctx, *, result):
+        await self.profile.current()
+        for name in self.profile.operation_bindings:
+            await self.profile.authorize(name)
+        return result
+
     async def before_model_request(self, ctx, request_context):
         await self.profile.current()
         from app.agentive.harness.pydantic_ai_compat import ToolReturnPart
@@ -125,7 +142,7 @@ class NativeProfilePolicy(AbstractCapability):
         return await handler(args)
 
 
-def build_connection_profile_tools(profile, declarations):
+def build_connection_profile_tools(profile, declarations, *, event_id=""):
     """Adapt only server-registered narrow handlers, never the staff broker."""
     from app.agentive.harness.pydantic_ai_compat import build_integral_json_schema_tool
 
@@ -141,8 +158,22 @@ def build_connection_profile_tools(profile, declarations):
 
         return invoke
 
-    tools = []
+    from app.agentive.services.profile_tools import build_profile_operation_tools
+
+    async def admitted():
+        await profile.current()
+        for name in profile.operation_bindings:
+            await profile.authorize(name)
+        return True
+
+    tools = build_profile_operation_tools(
+        profile.operation_bindings, admitted, event_id=event_id
+    )
+    for tool in tools:
+        tool.metadata = {"integral_connection_scope": profile.session.scope_key}
     for name, declaration in declarations.items():
+        if name in profile.operation_bindings:
+            continue
         tool = build_integral_json_schema_tool(
             function=handler(name),
             name=name,

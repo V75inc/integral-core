@@ -111,6 +111,19 @@ async def _resolve_send_credentials(message: EmailMessage) -> _SendCredentials:
             )
 
     platform = (settings.EMAIL_PROVIDER or "console").strip().lower()
+    if platform in {"resend", "sendgrid", "smtp"}:
+        from app.services.email_configuration import platform_configuration
+
+        configuration = platform_configuration()
+        return _SendCredentials(
+            provider=configuration.provider,
+            from_email=configuration.from_email,
+            from_name=configuration.from_name,
+            api_key=configuration.api_key,
+            native_configuration=(
+                configuration if configuration.provider == "smtp" else None
+            ),
+        )
     return _SendCredentials(
         provider=platform,
         from_email=str(settings.EMAIL_FROM or "").strip(),
@@ -132,7 +145,7 @@ async def send_email_with_outcome(message: EmailMessage) -> _SendOutcome:
     try:
         creds = await _resolve_send_credentials(message)
     except Exception:
-        logger.warning("email_service: configured workspace delivery is unavailable")
+        logger.warning("email_service: sending configuration is unavailable")
         return _SendOutcome(
             success=False, error="delivery unavailable", status="failed"
         )

@@ -219,7 +219,10 @@ async def emit_change_event(
 
     envelope.details = enriched_details or None
 
-    if resource_type in {"app", "track"} and resource_id:
+    # Mutation services emit canonical "App"/"Track" event labels, while
+    # older callers may emit lower-case kinds. Normalize for this projection
+    # only; keep the audit envelope and event-consumer contract unchanged.
+    if resource_type.casefold() in {"app", "track"} and resource_id:
         try:
             from app.services.resource_metadata_index import refresh_resource_metadata
 

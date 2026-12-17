@@ -3,7 +3,21 @@ import { getApiBaseURL } from '../config';
 import { getSessionPolicy } from './sessionPolicy';
 import { getHostSession } from '../host/session';
 import { normalizeUserMe } from './helpers';
-import { getRefreshToken, getSessionGeneration, isRefreshInFlight, refreshAccessToken, redirectToLogin, type TokenPayload } from './session';
+import {
+  accessDeadline,
+  currentAccessCredential,
+  browserRequest,
+  requireBrowserResponse,
+  getBrowserSession,
+  hasRefreshCredential,
+  refreshBrowserForRecovery,
+  getRefreshToken,
+  getSessionGeneration,
+  isRefreshInFlight,
+  refreshAccessToken,
+  redirectToLogin,
+  type TokenPayload,
+} from './session';
 import type { User } from '../types';
 import { getRecoveryAccountId } from './sessionRecovery';
 
@@ -14,8 +28,8 @@ export async function renewSession(
 ): Promise<{ tokens: TokenPayload; user: User; generation: number }> {
   const generation = getSessionGeneration();
   if (expectedAccountId !== getRecoveryAccountId()) throw new Error('The session changed. Please try again.');
-  const deadline = Number(localStorage.getItem('t75_token_expires_at'));
-  if (!credentials && (!localStorage.getItem('t75_token') || deadline <= Date.now())) {
+  const deadline = accessDeadline();
+  if (!credentials && (!currentAccessCredential() || deadline <= Date.now())) {
     redirectToLogin();
     throw new Error('Your session expired. Sign in again.');
   }
@@ -28,16 +42,19 @@ export async function renewSession(
       // Let an exchange started just before expiry finish rotating its token.
       if (!credentials && isRefreshInFlight()) await refreshAccessToken();
       const refreshToken = getRefreshToken();
-      if (!credentials && !refreshToken) {
+      const handle = getBrowserSession();
+      if (!credentials && !hasRefreshCredential()) {
         // A valid access-only session can resume after authoritative verification.
-        tokens = { access_token: localStorage.getItem('t75_token') ?? '', expires_in: (deadline - Date.now()) / 1000 };
+        tokens = { browser_session: getBrowserSession() ?? undefined, access_token: currentAccessCredential() ?? '', expires_in: (deadline - Date.now()) / 1000 };
+      } else if (!credentials && handle) {
+        tokens = await refreshBrowserForRecovery(handle);
       } else {
         const response = await axios.post<TokenPayload>(
           `${getApiBaseURL()}/auth/${credentials ? 'login' : 'refresh'}`,
           credentials ?? { refresh_token: refreshToken },
-          { timeout: getSessionPolicy().renewal_request_timeout_seconds * 1000 },
+          { ...(credentials ? browserRequest() : {}), timeout: getSessionPolicy().renewal_request_timeout_seconds * 1000 },
         );
-        tokens = response.data;
+        tokens = credentials ? requireBrowserResponse(response.data) : response.data;
       }
     }
     if (!tokens.access_token) throw new Error('Session renewal did not complete. Please try again.');
@@ -56,7 +73,7 @@ export async function renewSession(
       redirectToLogin();
       throw new Error('Your session expired. Sign in again.');
     }
-    if (!credentials && !getRefreshToken() && !host) tokens.expires_in = (deadline - Date.now()) / 1000;
+    if (!credentials && !hasRefreshCredential() && !host) tokens.expires_in = (deadline - Date.now()) / 1000;
     return { tokens, user, generation };
   } catch (error) {
     const status = axios.isAxiosError(error) ? error.response?.status : undefined;

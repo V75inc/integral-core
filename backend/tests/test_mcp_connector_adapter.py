@@ -64,6 +64,7 @@ def _clear_ws_tools():
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("connector_test_key")
 async def test_mount_discovers_and_registers_tools_without_restart(
     authenticated_client: AsyncClient, test_user
 ):
@@ -119,6 +120,7 @@ async def test_mount_discovers_and_registers_tools_without_restart(
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("connector_test_key")
 async def test_invoke_under_policy_and_fail_closed(
     authenticated_client: AsyncClient, test_user
 ):
@@ -378,6 +380,7 @@ async def test_finalize_install_registration_class_hot_path():
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("connector_test_key")
 async def test_unmount_removes_tools(authenticated_client: AsyncClient, test_user):
     """Unmount drops MCP tools from the workspace registry."""
     from app.agentive.connectors.mcp_mount import (
@@ -415,6 +418,7 @@ async def test_unmount_removes_tools(authenticated_client: AsyncClient, test_use
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("connector_test_key")
 async def test_http_mount_endpoint(authenticated_client: AsyncClient, test_user):
     """POST /agentive/connectors/mcp/mount with scope header mounts + redacts."""
     ws_resp = await authenticated_client.get("/api/workspaces")

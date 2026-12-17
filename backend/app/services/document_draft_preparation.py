@@ -227,7 +227,10 @@ async def stage_draft_preparation_blob(
     A failed or displaced write remains recorded for future reconciliation.
     """
     from app.config import settings
-    from app.services.attachment_scanner import get_attachment_scanner
+    from app.services.attachment_scanner import (
+        get_attachment_scanner,
+        scan_for_publication,
+    )
     from app.services.attachment_storage import get_attachment_storage_service
     from app.services.document_drafts import render_document_draft
     from app.utils.time import utc_now_iso
@@ -251,8 +254,11 @@ async def stage_draft_preparation_blob(
             message="Rendered document changed or is too large."
         )
     filename = f"draft.{rendered.extension}"
-    verdict = await get_attachment_scanner().scan(
-        content=content, mime_type=rendered.mime_type, filename=filename
+    verdict = await scan_for_publication(
+        get_attachment_scanner(),
+        content=content,
+        mime_type=rendered.mime_type,
+        filename=filename,
     )
     if verdict.status not in {"clean", "skipped"}:
         raise ResourceConflictError(
@@ -327,7 +333,10 @@ async def publish_staged_draft(
     from app.models.edges import HAS_ATTACHMENT
     from app.models.nodes import Attachment, ChatThread, Workspace
     from app.services.app_operations.event_outbox import insert_revision_event
-    from app.services.attachment_scanner import get_attachment_scanner
+    from app.services.attachment_scanner import (
+        get_attachment_scanner,
+        scan_for_publication,
+    )
     from app.services.attachment_storage import get_attachment_storage_service
     from app.services.document_drafts import document_draft_filename
     from app.services.document_render import extension_for, mime_for
@@ -370,8 +379,11 @@ async def publish_staged_draft(
         or hashlib.sha256(content).hexdigest() != claim.binary_digest
     ):
         raise ResourceConflictError(message="Prepared document bytes changed.")
-    verdict = await get_attachment_scanner().scan(
-        content=content, mime_type=mime_type, filename=storage_filename
+    verdict = await scan_for_publication(
+        get_attachment_scanner(),
+        content=content,
+        mime_type=mime_type,
+        filename=storage_filename,
     )
     if verdict.status not in {"clean", "skipped"}:
         raise ResourceConflictError(

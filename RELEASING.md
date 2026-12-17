@@ -178,8 +178,14 @@ explicit review. Moderate findings remain visible in the audit output.
 1. Bump `[project].version` to a final version, e.g. `0.1.1`.
 2. Merge that commit to `main`.
 
-3. `publish-pypi.yml` first verifies source CI for the exact commit, then
-   builds from `backend/`, runs `twine check` and the
+3. Run CI manually on the exact new main SHA (the dispatch now selects the
+   same full suite as nightly CI) or wait for its successful scheduled run.
+   The final publisher requires the latest exact main-branch CI result and
+   the latest full-suite result to both be successful; a smoke-only push
+   never qualifies final publication by itself. Do not count the CI bot as
+   an independent reviewer. Obtain human review before the main merge and
+   keep the existing runtime and installer qualification evidence.
+   `publish-pypi.yml` then builds from `backend/`, runs `twine check` and the
    isolated Core, SDK, and external-App artifact proofs, publishes to PyPI,
    and records `v0.1.1` if the tag is not already there.
    `publish-testpypi.yml` no-ops.

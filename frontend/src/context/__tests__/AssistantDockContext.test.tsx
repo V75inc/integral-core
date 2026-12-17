@@ -69,6 +69,17 @@ describe('AssistantDockContext', () => {
     expect(remounted.result.current.open).toBe(true);
   });
 
+  it('opens Tasks as a separate assistant view and returns to Chat', () => {
+    const { result } = renderHook(() => useAssistantDock(), { wrapper: wrapperAt('/') });
+    act(() => result.current.openDock({ view: 'tasks' }));
+    expect(result.current.open).toBe(true);
+    expect(result.current.view).toBe('tasks');
+    act(() => result.current.setView('inbox'));
+    expect(result.current.view).toBe('inbox');
+    act(() => result.current.setView('chat'));
+    expect(result.current.view).toBe('chat');
+  });
+
   it('applies successive width nudges instead of coalescing them', () => {
     const { result } = renderHook(() => useAssistantDock(), {
       wrapper: wrapperAt('/'),

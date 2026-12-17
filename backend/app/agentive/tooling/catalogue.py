@@ -310,7 +310,7 @@ def admits_voice_quick_read(spec, binding) -> bool:
         and isinstance(returned, list)
         and len(returned) == 1
         and isinstance(returned[0], dict)
-        and returned[0].get(meta.label_field) == "str"
+        and returned[0].get(meta.display_key) == "str"
         and (not meta.mark_current_workspace or returned[0].get("id") == "str")
     )
 

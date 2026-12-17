@@ -5,7 +5,7 @@ import { AgentProfilesSection } from './AgentProfilesSection';
 
 const mocks = vi.hoisted(() => ({
   scope: { activeWorkspace: { id: 'ws', name: 'Test Workspace', your_role: 'owner' } },
-  get: vi.fn(), save: vi.fn(), action: vi.fn(), create: vi.fn(), publish: vi.fn(), renameWorkspaceAssistant: vi.fn(), setNativeChatProfiles: vi.fn(),
+  staticReadApps: vi.fn(), capabilitySettings: vi.fn(), publicAppDeclarations: vi.fn(), get: vi.fn(), save: vi.fn(), action: vi.fn(), create: vi.fn(), publish: vi.fn(), renameWorkspaceAssistant: vi.fn(), setNativeChatProfiles: vi.fn(),
 }));
 vi.mock('../../../context/ScopeContext', () => ({ useScopeOptional: () => mocks.scope }));
 vi.mock('../../../api/connectionProfiles', () => ({ connectionProfilesApi: mocks }));
@@ -29,6 +29,7 @@ function mount() {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.scope.activeWorkspace = { id: 'ws', name: 'Test Workspace', your_role: 'owner' };
+  mocks.staticReadApps.mockResolvedValue({apps:[]});
   mocks.get.mockResolvedValue(settings);
 });
 
@@ -395,6 +396,25 @@ it('only stages workspace chat availability until the first publication succeeds
 });
 
 const toolFreePublic = { ...draft, tools: [] as string[] };
+it('offers private App information review separately from live capabilities for a current public identity', async () => {
+  mocks.get.mockResolvedValue({ ...settings, public_capability_mode: 'text_only', profiles: { ...settings.profiles, public: {
+    draft: toolFreePublic, published: { ...toolFreePublic, version: 2 }, service_identity_ready: true,
+  } }, catalogue: { public: {}, staff: {} } });
+  mount();
+  await open('Public'); selectTab('Capabilities');
+  fireEvent.click(screen.getByText(/Advanced · Private App/));
+  expect(screen.getByRole('region', { name: 'Private App literal read preview' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Browse private App information' })).toBeVisible();
+  expect(screen.getByText(/Review eligible tools and skills by App/)).toBeVisible();
+  expect(screen.getByText(/Public chat is text-only on this server/)).toBeVisible();
+  expect(mocks.save).not.toHaveBeenCalled();
+  expect(mocks.publish).not.toHaveBeenCalled();
+  click('Close');
+  await open('Staff'); selectTab('Capabilities');
+  expect(screen.queryByRole('region', { name: 'Private App literal read preview' })).not.toBeInTheDocument();
+  expect(screen.queryByText(/Public chat is text-only on this server/)).not.toBeInTheDocument();
+});
+
 it('automatically provisions identity at publish and uses server readback', async () => {
   mocks.get.mockResolvedValue({ ...settings, profiles: { ...settings.profiles, public: { draft: toolFreePublic } } });
   mocks.publish.mockResolvedValue({ ...settings, revision: 2, profiles: { ...settings.profiles, public: {
@@ -419,4 +439,60 @@ it('allows an unchanged legacy publication to acquire its mandatory identity', a
   selectTab('Publish');
   expect(screen.getByText(/Publish again to establish/)).toBeVisible();
   expect(screen.getByRole('button', { name: 'Publish profile' })).toBeEnabled();
+});
+
+it('discovers signed declarations immediately when a new draft becomes Public without issuing a grant', async () => {
+  mocks.staticReadApps.mockResolvedValue({apps:[{id:'inventory',name:'Supply'}]});
+  mocks.publicAppDeclarations.mockResolvedValue({
+    app_id:'inventory', revision:1, activation_supported:false, candidates:[
+      {key:'list',name:'Catalogue',audience:'hybrid',type:'read',dependencies:[]},
+    ],
+  });
+  mocks.get.mockResolvedValue({...settings,catalogue:{public:{},staff:{}}});
+  mount();
+  fireEvent.click(await screen.findByRole('button', {name:'New profile'}));
+  fireEvent.click(screen.getByRole('switch', {name:'Public'}));
+  selectTab('Capabilities');
+  expect(await screen.findByText('Catalogue')).toBeVisible();
+  expect(screen.getByText('Hybrid · Tool')).toBeVisible();
+  expect(screen.queryByLabelText('Permission for Catalogue')).toBeNull();
+  expect(mocks.create).not.toHaveBeenCalled();
+  expect(mocks.publish).not.toHaveBeenCalled();
+});
+
+it('allows current permission inspection while Web Chat is active', async () => {
+  mocks.get.mockResolvedValue({...settings, public_web_chat_active:true, profiles:{public:{
+    draft:toolFreePublic, published:{...toolFreePublic, version:1}, service_identity_ready:true,
+  }}, catalogue:{public:{},staff:{}}});
+  mocks.staticReadApps.mockResolvedValue({apps:[{id:'inventory',name:'Supply'}]});
+  mocks.capabilitySettings.mockResolvedValue({app_id:'inventory',profile_key:'public',profile_name:'Public',published_version:1,source_fingerprint:'a'.repeat(64),revision:1,activation_supported:false,candidates:[]});
+  mount();
+  await open('Public');
+  selectTab('Capabilities');
+  expect(await screen.findByText('Installed apps (1)')).toBeVisible();
+  expect(screen.getByText('Supply')).toBeVisible();
+  expect(screen.getByText(/Web Chat is active/)).toBeVisible();
+  expect(screen.getByText(/This version of Supply/)).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Save review rules'})).toBeNull();
+  expect(mocks.capabilitySettings).toHaveBeenCalledOnce();
+  expect(mocks.publicAppDeclarations).not.toHaveBeenCalled();
+});
+
+it('shows the installed draft, its package audience and the requested permission ceiling before publication', async () => {
+  const key = 'p_0123456789abcdef0123456789abcdef';
+  const profile = { draft: { ...draft, key, audience: 'public', name: 'Visitor guide', tools: [] }, template: {
+    app_id: 'installation', package: 'visitor-services', defaults: {
+      revision: 2, audience: 'public', requested_capabilities: { reception: ['find_hours'] },
+    },
+  } };
+  mocks.get.mockResolvedValue({ ...settings, profiles: { ...settings.profiles, [key]: profile } });
+  mount();
+  await open('Visitor guide');
+  selectTab('Identity');
+  expect(screen.getByText(/Installed by visitor-services/)).toBeVisible();
+  expect(screen.getByRole('switch', { name: 'Public' })).toBeDisabled();
+  selectTab('Capabilities');
+  expect(screen.getByText('reception · find_hours')).toBeVisible();
+  expect(mocks.publish).not.toHaveBeenCalled();
 });

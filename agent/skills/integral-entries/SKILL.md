@@ -1,12 +1,64 @@
 ---
 name: integral-entries
-description: 'Handles explicit record requests in an existing Track or list: find records by name, ID, or serial number; answer questions about their status or fields; create, update, delete, tag, comment on, or link entries. Batch compatible records supplied together into one review. Use integral-scaffold for a new App; integral-filing for unstructured content with an unknown destination; integral-organize for bulk reorganization.'
-allowed-tools: integral_list_views integral_open_view integral_find_workspace_resources integral_list_workspace_tools integral_call_workspace_tool integral_query_entries integral_resolve_entry integral_create_entry integral_update_entry integral_delete_entry integral_add_comment integral_list_comments integral_edit_comment integral_delete_comment integral_get_related integral_list_tags integral_add_entry_tag integral_remove_entry_tag integral_create_tag integral_link_entries integral_transform_entry integral_list_tracks integral_get_track_schema integral_get_page_context integral_begin_batch integral_commit_batch integral_cancel_batch
+description: 'Handles explicit record requests in an existing Track or list: find records by name, ID, or serial number; answer questions about their status or fields; create, update, delete, tag, comment on, or link entries. Capture explicitly requested tasks into published task-semantic types; batch compatible records supplied together into one review. Use integral-scaffold for a new App; integral-filing for unstructured content with an unknown destination; integral-organize for bulk reorganization.'
+allowed-tools: integral_recall_relationships integral_list_tracked_tasks integral_capture_tasks integral_list_views integral_open_view integral_find_workspace_resources integral_list_workspace_tools integral_call_workspace_tool integral_query_entries integral_resolve_entry integral_create_entry integral_update_entry integral_delete_entry integral_add_comment integral_list_comments integral_edit_comment integral_delete_comment integral_get_related integral_list_tags integral_add_entry_tag integral_remove_entry_tag integral_create_tag integral_link_entries integral_transform_entry integral_list_tracks integral_get_track_schema integral_get_page_context integral_begin_batch integral_commit_batch integral_cancel_batch
 ---
 
 # Integral entries — SOP
 
 ## Workflow
+
+### Source-grounded relationship recall
+
+For a question connecting people, projects and commitments across past chats
+and current records, call `integral_recall_relationships` with up to three
+distinctive subject phrases. For a direct read-only relational question, use
+report (default), which renders current evidence and citations without model
+paraphrase. Use context for intermediate research or mixed requests. Include
+all independently named subjects in the direct call. Use separate person,
+project and commitment phrases rather than a single concatenated phrase. Historical quotations are dated and linked to
+their original native conversation; current edges are explicitly declared
+canonical Entry relations. Keep ambiguous matching names separate. If a quote
+introduces another subject needed for the question, recall that subject
+separately. Cite the returned conversation or Entry links, distinguish
+historical statements from current facts and do not infer missing links or
+approval. The result is bounded, not an exhaustive workspace inventory.
+
+### Current task tracking
+
+For outstanding work, use `integral_list_tracked_tasks` in the current workspace;
+follow the bounded continuation or scope to an identified Track. It supplies
+canonical links, domain status (only where explicitly mapped), owner and project
+Entry links, direct dependency state, blocker, and live evidence status. Use
+canonical Entry reads/updates for corrections, cancellation and completion claims.
+Do not equate archive, an asserted completed status, or a historical statement
+with verified completion; inspect the current evidence verdict. Unknown or
+restricted relationships never justify a claim. No task tracking grants action
+authority.
+
+### Capture tasks for tracking
+
+If the caller explicitly asks to record or track one or more tasks, identify
+the intended Track(s) and use `integral_get_track_schema`. Choose a published
+EntryType whose `form_schema.task_semantics` declares an outcome. Do not assume
+that a name like "Tasks" is a declaration. If no destination is clear, ask one
+focused question rather than inventing a schema or assigning work.
+
+Call `integral_capture_tasks` once with all distinct explicit tasks (up to ten).
+Supply the current Track and EntryType IDs, a faithful outcome, an explicit
+ISO due date only when known, and only user-requested context/qualifiers or
+uncertainties in notes. Do not copy the entire conversation. Capture is tracking
+only, even if the user names a prospective assignee: record that requested
+detail as context, never create an assignment or call a task execution tool.
+Review the resulting single pending card; do not claim records exist until
+approved and read back. Do not put task capture inside another open batch.
+
+If an exact visible task outcome already exists, use the normal record lookup
+to confirm it. Do not create a duplicate or silently change its deadline;
+ask whether the caller intends a correction, then use the ordinary reviewed
+Entry update. For changes to an unapproved capture, reject that review and
+prepare a fresh one. A deferred or rejected proposal creates no tasks.
+
 
 1. Before a create or change, identify each source and destination. Use current-turn
    verified page context only when it and the user's words clearly identify the

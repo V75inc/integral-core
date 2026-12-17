@@ -660,3 +660,75 @@ async def test_gather_affected_entries_collects_across_tracks():
     ):
         entries = await gather_affected_entries(cp)
     assert {e.id for e in entries} == {"e1", "e2", "e3"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("save_fails", [False, True])
+async def test_runner_migrates_empty_track_view_and_reports_persistence(save_fails):
+    cp = _make_stub_cp()
+    view = SimpleNamespace(
+        id="v1",
+        key="board",
+        type="table",
+        config={},
+        save=AsyncMock(
+            side_effect=RuntimeError("view save failed") if save_fails else None
+        ),
+    )
+    track = _make_stub_track("track-1", [])
+    track.nodes = AsyncMock(return_value=[view])
+    op = {
+        "op": "change_view_type",
+        "view_key": "board",
+        "to": "kanban",
+        "group_by": "status",
+    }
+    with (
+        patch(
+            "app.services.migrations.runner._affected_tracks",
+            new=AsyncMock(return_value=[track]),
+        ),
+        patch(
+            "app.services.migrations.runner.emit_change_event", new=AsyncMock()
+        ) as emit,
+    ):
+        result = await _async_migration_runner(
+            published_cp=cp,
+            compiled_manifest={"migrations": [{"ops": [op]}]},
+            affected_entries=[],
+        )
+    expected = "failed" if save_fails else "complete"
+    assert result["status"] == cp.migration_status == expected
+    assert result["affected_entry_count"] == result["failed_entry_count"] == 0
+    assert result["failed_track_count"] == int(save_fails)
+    assert emit.await_args.kwargs["details"]["state"] == expected
+    assert view.type == "kanban" and view.config["group_by"] == "status"
+    view.save.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_legacy_and_keyed_entries_share_one_affected_track_operation():
+    cp = _make_stub_cp()
+    entries = [
+        _make_stub_entry("e1", track_id=""),
+        _make_stub_entry("e2", track_id="track-1"),
+    ]
+    track = _make_stub_track("track-1", entries)
+    handler = AsyncMock()
+    with (
+        patch(
+            "app.services.migrations.runner._affected_tracks",
+            new=AsyncMock(return_value=[track]),
+        ),
+        patch.dict(
+            "app.services.migrations.runner._OP_HANDLERS", {"rename_field": handler}
+        ),
+        patch("app.services.migrations.runner.emit_change_event", new=AsyncMock()),
+    ):
+        result = await _async_migration_runner(
+            published_cp=cp,
+            compiled_manifest={"migrations": [{"ops": [{"op": "rename_field"}]}]},
+            affected_entries=entries,
+        )
+    assert result["status"] == "complete"
+    handler.assert_awaited_once()

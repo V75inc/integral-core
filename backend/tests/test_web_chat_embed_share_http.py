@@ -229,3 +229,19 @@ async def test_mounted_discovery_returns_metadata_only_for_current_head(ports, m
         else []
     )
     assert URL not in response.text and POLICY.embed_reference not in response.text
+
+
+def test_embed_share_and_private_test_require_staff_authentication(ports):
+    from app.web.web_chat_private_test import (
+        WebChatPrivateTestConfiguration,
+        create_web_chat_private_test_router,
+    )
+
+    router = create_web_chat_private_test_router(
+        WebChatPrivateTestConfiguration(AsyncMock(), AsyncMock(), AsyncMock())
+    )
+    ports.app.include_router(router)
+    for action in ("embed-share", "test"):
+        path = "/api/agentive/managed-channels/{slug}/" + action
+        route = next(r for r in ports.app.routes if r.path == path)
+        assert route.endpoint._jvspatial_endpoint_config["auth_required"] is True

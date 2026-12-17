@@ -3074,9 +3074,7 @@ async def post_quickbooks_callback(
 
     # Update existing connector OR create a fresh one.
     if existing_connector is not None:
-        existing_connector.auth_state = encrypt_auth_state(
-            new_auth_state, require_key=True
-        )
+        existing_connector.auth_state = encrypt_auth_state(new_auth_state)
         existing_connector.subclass_slug = "quickbooks"
         from app.connectors.package_runtime import capture_package_snapshot
 
@@ -3270,6 +3268,24 @@ async def post_package_oauth_start(request: Request, package_id: str):
                     owned.id, user_id, owned.workspace_id, package_id
                 )
             }
+        from app.agentive.services.connector_packages import (
+            start_package_registered_oauth,
+            uses_registered_oauth_app,
+        )
+
+        # Google packages keep their existing sign-in, which shares Gmail's token URL.
+        if uses_registered_oauth_app(package_id) and not _shares_oauth_token_url(
+            package_id, "gmail"
+        ):
+            return {
+                "consent_url": await start_package_registered_oauth(
+                    owned.id,
+                    user_id,
+                    owned.workspace_id,
+                    package_id,
+                    _oauth_installation_credentials(owned),
+                )
+            }
 
     stored_client_id = _oauth_installation_credentials(owned).get("client_id") or None
     state = _build_state(user_id, connector_id=str(connector_id))
@@ -3432,9 +3448,7 @@ async def post_gmail_oauth_callback(
         "consent_acknowledged": bool(existing_auth.get("consent_acknowledged")),
     }
     if existing_connector is not None:
-        existing_connector.auth_state = encrypt_auth_state(
-            new_auth_state, require_key=True
-        )
+        existing_connector.auth_state = encrypt_auth_state(new_auth_state)
         package_id = (
             catalog_slug if _shares_oauth_token_url(catalog_slug, "gmail") else "gmail"
         )
@@ -3720,7 +3734,7 @@ async def post_gmail_set_labels(
     new_state["consent_acknowledged"] = bool(consent_acknowledged)
     if consent_acknowledged:
         new_state["consent"] = consent_marker
-    c.auth_state = encrypt_auth_state(new_state, require_key=True)
+    c.auth_state = encrypt_auth_state(new_state)
     await c.save()
     await emit_change_event(
         actor_kind="human",

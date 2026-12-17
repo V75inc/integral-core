@@ -55,6 +55,7 @@ for _mod in (
     "speech_preferences",  # Chat dictation — per-user voice input settings
     "tags",
     "tools",  # Phase 30 Wave D (DR-30-01) — direct bundle-tool invocation
+    "tasks",  # Read-only native task visibility
     "tracks",
     "tracks_public_share",
     "apps",

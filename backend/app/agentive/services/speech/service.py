@@ -317,7 +317,7 @@ async def transcribe_attachment_for_agent(
     mime = mime.strip().lower()
     if not mime.startswith(_TRANSCRIBABLE_PREFIXES):
         return _tool_error("not_audio", f"{filename} isn't an audio recording.")
-    if (getattr(attachment, "scan_status", "") or "") == "blocked":
+    if getattr(attachment, "scan_status", "") in {"blocked", "failed"}:
         return _tool_error("blocked", f"{filename} was blocked by the file scan.")
 
     if not allow("speech.transcribe", user_id, settings.SPEECH_TRANSCRIBE_RATE_LIMIT):
@@ -382,6 +382,12 @@ async def transcribe_attachment_for_agent(
         )
     except SttProviderError as exc:
         return _tool_error(f"provider_{exc.code}", exc.message)
+
+    if not transcript.text.strip():
+        return _tool_error(
+            "empty_transcript",
+            "No words were recognized. Try a clearer recording or type the message.",
+        )
 
     # Clamp: max_chars is a model-supplied tool argument. Unbounded, a large
     # value defeats the context cap entirely; 0 falls through to the default

@@ -42,6 +42,7 @@ CORE_INTEGRAL_SKILL_NAMES: Tuple[str, ...] = (
     "integral-onboard",
     "integral-organize",
     "integral-models",
+    "integral-relational-recall",
     "integral-review",
     "integral-scaffold",
     "integral-scheduling",

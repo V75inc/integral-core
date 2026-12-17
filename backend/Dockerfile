@@ -24,7 +24,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # Build context is the repo root (see deploy.yml / docker-compose.local.yml).
-COPY backend/pyproject.toml backend/README.md ./
+COPY backend/pyproject.toml backend/uv.lock backend/README.md ./
 COPY backend/app ./app
 # Build the wheel's resident assets from the canonical sources, never a stale
 # locally generated app/resident_harness tree. The runtime also uses this copy.
@@ -33,15 +33,15 @@ COPY agent/skills ./app/resident_harness/skills
 # its independent package alongside Core so no host PYTHONPATH mount is needed.
 COPY sdk/python ./sdk
 
-# Install into a private virtualenv that we'll copy into the final stage.
-# Runtime dependencies resolve from PyPI. This image does not use uv.lock;
-# an opted-in PR Docker build checks the installed exact harness/framework pins.
-RUN python -m venv /opt/venv \
- && /opt/venv/bin/pip install --upgrade pip uv \
- && /opt/venv/bin/uv pip install --python /opt/venv/bin/python ./sdk .
+# Sync the audited production graph into an empty runtime environment.
+RUN python -m pip install --no-cache-dir uv==0.13.4 \
+ && python -m venv --without-pip /opt/venv \
+ && uv export --locked --no-emit-project --no-dev -o /tmp/runtime-requirements.txt \
+ && uv pip sync --require-hashes --python /opt/venv/bin/python /tmp/runtime-requirements.txt \
+ && uv pip install --no-deps --python /opt/venv/bin/python ./sdk . \
+ && uv pip check --python /opt/venv/bin/python
 
-# The image build does not consume uv.lock. Check the installed versions and
-# reject VCS installs before copying this environment into the runtime image.
+# Check the local packages and critical framework pins before packaging.
 RUN /opt/venv/bin/python -c 'import importlib.metadata as m, re, tomllib; \
 project = tomllib.load(open("pyproject.toml", "rb"))["project"]; \
 assert m.version("integral-core") == project["version"]; \

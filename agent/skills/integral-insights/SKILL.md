@@ -1,12 +1,24 @@
 ---
 name: integral-insights
-description: Read workflow instructions. Load with load_capability; this skill name is never a callable tool. Search existing Integral records and current workspace state to answer one-time questions. Find whether information is already filed, search entries by meaning, explain what could hold up work, dependencies, risks, fallback options and stored intra-workspace relationships; summarize, count, rank, compare, or break down current data; optionally save a query as a View. For a new operational app, use integral-scaffold. For automatic periodic reports or repeated checks, use integral-scheduling; for review deliverables, use integral-review.
-allowed-tools: integral_query_entries integral_query integral_count_entries integral_find_workspace_resources integral_list_workspace_tools integral_call_workspace_tool integral_list_tracks integral_get_track_schema integral_list_views integral_open_view integral_get_index_status integral_get_graph_context integral_describe_capabilities integral_governed_query integral_query_spec integral_plan_query integral_count_workspace_entries integral_aggregate integral_activity_digest integral_get_digest integral_save_view integral_list_apps integral_resolve_entry integral_resolve_entry_labels integral_describe_substrate integral_get_feed integral_list_notifications integral_mark_notification_read integral_search_cross_track integral_list_tags
+description: Read workflow instructions. Load with load_capability; this skill name is never a callable tool. Search existing Integral records and current workspace state to answer one-time questions. Find whether information is already filed, search entries by meaning, investigate risks, fallback options and broad work status; summarize, count, rank, compare, or break down current data; optionally save a query as a View. For a direct named relationship, dependency, blocker, ambiguous identity or corrected promise question use integral-relational-recall. For a new operational app, use integral-scaffold. For automatic periodic reports or repeated checks, use integral-scheduling; for review deliverables, use integral-review.
+allowed-tools: integral_recall_relationships integral_query_entries integral_query integral_count_entries integral_find_workspace_resources integral_list_workspace_tools integral_call_workspace_tool integral_list_tracks integral_get_track_schema integral_list_views integral_open_view integral_get_index_status integral_get_graph_context integral_describe_capabilities integral_governed_query integral_query_spec integral_plan_query integral_count_workspace_entries integral_aggregate integral_activity_digest integral_get_digest integral_save_view integral_list_apps integral_resolve_entry integral_resolve_entry_labels integral_describe_substrate integral_get_feed integral_list_notifications integral_mark_notification_read integral_search_cross_track integral_list_tags
 ---
 
 # Integral insights — SOP
 
 ## Start after loading
+
+For a direct question about which named person, project or commitment is
+related to another, ambiguous names, dependencies, or a previous promise
+versus its current date, first call `integral_recall_relationships` with up
+to three distinctive title/subject phrases. Prefer separate person, project,
+and commitment phrases to one concatenated phrase so earlier notes can match
+even when they omit a project qualifier. Use the default report presentation
+for a read-only answer: Core renders current source links, separate candidates,
+and dated historical quotations. Do not first query or rediscover those same
+records. Use context presentation for intermediate research or a mixed
+request; use ordinary governed queries for counts, aggregates or other reads.
+
 
 Use the read tools already available for this workflow. Load the workflow only
 once. If current-turn page context has already been returned, reuse it rather

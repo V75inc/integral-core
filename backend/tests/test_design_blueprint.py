@@ -1021,3 +1021,56 @@ def test_design_tool_envelope_rejects_misnested_sections(name):
     args["open_decisions"] = [{"id": "q.filing", "question": "Automatic filing?"}]
     with pytest.raises(jsonschema.ValidationError, match="Additional properties"):
         jsonschema.validate(args, schema)
+
+
+@pytest.mark.parametrize(
+    ("change", "accepted"),
+    [
+        ({}, True),
+        ({"target_entry_types": ["Vendor", "Customer"]}, True),
+        ({"target_entry_types": ["Vendor"]}, False),
+        ({"target_track_types": ["Leads"]}, False),
+        ({"target": "track"}, False),
+        ({"target_app": "Different directory"}, False),
+        ({"allow_cross_app": False}, False),
+        ({"allow_cross_track": False}, False),
+        ({"many": True}, False),
+        ({"resolution": "local"}, False),
+        ({"target_track": "unapproved"}, False),
+        ({"target_entry_types": "Customer"}, False),
+    ],
+)
+def test_cross_app_lookup_blueprint_retains_reviewed_target(change, accepted) -> None:
+    """Preserve the existing related App in the compiled design."""
+    raw = _blueprint()
+    relation = {
+        "target": "entry",
+        "target_entry_types": ["Customer", "Vendor"],
+        "target_track_types": ["Customers"],
+        "allow_cross_track": True,
+        "target_app": "Customer Directory",
+        "allow_cross_app": True,
+        "resolution": "workspace",
+    }
+    raw["tracks"][0]["entry_types"][0]["fields"][0].update(
+        type="relation", relation=relation
+    )
+    blueprint, error = validate_blueprint(raw)
+    assert error is None, error
+    assert (
+        blueprint["tracks"][0]["entry_types"][0]["fields"][0]["relation"]["target_app"]
+        == "Customer Directory"
+    )
+    operations = _plan()
+    operations[1]["args"]["entry_types"][0]["fields"][0].update(
+        type="relation", relation={**relation, **change}
+    )
+    errors = plan_fidelity_errors(
+        blueprint,
+        [(item["tool"], item["args"]) for item in operations],
+        new_app=True,
+    )
+    if accepted:
+        assert not errors
+    else:
+        assert any("approved cross-App relation" in error for error in errors)

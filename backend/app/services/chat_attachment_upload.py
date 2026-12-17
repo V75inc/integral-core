@@ -238,25 +238,27 @@ async def persist_chat_upload(
     attachment.storage_key = stored_key
     await attachment.save()
 
-    scanner = get_attachment_scanner()
+    from app.services.attachment_scanner import scan_for_publication
+
     try:
-        verdict = await scanner.scan(
+        verdict = await scan_for_publication(
+            get_attachment_scanner(),
             content=content,
             mime_type=mime_type,
             filename=filename,
         )
-    except Exception as e:  # noqa: BLE001
-        attachment.scan_status = "failed"
-        attachment.scan_engine = scanner.name
-        attachment.scan_message = f"scanner crashed: {e}"
-    else:
-        attachment.scan_status = verdict.status
-        attachment.scan_engine = verdict.engine
-        attachment.scan_message = verdict.message
-        if verdict.is_blocked:
-            with contextlib.suppress(Exception):
-                await storage.delete_attachment(attachment.storage_key)
-            attachment.storage_key = ""
+    except Exception:
+        # The rooted pending node owns this attempt. No quota has been charged.
+        await storage.delete_attachment(stored_key)
+        await attachment.delete()
+        raise
+    attachment.scan_status = verdict.status
+    attachment.scan_engine = verdict.engine
+    attachment.scan_message = verdict.message
+    if verdict.is_blocked:
+        with contextlib.suppress(Exception):
+            await storage.delete_attachment(stored_key)
+        attachment.storage_key = ""
     if transactional:
         from app.services.chat_upload_finalization import finalize_chat_upload
 

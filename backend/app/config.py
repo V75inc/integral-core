@@ -145,6 +145,11 @@ class Settings(BaseSettings):
     INTEGRAL_NATIVE_DEFERRED_APPROVALS_ENABLED: bool = False
     INTEGRAL_MANDATE_ENTRY_EXECUTION_ENABLED: bool = False
     INTEGRAL_MANDATE_ENTRY_WORKSPACE_ALLOWLIST: tuple[str, ...] = ()
+    # Private, non-executing managed profile operation identity lifecycle.
+    # An empty allowlist disables provisioning/inspection in every workspace.
+    INTEGRAL_MANAGED_PROFILE_ACTOR_WORKSPACE_ALLOWLIST: tuple[str, ...] = ()
+    # Private owner-authorized qualification only. No channel or generic ACL.
+    INTEGRAL_PROFILE_GRANT_WORKSPACE_ALLOWLIST: tuple[str, ...] = ()
     # Independent conversations may progress concurrently; per-thread admission
     # and lease fencing still serialize effects within each turn.
     INTEGRAL_CHAT_WORKERS: int = Field(default=4, ge=1, le=16)
@@ -528,9 +533,10 @@ class Settings(BaseSettings):
     ATTACHMENT_METADATA_CONCURRENCY: int = 2
     ATTACHMENT_PREVIEW_MAX_BYTES: int = 50 * 1024 * 1024
     # Antivirus / malware scanner identifier. ``noop`` disables scanning
-    # (status flips to ``skipped``). Wire a real engine (e.g. ``clamav``)
-    # via the AttachmentScanner registry when ready.
-    ATTACHMENT_SCANNER: str = "noop"
+    # (status flips to ``skipped``). ``clamav`` screens through a local daemon.
+    ATTACHMENT_SCANNER: str = ""
+    ATTACHMENT_CLAMD_SOCKET: str = "/run/clamav/clamd.sock"
+    ATTACHMENT_CLAMD_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0, le=300)
 
     # ===== Avatar pipeline (Phase 9 Plan 09-01, AVT-01) =====
     # Dedicated cap per locked decision A4. NOT shared with

@@ -89,9 +89,7 @@ def _decrypt_value(value: Any, *, strict: bool = False) -> Any:
     return value
 
 
-def encrypt_auth_state(
-    auth_state: Optional[dict], *, require_key: bool = False
-) -> dict:
+def encrypt_auth_state(auth_state: Optional[dict]) -> dict:
     """Encrypt every credential-bearing value in ``auth_state`` at rest (F-7).
 
     Which keys count is the same predicate the wire redactor uses
@@ -99,8 +97,8 @@ def encrypt_auth_state(
     ``oauth.tokens.refresh_token`` and ``env.QUICKBOOKS_CLIENT_SECRET`` are
     covered, not just the top level.
 
-    Sync writes require the storage key. Legacy non-sync writers can opt into
-    the original keyless behavior. The read path handles pre-migration rows.
+    Credential-bearing writes require a storage key for every connector.
+    The read path handles pre-migration rows.
     """
     from app.services.credential_crypto import encryption_available
 
@@ -109,15 +107,9 @@ def encrypt_auth_state(
     if not encryption_available():
         if redact_auth_state(auth_state) == auth_state:
             return dict(auth_state)
-        if require_key:
-            from app.api.errors import ServiceUnavailableError
+        from app.api.errors import ServiceUnavailableError
 
-            raise ServiceUnavailableError("Connector credentials require encryption")
-        logger.warning(
-            "connector_registry_node: INTEGRAL_CREDENTIAL_ENC_KEY unavailable — "
-            "connector auth_state secrets stored in plaintext"
-        )
-        return dict(auth_state)
+        raise ServiceUnavailableError("Connector credentials require encryption")
     return _encrypt_value(dict(auth_state))
 
 
@@ -165,16 +157,6 @@ def encryption_applies(
     """
     del kind, subclass_slug
     return True
-
-
-def _declares_sync(capabilities: list[str] | None) -> bool:
-    return bool({"sync", "connector.sync"}.intersection(capabilities or ()))
-
-
-def _registered_sync(slug: str | None) -> bool:
-    from app.services.connectors.registry import list_registered_slugs
-
-    return bool(slug and slug in list_registered_slugs())
 
 
 async def attach_connector_to_workspace(
@@ -250,9 +232,7 @@ async def create_connector(
     now = utc_now_iso()
     stored_auth = dict(auth_state or {})
     if encryption_applies(kind):
-        stored_auth = encrypt_auth_state(
-            stored_auth, require_key=_declares_sync(capabilities)
-        )
+        stored_auth = encrypt_auth_state(stored_auth)
     c = await Connector.create(
         kind=kind,
         owner=owner,
@@ -508,11 +488,7 @@ async def update_connector(
         if encryption_applies(
             getattr(c, "kind", None), getattr(c, "subclass_slug", "")
         ):
-            new_auth = encrypt_auth_state(
-                new_auth,
-                require_key=_declares_sync(capabilities or c.capabilities)
-                or _registered_sync(getattr(c, "subclass_slug", "")),
-            )
+            new_auth = encrypt_auth_state(new_auth)
         c.auth_state = new_auth
     if mapping_profile is not None:
         c.mapping_profile = mapping_profile

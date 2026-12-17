@@ -390,7 +390,7 @@ export function ManagedChannelSettings({ selection, query, principalId, workspac
                   <Text as="h3" variant="heading-sm" weight="semibold" className="mb-1">Sharing and publishing</Text>
                   {channel.state !== 'active' && <Text as="p" variant="body-sm" tone="muted">Publishing requires an enabled channel with a saved profile and approved hosting.</Text>}
                   <div className="divide-y divide-[var(--border-subtle)]">
-                  <SharingGroup icon={Braces} description="Connect your own chat interface through a server." title="Developer API" available={Boolean(currentManagerScope && profile?.client_api_origin)}>
+                  <SharingGroup icon={Braces} description="View the API specification for server integrations." setupLabel="Endpoint setup required" title="Developer API" available={Boolean(currentManagerScope && profile?.client_api_origin)}>
                   {currentManagerScope && profile?.client_api_origin
                     ? <ClientEndpoint key={JSON.stringify([scopeKey, generationKey, currentPublication, profile.client_api_origin])}
                         origin={profile.client_api_origin} />
@@ -462,8 +462,8 @@ export function ManagedChannelSettings({ selection, query, principalId, workspac
   );
 }
 
-function SharingGroup({ title, description, icon: Icon, available, mountOnOpen, children }: {
-  title: string; description: string; icon: LucideIcon; available: boolean; mountOnOpen?: boolean; children: ReactNode;
+function SharingGroup({ title, description, icon: Icon, available, setupLabel = 'Setup required', mountOnOpen, children }: {
+  title: string; description: string; icon: LucideIcon; available: boolean; setupLabel?: string; mountOnOpen?: boolean; children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return <details className="group" onToggle={mountOnOpen ? event => setOpen(event.currentTarget.open) : undefined}>
@@ -473,7 +473,7 @@ function SharingGroup({ title, description, icon: Icon, available, mountOnOpen, 
         <Text as="span" variant="body-sm" weight="semibold" className="block">{title}</Text>
         <Text as="span" variant="body-sm" tone="muted" className="block">{description}</Text>
       </span>
-      {!available && <Text as="span" variant="meta" tone="muted">Setup required</Text>}
+      {!available && <Text as="span" variant="meta" tone="muted">{setupLabel}</Text>}
       <ChevronDown size={15} aria-hidden className="shrink-0 managed-channel-summary-chevron group-open:rotate-180" />
     </summary>
     <div className="flex min-w-0 flex-col items-stretch gap-3 px-2 pb-4 sm:pl-14">{(!mountOnOpen || open) && children}</div>

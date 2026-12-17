@@ -15,3 +15,12 @@ permissions, receipts or source evidence.
 Reads and writes need separate qualification. Test two principals/workspaces, private library visibility, revocation, invalid scope, proposed changes, approval application, and exact record readback. An HTTP success must not be presented as a completed effect if the result reports review or uncertain status.
 
 Inbound MCP is distinct from outbound external MCP connectors. Neither establishes an agent-to-agent peer delegation fabric. For architecture, read [resident harness](RESIDENT_HARNESS.md); for application capabilities, use the [extension contract](../platform/extension-contract-v1.md).
+
+### Delegated MCP tool permissions
+
+MCP enforces the authenticated OAuth grant for discovery and invocation. Read,
+propose and execute grants cover the corresponding catalogue operation classes
+and the classes below them. The legacy standalone `integral` grant includes
+read and propose. An empty or unrecognized grant exposes no tools. Clients
+using a tool advertised as propose, including the mixed App-operation dispatcher,
+need a propose or execute grant. Existing workspace and approval checks still apply.

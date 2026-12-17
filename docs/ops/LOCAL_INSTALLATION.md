@@ -70,6 +70,30 @@ provider keys from the launching process are not. Missing references produce a
 line-numbered setup error rather than silently becoming empty credentials. Test
 authentication flags are rejected in managed settings.
 
+## Outbound email on local installations
+
+Managed installations do not send external email by default. For workspace
+invitations, notifications and App messages, open **Settings → Workspace →
+Email**, save a Resend, SendGrid or SMTP draft, send an intentional test to
+an address you control, confirm mailbox arrival, then activate the tested
+revision. Delivery history distinguishes queueing, provider acceptance and
+delivery when tracking is available.
+
+Account verification and recovery require a separate platform provider in the
+installation's private `settings.env`. Set `EMAIL_PROVIDER` to `resend`,
+`sendgrid` or `smtp`, `EMAIL_FROM` to a verified sender, and the corresponding
+`RESEND_API_KEY`, `SENDGRID_API_KEY` or SMTP settings. The full configuration
+reference is [Workspace email](../platform/workspace-email.md). Stop and restart
+the installation to load changes. Credentials from the launching terminal or
+another installation are deliberately excluded.
+
+An absent or invalid provider is not a successful send. Console remains a
+non-delivering default for managed installations: production-mode settings stay
+in force. Configuration readiness does not prove that the provider accepted or
+delivered a message. For remote recipients, note that local application links
+point to the local machine; do not expose a loopback installation just to make
+them accessible.
+
 ## Authoring and client builds
 
 The managed launcher and App authoring commands serve different stages of development:

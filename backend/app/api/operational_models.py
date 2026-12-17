@@ -1241,10 +1241,9 @@ async def derive_library_profile_from_space(
             for attachment in await source_entry.nodes(
                 edge=[HAS_ATTACHMENT], direction="out"
             ):
-                if (
-                    not isinstance(attachment, Attachment)
-                    or getattr(attachment, "scan_status", "") == "blocked"
-                ):
+                if not isinstance(attachment, Attachment) or getattr(
+                    attachment, "scan_status", ""
+                ) in {"blocked", "failed"}:
                     continue
                 item: Dict[str, Any] = {
                     "filename": attachment.filename,
@@ -1704,7 +1703,8 @@ async def retry_operational_model_migration(
             or ""
         )
         == fingerprint
-        and str(getattr(item, "status", "") or "") == "failed"
+        and str(getattr(item, "status", "") or "")
+        in {"failed", "dead_letter", "cancelled", "expired"}
     ]
     latest_failed_attempt = max(
         failed_attempts,

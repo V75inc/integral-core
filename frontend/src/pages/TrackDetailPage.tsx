@@ -1271,19 +1271,21 @@ export function TrackDetailPage() {
       if (Object.keys(payload).length === 0) return;
       try {
         const updated = await entriesApi.update(u.id, payload);
-        // Refresh cache with the canonical server response so timestamps
-        // and any server-side derived fields stay in sync.
+        // Mutation responses can use a display type while a saved view filters
+        // by the manifest entry-type key. Preserve the canonical list-row type
+        // as with detail updates, or a moved card vanishes until the next reload.
+        const merged = mergeEntryListRow(u, updated, entryTypesQuery.data ?? []);
         patchEntriesCache(p => ({
           ...p,
-          entries: p.entries.map(e => (e.id === updated.id ? updated : e))
+          entries: p.entries.map(e => (e.id === merged.id ? merged : e))
         }));
-        return updated;
+        return merged;
       } catch (err) {
         showToast(errorMessageFromAxios(err, 'Failed to save changes'), 'error');
         invalidateTrackEntries();
       }
     },
-    [patchEntriesCache, invalidateTrackEntries, showToast]
+    [patchEntriesCache, invalidateTrackEntries, showToast, entryTypesQuery.data]
   );
 
   /** View-config persistence (kanban columns, card_fields, density, etc.).

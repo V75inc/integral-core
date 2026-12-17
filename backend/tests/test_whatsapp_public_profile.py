@@ -132,7 +132,7 @@ def test_whatsapp_profile_setup_is_not_a_visitor_surface():
 
 @pytest.mark.unit
 def test_public_profile_module_does_not_open_native_voice():
-    """Unknown callers stay out of member voice and staged writes."""
+    """Public profile tools do not expose member voice or staff approval endpoints."""
     source = (
         Path(__file__).resolve().parents[1]
         / "app"
@@ -143,4 +143,4 @@ def test_public_profile_module_does_not_open_native_voice():
     assert "native_voice" not in source
     assert "decide_staged_write" not in source
     assert "admit_owner_whatsapp_text" not in source
-    assert "tools=" not in source
+    assert "build_brokered_tools" not in source
