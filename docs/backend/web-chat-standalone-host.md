@@ -209,6 +209,23 @@ returns an embed credential, full-page link, or general configuration.
 An eventual approved host must explicitly mount the read with normal API
 authentication and trusted current embed readiness/share providers.
 
+### Measuring profile tool latency
+
+For each completed visitor turn, compare elapsed browser time with the
+server and profile runtime durations on the Web Chat receipt. The profile
+runtime includes App work and repeated authorization checks as well as
+model calls. Measure each model dispatch through its response separately.
+The server timer stops before durable reply completion and readback.
+Measure the remaining interval at the browser. Keep visitor text, contact
+details and access tokens out of timing logs.
+
+A profile tool check on a plain PostgreSQL store uses one short graph
+transaction for its reads. Catalogue lookup, model tool preparation and
+result release still recheck live authority. No grant result survives as
+authorization for a later call. Keep channel checks, inference and tool
+execution outside these read scopes. Preserve the existing database
+context for decorated adapters and existing transactions.
+
 ## Release evidence and gates
 
 The disposable PostgreSQL contracts use a synthetic text-only model. A

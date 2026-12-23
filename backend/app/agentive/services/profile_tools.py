@@ -1,10 +1,15 @@
 """Host-bound profile tools using Pydantic AI's public JSON Schema tool adapter."""
 
+from contextlib import nullcontext
 from copy import deepcopy
 from dataclasses import dataclass, replace
 
+from jvspatial.core.context import get_default_context
+from jvspatial.db.postgres import PostgresDB
+
 from app.api.errors import InsufficientPermissionsError
 from app.contracts.operations import canonical_request_hash
+from app.services.app_operations.transaction_scope import postgres_graph_transaction
 from app.services.profile_operation_runtime import (
     ProfileInvocation,
     current_profile_grant,
@@ -20,6 +25,23 @@ class Requester:
     channel: str
     identifier: str
     provision: str
+
+
+def _tool_read_scope():
+    """Use one checkout for one check on a plain, unbound Postgres store.
+
+    Leave decorated databases and caller-owned transactions alone. Never
+    hold a connection during model I/O, channel admission or tool execution.
+    """
+    db = get_default_context().database
+    if type(db) is PostgresDB:
+        return postgres_graph_transaction(db)
+    return nullcontext()
+
+
+async def _read_tool_grant(invocation):
+    async with _tool_read_scope():
+        return await current_profile_grant(invocation)
 
 
 async def load_profile_operations(workspace, profile, publication):
@@ -39,12 +61,13 @@ async def load_profile_operations(workspace, profile, publication):
     )
     bindings, instructions = {}, []
     for app_id, saved in grants.items():
-        _, _, rows, _ = await _load(
-            saved["issuer"],
-            workspace,
-            _candidate(config, profile, app_id),
-            serving=True,
-        )
+        async with _tool_read_scope():
+            _, _, rows, _ = await _load(
+                saved["issuer"],
+                workspace,
+                _candidate(config, profile, app_id),
+                serving=True,
+            )
         for operation in saved.get("contracts", {}):
             row = rows[operation]
             if row["type"] == "skill":
@@ -67,7 +90,7 @@ async def load_profile_operations(workspace, profile, publication):
                 operation,
                 tuple(reversed(ancestry)),
             )
-            grant = await current_profile_grant(invocation)
+            grant = await _read_tool_grant(invocation)
             spec = get_app_operation(workspace, app_id, operation)
             if not spec or not grant.policy_id:
                 raise InsufficientPermissionsError("Profile operation unavailable")
@@ -133,10 +156,7 @@ def build_profile_operation_tools(bindings, admitted, *, event_id, requester=Non
 
     def preparation(invocation, expected):
         async def prepare(ctx, definition):
-            if (
-                not await admitted()
-                or await current_profile_grant(invocation) != expected
-            ):
+            if not await admitted() or await _read_tool_grant(invocation) != expected:
                 raise InsufficientPermissionsError("Profile capability changed")
             return definition
 
@@ -196,6 +216,6 @@ async def profile_reply(requester, prompt, admitted, complete, *, event_id=""):
     )
     reply = await complete(enriched)
     for invocation, expected, _ in bindings.values():
-        if await current_profile_grant(invocation) != expected or not await admitted():
+        if await _read_tool_grant(invocation) != expected or not await admitted():
             raise InsufficientPermissionsError("Profile result release denied")
     return reply
