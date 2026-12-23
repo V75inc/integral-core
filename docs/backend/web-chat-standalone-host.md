@@ -103,9 +103,9 @@ connector or grant public traffic from the configuration dialog alone.
 
 A public profile can exist without a Web Chat service identity. A profile
 manager can explicitly set up that profile's non-human identity when publishing
-an eligible tool-free revision. Existing profiles do not acquire identities or
+an eligible revision. Existing profiles do not acquire identities or
 permissions during reads, upgrades or connector installation. This identity
-has no staff login, workspace membership, tools or workspace resource grants.
+has no staff login and grants no App permissions by itself.
 It is scoped to the exact workspace, profile and publication, and is distinct
 from browser visitor and API client credentials. Only readiness, not its
 identifier, is returned to the manager.
@@ -114,8 +114,10 @@ A valid identity is necessary but not sufficient for Web Chat serving. The
 host, connector assignment, publication and transport must all remain current.
 If changing the identity of the profile used by an enabled Web Chat, disable
 that route first; future serving still requires explicit activation and a fresh
-authorized share. Per-app and per-track data grants are a separate feature,
-not part of the text-only release.
+authorized share. The legacy staff picker stays unavailable to public callers.
+For typed App operations follow [the owner save and execution contract](profile-review-policy.md#one-owner-save).
+A skill-scoped operation can run only on its granted path. Standing authorization
+does not remove customer confirmation required by the App.
 
 ### Full-page lifecycle reconciliation
 
@@ -290,7 +292,6 @@ with access to the public build can obtain these images. Rebuild and redeploy
 the visitor assets to add or withdraw files. Omitting the setting builds a chat
 with no published images.
 
-
 ## Check the host environment before enabling Web Chat
 
 Install the Core distribution with its declared FastAPI version. The channel
@@ -304,3 +305,26 @@ Verify the environment with `python -m pip show fastapi` and
 starting the host. Keep the route ownership and collision checks enabled.
 A dependency change alone does not configure HTTPS, approve a visitor origin,
 assign a publication or enable a workspace.
+
+### Validate the serving process
+
+The default management registry can display an assignment without serving
+visitors. A second process that only shares its database does not give the
+first process a working share route. Verify the authenticated configuration
+and issued share on the host that mounted the approved contribution. If the
+dashboard uses a different registry, check both hosts before attributing an
+unavailable status to a workspace permission.
+
+For a dedicated host, follow the same startup order as Core. Complete the
+managed storage checks, discover the approved operational model plugins and
+rehydrate installed App handlers before advertising readiness. Validate the
+active definitions and expected operations for the exact publication using
+the serving process. An HTML response alone cannot prove that a record
+creation will resolve its track view or that an operation is registered.
+
+In a disposable workspace, open the issued page in a signed-out browser.
+Check an approved product lookup, then confirm a test enquiry. Verify the
+returned reference, the profile author and the contact relation through
+the authenticated App. Refresh and request status without re-entering
+customer details. Recheck the record count. If the response is interrupted,
+verify the durable outcome before resubmitting.
