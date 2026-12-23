@@ -78,7 +78,7 @@ async def test_request_normalizes_scope_and_finishes_only_initial_owner(boundary
     await boundary.service.finish(prepared, "One plain reply")
     reply = ExternalChatReply(prepared.message.key, "One plain reply")
     boundary.store.finish.assert_awaited_once_with(
-        prepared.message.key, prepared.assignment, "server-fence", reply
+        prepared.message.key, prepared.assignment, "server-fence", reply, timing=None
     )
     boundary.store.claim.return_value = WebChatClaim("replayed", reply=reply)
     replay = await boundary.service.begin("client-event", "A text question")

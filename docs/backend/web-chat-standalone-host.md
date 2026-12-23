@@ -289,3 +289,18 @@ resolve, and the browser makes no request to an attachment service. Everyone
 with access to the public build can obtain these images. Rebuild and redeploy
 the visitor assets to add or withdraw files. Omitting the setting builds a chat
 with no published images.
+
+
+## Check the host environment before enabling Web Chat
+
+Install the Core distribution with its declared FastAPI version. The channel
+host checks HTTP paths, methods and ownership on a copy of the router before
+registering the connector. FastAPI 0.168.4 retains nested routers by reference.
+It can produce a bounded-route error on a valid nested contribution. The
+release uses FastAPI 0.135.3, which copies routes during inclusion.
+
+Verify the environment with `python -m pip show fastapi` and
+`python -m pip check` in the serving environment. Resolve any conflict before
+starting the host. Keep the route ownership and collision checks enabled.
+A dependency change alone does not configure HTTPS, approve a visitor origin,
+assign a publication or enable a workspace.

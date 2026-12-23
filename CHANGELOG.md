@@ -6,6 +6,8 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Align FastAPI in wheel installations with the tested release lock so nested Web Chat routes pass the same startup checks as source installs.
+
 - Label image descriptions in Web Chat and display the caption supplied with an illustration. Visitors can open an explicit illustration link from the reply.
 
 - Signed Apps can install workspace-specific agent profile drafts. Administrators review the packaged persona, audience and requested capabilities before publication and grants. [App profile templates](docs/backend/profile-review-policy.md#installing-an-app-supplied-profile)
