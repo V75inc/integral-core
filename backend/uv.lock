@@ -1532,7 +1532,7 @@ requires-dist = [
     { name = "certifi", specifier = ">=2026.10.19" },
     { name = "croniter", specifier = ">=2.0.0" },
     { name = "dnspython", specifier = ">=2.9.2" },
-    { name = "fastapi", specifier = ">=0.100.0" },
+    { name = "fastapi", specifier = "==0.135.3" },
     { name = "filelock", specifier = ">=4.3.3,<5" },
     { name = "flake8", marker = "extra == 'dev'", specifier = ">=6.0.0" },
     { name = "flake8-annotations", marker = "extra == 'dev'", specifier = ">=3.0.0" },
