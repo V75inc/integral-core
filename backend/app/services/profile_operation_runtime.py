@@ -86,6 +86,43 @@ async def current_profile_grant(invocation):
         serving=True,
         allow_review=True,
     )
+    return await _rooted_policy(invocation, grant)
+
+
+async def catalogue_grants(invocations):
+    """One fresh check for a single App at discovery or response release only."""
+    from app.agentive.services.profile_grants import current_app_grants
+
+    if not invocations:
+        return ()
+    if len(invocations) == 1:
+        return (await current_profile_grant(invocations[0]),)
+    first = invocations[0]
+    if any(
+        item.workspace != first.workspace
+        or item.profile != first.profile
+        or item.publication != first.publication
+        or item.app != first.app
+        or item.event_id
+        or item.requester is not None
+        for item in invocations
+    ):
+        raise InsufficientPermissionsError("Expected a single App catalogue")
+    decisions = await current_app_grants(
+        first.workspace,
+        first.profile,
+        first.app,
+        tuple((item.operation, item.skill_path) for item in invocations),
+        serving=True,
+        allow_review=True,
+    )
+    rooted = []
+    for item, grant in zip(invocations, decisions, strict=True):
+        rooted.append(await _rooted_policy(item, grant))
+    return tuple(rooted)
+
+
+async def _rooted_policy(invocation, grant):
     if grant.source.published_version != invocation.publication:
         raise InsufficientPermissionsError("Profile publication changed")
     from jvspatial.core.context import get_default_context

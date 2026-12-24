@@ -192,6 +192,24 @@ async def retrieve(request: Request) -> Any:
         effective_mode = "graph"
         degraded = True
 
+    # An App can declare exact field matches for staff track search. The
+    # passage index may not include those fields.
+    exact = await _native_exact_field_hits(
+        subject, payload, native_user=native_user, k=k, top_n=top_n
+    )
+    if exact:
+        response = await finalize_retrieval(
+            payload,
+            exact,
+            dropped=0,
+            examined=len(exact),
+            effective_mode="graph",
+            requested_mode=requested_mode,
+            degraded=degraded,
+            native_user=native_user,
+        )
+        return response.model_dump(mode="json")
+
     (
         results,
         dropped,
@@ -219,6 +237,44 @@ async def retrieve(request: Request) -> Any:
         native_user=native_user,
     )
     return response.model_dump(mode="json")
+
+
+async def _native_exact_field_hits(subject, payload, *, native_user, k, top_n):
+    """Resolve declared exact field matches for signed-in track search."""
+    from app.services.entry_listing import (
+        exact_field_search_term,
+        fetch_accessible_entries_page,
+    )
+
+    track_id = _scope_to_track_id(payload.scope)
+    if (
+        not native_user
+        or subject.kind != "human"
+        or not track_id
+        or not exact_field_search_term(payload.query)
+        or payload.attachment_kind is not None
+        or payload.attachment_filename
+    ):
+        return []
+    entries, _ = await fetch_accessible_entries_page(
+        subject.id,
+        track_id=track_id,
+        q=payload.query,
+        limit=max(k, top_n),
+        native_exact_fields=True,
+        exact_fields_only=True,
+    )
+    return [
+        RetrievedEntry(
+            entry_id=row.id,
+            track_id=row.track_id,
+            score=1.0,
+            mode_origin=["graph"],
+            snippet=(row.title or "")[:200] or None,
+        )
+        for row in _apply_filters(entries, payload.filters)[:top_n]
+        if row.track_id == track_id
+    ]
 
 
 async def finalize_retrieval(

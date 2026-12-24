@@ -6,6 +6,26 @@ Core includes familiar record presentations such as feed, table, kanban, calenda
 
 A view selects record types and declares filters, grouping, sorting, or field presentation according to its contract. It does not create copies of records or grant access. Data requests preserve workspace and resource authority.
 
+### Exact field search
+
+On a visible, unfiltered table with explicit entry types, set
+`exact_match: true` on a visible `custom_fields.<key>` column. For example,
+an App that tracks equipment can declare:
+
+```yaml
+columns:
+  - field: custom_fields.asset_tag
+    label: Asset tag
+    exact_match: true
+```
+
+Signed-in staff can search the Track for the complete stored value. Matching is
+case-sensitive and ignores surrounding whitespace. The same field can be
+searched from a filtered list, subject to that list's existing filters. Use
+an unfiltered table to declare which fields are searchable across the Track.
+This option does not add fields to semantic indexing, grant record access, or
+enable searches for agents or connectors.
+
 Saved default selection is scoped to the Track's named `HAS_VIEW` ownership.
 For a dedicated model, view writes synchronize the visible default's stable key
 and hidden flags into its manifest. A model shared through multiple named

@@ -165,6 +165,70 @@ async def _resolve_view_type_ids(view_node: Any) -> Optional[Set[str]]:
     }
 
 
+def exact_field_search_term(text: Optional[str]) -> str:
+    """Bound literal string lookup input independently of any App identifier format."""
+    term = (text or "").strip()
+    return term if 0 < len(term) <= 128 and term.isprintable() else ""
+
+
+async def _track_exact_field_matches(track_id, text):
+    """Match only fields explicitly enabled on visible, typed tables.
+
+    Keep the existing candidate permissions, view filters and pagination
+    outside this OR branch. Column paths come from the saved view.
+    """
+    import re
+
+    from app.services.resource_location import DATA_APP_STATES
+    from app.services.view_scope import list_scoped_track_views
+
+    term = exact_field_search_term(text)
+    if not track_id or not term:
+        return []
+    views = await list_scoped_track_views(track_id, allowed_app_states=DATA_APP_STATES)
+    matches = []
+    for view in views:
+        cfg = view.config
+        if (
+            view.hidden
+            or view.is_template
+            or view.type != "table"
+            or view.track_id != track_id
+            or not view.entry_type_keys
+            or not isinstance(cfg, dict)
+            or cfg.get("filters")
+            or not isinstance(cfg.get("columns"), list)
+        ):
+            continue
+        fields = {
+            col["field"]
+            for col in cfg["columns"]
+            if isinstance(col, dict)
+            and not col.get("hidden")
+            and col.get("visible", True) is True
+            and isinstance(col.get("field"), str)
+            and col.get("exact_match") is True
+            and re.fullmatch(
+                r"custom_fields\.[a-zA-Z_][a-zA-Z0-9_]{0,63}", col["field"]
+            )
+        }
+        if not fields:
+            continue
+        types = await _resolve_view_type_ids(view)
+        if not types:
+            continue
+        for field in sorted(fields):
+            matches.append(
+                _merge_query_clauses(
+                    {"context.type_id": {"$in": sorted(types)}},
+                    {"context." + field: term},
+                )
+            )
+            if len(matches) >= 8:
+                return matches
+    return matches
+
+
 @perf_traced("entries.selection")
 async def fetch_accessible_entries_page(
     user_id: str,
@@ -176,6 +240,8 @@ async def fetch_accessible_entries_page(
     filters: Optional[List[Dict[str, Any]]] = None,
     status: Optional[str] = None,
     q: Optional[str] = None,
+    native_exact_fields: bool = False,
+    exact_fields_only: bool = False,
     cursor: Optional[str] = None,
     limit: int = 20,
     include_total: bool = False,
@@ -231,9 +297,19 @@ async def fetch_accessible_entries_page(
     if filters:
         clauses.extend(view_filter_clauses(filters))
 
-    search_clause = entry_search_query_clause(q)
-    if search_clause:
-        clauses.append(search_clause)
+    exact_matches = (
+        await _track_exact_field_matches(track_id, q) if native_exact_fields else []
+    )
+    if exact_fields_only:
+        if not exact_matches:
+            empty = 0 if include_total or count_only else None
+            return [], {"total": empty, "next_cursor": None, "has_more": False}
+        clauses.append({"$or": exact_matches})
+    else:
+        search_clause = entry_search_query_clause(q)
+        if search_clause:
+            search_clause["$or"].extend(exact_matches)
+            clauses.append(search_clause)
 
     query = _merge_query_clauses(*clauses)
     if count_only:
