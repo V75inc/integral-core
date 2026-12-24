@@ -11,7 +11,11 @@ from app.agentive.connectors.external_chat import (
     ExternalChatProvision,
     ExternalChatReply,
 )
-from app.agentive.connectors.web_chat_turn import WebChatClaim, WebChatUnavailable
+from app.agentive.connectors.web_chat_turn import (
+    WebChatClaim,
+    WebChatTiming,
+    WebChatUnavailable,
+)
 from app.agentive.services import profile_management, public_web_chat
 from app.agentive.services.web_chat_admission import VerifiedFullPageSession
 from app.agentive.services.web_chat_request import FullPageWebChatRequests
@@ -19,12 +23,12 @@ from app.agentive.services.web_chat_request import FullPageWebChatRequests
 
 @pytest.fixture
 def boundary(monkeypatch):
+    """Create an exact verified visitor session and receipt store."""
     monkeypatch.setattr(
         profile_management,
         "live_public_service_identity",
         AsyncMock(return_value=object()),
     )
-    """Create an exact verified visitor session and receipt store."""
     provision = ExternalChatProvision("workspace", "public_web_chat", "server-route")
     session = VerifiedFullPageSession(
         ExternalChatConversation(provision, "verified-room"),
@@ -67,7 +71,14 @@ def boundary(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_request_normalizes_scope_and_finishes_only_initial_owner(boundary):
+@pytest.mark.parametrize(
+    "timing",
+    [None, WebChatTiming(server_ms=115, profile_ms=90)],
+    ids=["untimed", "timed"],
+)
+async def test_request_normalizes_scope_and_finishes_only_initial_owner(
+    boundary, timing
+):
     """Use the verified scope and allow only the initial claimant to finish."""
     boundary.store.claim.return_value = WebChatClaim("claimed", fence="server-fence")
     boundary.store.finish.return_value = True
@@ -75,10 +86,11 @@ async def test_request_normalizes_scope_and_finishes_only_initial_owner(boundary
     assert prepared.message.key.conversation == boundary.session.conversation
     assert prepared.message.verified_sender_id == boundary.session.scope.visitor_id
     assert prepared.message.key.external_event_id == "client-event"
-    await boundary.service.finish(prepared, "One plain reply")
+    timings = {} if timing is None else {"timing": timing}
+    await boundary.service.finish(prepared, "One plain reply", **timings)
     reply = ExternalChatReply(prepared.message.key, "One plain reply")
     boundary.store.finish.assert_awaited_once_with(
-        prepared.message.key, prepared.assignment, "server-fence", reply
+        prepared.message.key, prepared.assignment, "server-fence", reply, timing=timing
     )
     boundary.store.claim.return_value = WebChatClaim("replayed", reply=reply)
     replay = await boundary.service.begin("client-event", "A text question")
