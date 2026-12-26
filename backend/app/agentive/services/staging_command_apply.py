@@ -22,6 +22,7 @@ from app.agentive.staging import StagedChange, StagingError
 CANONICAL_COMMAND_KINDS = (
     frozenset(
         {
+            "core_assessment_schedule_review",
             "create_entry",
             "update_entry",
             "delete_entry",
@@ -221,6 +222,10 @@ async def _readback_view(
 async def _readback(
     sc: StagedChange, workspace_id: str, evidence: dict[str, Any]
 ) -> dict[str, Any]:
+    if sc.kind == "core_assessment_schedule_review":
+        from app.agentive.services.assessment_schedule_review import readback
+
+        return await readback(sc, workspace_id, evidence)
     if sc.kind in ROUTINE_COMMAND_KINDS:
         from app.agentive.services.staging_routine_commands import readback
 
