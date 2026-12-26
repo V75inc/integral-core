@@ -168,7 +168,8 @@ async def decide_staged_write(
     )
 
     if (
-        staged.kind == "core_assessment_schedule_review"
+        staged.kind
+        in {"core_assessment_schedule_review", "core_assessment_schedule_activation"}
         and decision == "approve"
         and source != "card"
     ):

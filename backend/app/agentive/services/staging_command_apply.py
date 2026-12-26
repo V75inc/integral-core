@@ -23,6 +23,7 @@ CANONICAL_COMMAND_KINDS = (
     frozenset(
         {
             "core_assessment_schedule_review",
+            "core_assessment_schedule_activation",
             "create_entry",
             "update_entry",
             "delete_entry",
@@ -222,7 +223,10 @@ async def _readback_view(
 async def _readback(
     sc: StagedChange, workspace_id: str, evidence: dict[str, Any]
 ) -> dict[str, Any]:
-    if sc.kind == "core_assessment_schedule_review":
+    if sc.kind in {
+        "core_assessment_schedule_review",
+        "core_assessment_schedule_activation",
+    }:
         from app.agentive.services.assessment_schedule_review import readback
 
         return await readback(sc, workspace_id, evidence)

@@ -1399,6 +1399,14 @@ async def _x_delete_dashboard(user_id: str, payload: Dict[str, Any]) -> Dict[str
 
 
 # ---- routine tasks (P_scheduling) ----------------------------------------- #
+async def _x_assessment_schedule_activation(
+    user_id: str, payload: Dict[str, Any]
+) -> Dict[str, Any]:
+    from app.agentive.services.assessment_schedule_review import apply_activation
+
+    return await apply_activation(user_id, payload, token=_active_staging_token())
+
+
 async def _x_assessment_schedule_review(
     user_id: str, payload: Dict[str, Any]
 ) -> Dict[str, Any]:
@@ -1769,6 +1777,7 @@ _RESOURCE_RULE = _ScopeRule(_SCOPE_RESOURCE, keys=("resource_id", "app_id"))
 _KIND_SCOPE_RULES: Dict[str, _ScopeRule] = {
     "configure_search_index": _TRACK_RULE,
     "core_assessment_schedule_review": _RESOURCE_RULE,
+    "core_assessment_schedule_activation": _RESOURCE_RULE,
     "reindex_track": _TRACK_RULE,
     # --- track-scoped -----------------------------------------------------
     "create_entry": _TRACK_RULE,
@@ -2776,6 +2785,7 @@ _EXECUTORS: Dict[str, Callable[[str, Dict[str, Any]], Awaitable[Dict[str, Any]]]
     "discard_profile_draft": _x_discard_profile_draft,
     # Routine tasks (P_scheduling).
     "core_assessment_schedule_review": _x_assessment_schedule_review,
+    "core_assessment_schedule_activation": _x_assessment_schedule_activation,
     "routine_task_create": _x_routine_task_create,
     "routine_task_update": _x_routine_task_update,
     "routine_task_cancel": _x_routine_task_cancel,

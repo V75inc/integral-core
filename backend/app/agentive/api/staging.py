@@ -706,3 +706,31 @@ async def cancel_assessment_schedule_endpoint(
     from app.agentive.services.assessment_schedule_review import cancel
 
     return await cancel(user_id=_resolve_user(request), record_id=review_id)
+
+
+@endpoint(
+    "/agentive/staging/assessment-schedule/{review_id}/activation-proposal",
+    methods=["POST"],
+    auth=True,
+    tags=["Agentive"],
+)
+async def propose_assessment_activation_endpoint(
+    request: Request, review_id: str
+) -> Dict[str, Any]:
+    """Review activation of one exact schedule without enabling any timer."""
+    from app.agentive.services.assessment_schedule_review import propose_activation
+    from app.api.errors import BadRequestError
+    from app.schemas.agentive.work import WorkError
+    from app.services.request_scope import resolve_workspace_id_from_request
+
+    user_id = _resolve_user(request)
+    workspace_id = await resolve_workspace_id_from_request(request, user_id)
+    if not workspace_id:
+        raise BadRequestError(message="An assessment workspace is required")
+    try:
+        change = await propose_activation(
+            user_id=user_id, workspace_id=workspace_id, record_id=review_id
+        )
+        return _ok(change.to_dict())
+    except WorkError as exc:
+        raise BadRequestError(message=exc.message) from exc

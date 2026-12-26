@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
@@ -29,7 +30,10 @@ from app.services.identity_admission import identity_admission
 from app.services.release_admission import release_admission
 
 REVIEW_KIND = "core_assessment_schedule_review"
+ACTIVATION_KIND = "core_assessment_schedule_activation"
 _NONRUNNABLE = "reviewed_not_enabled"
+_ACTIVATION_APPROVED = "activation_approved_not_enabled"
+_REVIEW_ID = re.compile(r"o\.AssessmentScheduleReview\.[a-f0-9]{64}")
 
 
 class AssessmentScheduleReview(Object):
@@ -43,6 +47,9 @@ class AssessmentScheduleReview(Object):
     approved_at: str = ""
     approval_receipt_id: str = ""
     cancelled_at: str = ""
+    activation_receipt_id: str = ""
+    activation_approved_at: str = ""
+    activation_revision_digest: str = ""
 
 
 def _timing(spec: AssessmentScheduleProposal, *, now: datetime) -> None:
@@ -91,6 +98,22 @@ async def _validate(
     )
 
 
+def _describe(spec: AssessmentScheduleProposal) -> str:
+    entries = "\n".join(
+        f"{entry.entry_id}: baseline {entry.record_revision}"
+        for entry in spec.assessment.entries
+    )
+    return (
+        f"App: {spec.app_id}\nDefinition: {spec.definition_id}\n"
+        f"Installed artifact: {spec.assessment.artifact}\n"
+        f"First due: {spec.first_due_at.isoformat()}\n"
+        f"Cadence: {spec.cron or 'One time'} ({spec.timezone})\n"
+        f"Expires: {spec.expires_at.isoformat()}\n"
+        f"Maximum lateness: {spec.slot_ttl_seconds} seconds\n"
+        f"Entries and baseline revisions:\n{entries}"
+    )
+
+
 async def propose(
     *, user_id: str, workspace_id: str, spec: AssessmentScheduleProposal
 ) -> StagedChange:
@@ -104,10 +127,6 @@ async def propose(
         )
     reviewed = spec.model_dump(mode="json")
     reviewed["assessment"]["entries"].sort(key=lambda entry: entry["entry_id"])
-    entries = "\n".join(
-        f"{entry['entry_id']}: baseline {entry['record_revision']}"
-        for entry in reviewed["assessment"]["entries"]
-    )
     return await create_staged_change(
         user_id=user_id,
         session_id=None,
@@ -116,13 +135,7 @@ async def propose(
         summary="Review a private Entry revision schedule",
         diff_human=(
             "Record this schedule for later configuration. Approval does not enable it.\n"
-            f"App: {spec.app_id}\nDefinition: {spec.definition_id}\n"
-            f"Installed artifact: {spec.assessment.artifact}\n"
-            f"First due: {spec.first_due_at.isoformat()}\n"
-            f"Cadence: {spec.cron or 'One time'} ({spec.timezone})\n"
-            f"Expires: {spec.expires_at.isoformat()}\n"
-            f"Maximum lateness: {spec.slot_ttl_seconds} seconds\n"
-            f"Entries and baseline revisions:\n{entries}"
+            + _describe(spec)
         ),
         diff_machine={"op": REVIEW_KIND, "workspace_id": workspace_id, **reviewed},
         payload={
@@ -186,9 +199,136 @@ async def apply_review(
         return result
 
 
+def _revision_digest(revision: Any) -> str:
+    body = json.dumps(revision, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(body.encode()).hexdigest()
+
+
+async def _review_for_activation(
+    transaction: Any, *, user_id: str, workspace_id: str, record_id: str
+) -> dict[str, Any]:
+    if not _REVIEW_ID.fullmatch(record_id):
+        raise ResourceNotFoundError(message="Schedule review not available")
+    row = await transaction.lock_record("object", record_id)
+    data = (row or {}).get("context") or {}
+    if (
+        (row or {}).get("entity") != AssessmentScheduleReview._entity_name()
+        or data.get("principal_id") != user_id
+        or data.get("workspace_id") != workspace_id
+        or data.get("status") != _NONRUNNABLE
+        or not data.get("approval_receipt_id")
+        or data.get("activation_receipt_id")
+    ):
+        raise ResourceNotFoundError(message="Schedule review not available")
+    return data
+
+
+async def propose_activation(
+    *, user_id: str, workspace_id: str, record_id: str
+) -> StagedChange:
+    """Offer a separate approval tied to a still-disabled reviewed revision."""
+    async with (
+        postgres_graph_transaction() as transaction,
+        release_admission(user_id, workspace_id),
+    ):
+        review = await _review_for_activation(
+            transaction, user_id=user_id, workspace_id=workspace_id, record_id=record_id
+        )
+        spec = AssessmentScheduleProposal.model_validate(review["revision"])
+        await _validate(
+            transaction, user_id=user_id, workspace_id=workspace_id, spec=spec
+        )
+        revision_digest = _revision_digest(review["revision"])
+    payload = {
+        "workspace_id": workspace_id,
+        "app_id": spec.app_id,
+        "schedule_review_id": record_id,
+        "revision_digest": revision_digest,
+    }
+    return await create_staged_change(
+        user_id=user_id,
+        session_id=None,
+        workspace_id=workspace_id,
+        kind=ACTIVATION_KIND,
+        summary="Approve future activation of this exact Entry assessment schedule",
+        diff_human=(
+            "Record permission to activate this exact schedule once the Core scheduler "
+            "is qualified and explicitly enabled. It will not start after this approval.\n"
+            + _describe(spec)
+        ),
+        diff_machine={"op": ACTIVATION_KIND, **payload},
+        payload=payload,
+    )
+
+
+async def apply_activation(
+    user_id: str, payload: dict[str, Any], *, token: str
+) -> dict[str, Any]:
+    """Persist a pinned activation decision, never a runnable schedule."""
+    from app.services.agent_scope import active_workspace_id
+
+    workspace_id = active_workspace_id()
+    if (
+        not token
+        or not workspace_id
+        or payload.get("workspace_id") != workspace_id
+        or set(payload)
+        != {"workspace_id", "app_id", "schedule_review_id", "revision_digest"}
+        or not isinstance(payload["schedule_review_id"], str)
+    ):
+        raise StagingError("approval_unavailable", "Exact activation review required")
+    record_id = payload["schedule_review_id"]
+    async with (
+        postgres_graph_transaction() as transaction,
+        release_admission(user_id, workspace_id),
+        staged_command_effect(
+            user_id=user_id,
+            workspace_id=workspace_id,
+            kind=ACTIVATION_KIND,
+            targets=payload,
+            required_decision_source="card",
+        ) as complete,
+    ):
+        if complete is None:
+            raise StagingError(
+                "approval_unavailable", "Exact activation review required"
+            )
+        review = await _review_for_activation(
+            transaction, user_id=user_id, workspace_id=workspace_id, record_id=record_id
+        )
+        expected_digest = _revision_digest(review["revision"])
+        spec = AssessmentScheduleProposal.model_validate(review["revision"])
+        if (
+            expected_digest != payload["revision_digest"]
+            or spec.app_id != payload["app_id"]
+            or spec.app_id != review["app_id"]
+        ):
+            raise StagingError("approval_unavailable", "The reviewed schedule changed")
+        await _validate(
+            transaction, user_id=user_id, workspace_id=workspace_id, spec=spec
+        )
+        await transaction.find_one_and_update(
+            "object",
+            {"id": record_id, "entity": AssessmentScheduleReview._entity_name()},
+            {
+                "$set": {
+                    "context.status": _ACTIVATION_APPROVED,
+                    "context.activation_receipt_id": execution_record_id(token),
+                    "context.activation_approved_at": datetime.now(
+                        timezone.utc
+                    ).isoformat(),
+                    "context.activation_revision_digest": expected_digest,
+                }
+            },
+        )
+        result = {"schedule_review_id": record_id, "status": _ACTIVATION_APPROVED}
+        await complete(result)
+        return result
+
+
 async def cancel(*, user_id: str, record_id: str) -> dict[str, str]:
     """Permit only the original reviewer to cancel; never rewrite the revision."""
-    if not re.fullmatch(r"o\.AssessmentScheduleReview\.[a-f0-9]{64}", record_id):
+    if not _REVIEW_ID.fullmatch(record_id):
         raise ResourceNotFoundError(message="Schedule review not found")
     async with (
         postgres_graph_transaction() as transaction,
@@ -199,7 +339,8 @@ async def cancel(*, user_id: str, record_id: str) -> dict[str, str]:
         if (
             (row or {}).get("entity") != AssessmentScheduleReview._entity_name()
             or data.get("principal_id") != user_id
-            or data.get("status") not in {_NONRUNNABLE, "cancelled"}
+            or data.get("status")
+            not in {_NONRUNNABLE, _ACTIVATION_APPROVED, "cancelled"}
         ):
             raise ResourceNotFoundError(message="Schedule review not found")
         if data["status"] != "cancelled":
