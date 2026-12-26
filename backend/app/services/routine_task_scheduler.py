@@ -985,6 +985,7 @@ async def run_scheduler_pass() -> int:
 
 async def _scheduler_loop() -> None:
     interval = _interval_seconds()
+    assessment_cursor = None
     logger.info("routine_task_scheduler: starting with interval=%ds", interval)
     try:
         while True:
@@ -996,6 +997,17 @@ async def _scheduler_loop() -> None:
                     )
             except Exception:  # noqa: BLE001 — never let the loop die
                 logger.warning("routine_task_scheduler: pass raised", exc_info=True)
+            try:
+                from app.agentive.services.assessment_schedule_clock import (
+                    run_assessment_clock_pass,
+                )
+
+                _, assessment_cursor = await run_assessment_clock_pass(
+                    after=assessment_cursor
+                )
+            except Exception:
+                logger.warning("Core assessment clock pass unavailable", exc_info=True)
+                assessment_cursor = None
             await asyncio.sleep(interval)
     except asyncio.CancelledError:
         logger.info("routine_task_scheduler: cancelled — shutting down")

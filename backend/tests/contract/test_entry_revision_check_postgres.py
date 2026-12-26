@@ -63,7 +63,9 @@ def _admission_args(
     }
 
 
-async def _child_worker(work_id: str, mode: str) -> None:
+async def _child_worker(
+    work_id: str, mode: str, *, clock_now: datetime | None = None
+) -> None:
     script = """
 import asyncio, sys
 from jvspatial.core.context import GraphContext, set_default_context
@@ -73,7 +75,11 @@ from app.agentive.services import work_recovery, work_worker
 async def main():
     db = create_database(db_type="postgres")
     set_default_context(GraphContext(database=db))
-    work_id, mode = sys.argv[1:]
+    work_id, mode, clock_now = sys.argv[1:]
+    if clock_now:
+        from datetime import datetime
+        from app.agentive.services import assessment_schedule_clock
+        assessment_schedule_clock._utc_now = lambda: datetime.fromisoformat(clock_now)
     try:
         if mode in {"crash", "crash_before_commit"}:
             if mode == "crash":
@@ -110,6 +116,7 @@ asyncio.run(main())
         script,
         work_id,
         mode,
+        clock_now.isoformat() if clock_now else "",
         env={**os.environ, "EMBEDDING_STORE_DRIVER": "null"},
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,

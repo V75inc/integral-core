@@ -50,6 +50,10 @@ class AssessmentScheduleReview(Object):
     activation_receipt_id: str = ""
     activation_approved_at: str = ""
     activation_revision_digest: str = ""
+    # Only the opt-in clock writes these; approval alone leaves them empty.
+    clock_next_due_at: str = ""
+    clock_pending_work_id: str = ""
+    clock_terminal: str = ""
 
 
 def _timing(spec: AssessmentScheduleProposal, *, now: datetime) -> None:

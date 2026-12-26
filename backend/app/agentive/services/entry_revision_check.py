@@ -160,9 +160,22 @@ async def enqueue_entry_revision_check(
 async def execute_entry_revision_check(item: WorkItem) -> WorkItem:
     """Commit private aggregate result and terminal state under the same lease."""
     _require_opt_in()
-    if item.kind != KIND or item.origin != ORIGIN or item.thread_id or not item.app_id:
+    from app.agentive.services.assessment_schedule_clock import (
+        CLOCK_ORIGIN,
+        verify_clock_work,
+    )
+
+    if (
+        item.kind != KIND
+        or item.origin not in {ORIGIN, CLOCK_ORIGIN}
+        or item.thread_id
+        or not item.app_id
+    ):
         raise WorkError("work.assessment_denied", _DENIED)
     payload = dict(item.input_payload)
+    clock = payload.pop("clock", None) if item.origin == CLOCK_ORIGIN else None
+    if item.origin == CLOCK_ORIGIN and not isinstance(clock, dict):
+        raise WorkError("work.assessment_denied", _DENIED)
     if payload.pop("expires_at", None) != item.deadline_at or not item.deadline_at:
         raise WorkError("work.assessment_denied", _DENIED)
     spec = _parse_input(payload)
@@ -173,29 +186,45 @@ async def execute_entry_revision_check(item: WorkItem) -> WorkItem:
         async with (
             postgres_graph_transaction() as transaction,
             release_admission(context.principal_id, context.workspace_id),
-            work_items.authorized_work_item_effect(context),
         ):
-            revisions = await _read_revisions(
-                transaction,
-                principal_id=context.principal_id,
-                workspace_id=context.workspace_id,
-                app_id=item.app_id,
-                spec=spec,
-                definition_id=item.definition_id,
-            )
-            # This private result is omitted from generic work projections.
-            changed = any(
-                revisions[entry.entry_id] != entry.record_revision
-                for entry in spec.entries
-            )
-            return await work_items.transition_leased(
-                context.work_item_id,
-                lease_token=context.lease_token,
-                lease_fence=context.lease_fence,
-                expected_status="running",
-                target="succeeded",
-                fields={"assessment_changed": changed},
-                transaction=transaction,
-            )
+            if clock is not None:
+                await verify_clock_work(transaction, item, clock)
+            async with work_items.authorized_work_item_effect(context):
+                if clock is not None:
+                    current = await work_items._current_work_item(
+                        item.work_item_id, database=transaction
+                    )
+                    if (
+                        current is None
+                        or current.kind != item.kind
+                        or current.origin != item.origin
+                        or current.input_payload != item.input_payload
+                        or current.app_id != item.app_id
+                        or current.definition_id != item.definition_id
+                        or current.idempotency_key != item.idempotency_key
+                    ):
+                        raise WorkError("work.assessment_denied", _DENIED)
+                revisions = await _read_revisions(
+                    transaction,
+                    principal_id=context.principal_id,
+                    workspace_id=context.workspace_id,
+                    app_id=item.app_id,
+                    spec=spec,
+                    definition_id=item.definition_id,
+                )
+                # This private result is omitted from generic work projections.
+                changed = any(
+                    revisions[entry.entry_id] != entry.record_revision
+                    for entry in spec.entries
+                )
+                return await work_items.transition_leased(
+                    context.work_item_id,
+                    lease_token=context.lease_token,
+                    lease_fence=context.lease_fence,
+                    expected_status="running",
+                    target="succeeded",
+                    fields={"assessment_changed": changed},
+                    transaction=transaction,
+                )
     except InsufficientPermissionsError:
         raise WorkError("work.assessment_denied", _DENIED) from None
