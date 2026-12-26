@@ -51,6 +51,8 @@ class WorkItem(Object):
     progress: Dict[str, Any] = Field(default_factory=dict)
     receipt_refs: List[str] = Field(default_factory=list)
     result_fingerprint: str = ""
+    # Internal result only; intentionally omitted from work status projections.
+    assessment_changed: Optional[bool] = None
     failure: Optional[Dict[str, Any]] = None
     created_at: str = ""
     updated_at: str = ""

@@ -28,6 +28,7 @@ WorkKind = Literal[
     "attachment_analysis",
     "resident_assignment",
     "mandate_entry_read",
+    "entry_revision_check",
     "routine_turn",
     "approval_resume",
     "event_trigger",
