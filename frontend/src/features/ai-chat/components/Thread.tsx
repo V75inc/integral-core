@@ -1,3 +1,4 @@
+import { NativeAppNotice } from "./NativeAppNotice";
 import type { SteeringReceipt } from "../providers/types";
 import { MandateReviews } from "./MandateReviews";
 import { ChatFollowUps } from "./ChatFollowUps";
@@ -360,8 +361,12 @@ function ThreadScrollToBottom() {
 // ---------------------------------------------------------------------------
 
 function ThreadMessage() {
+  const appThread = useAuiState(s=> s.message.role === "system" ? s.message.metadata.custom?.noticeThread : null);
+  const messageId = useAuiState(s=>s.message.id);
+
   const role = useAuiState((s) => s.message.role);
   const isEditing = useAuiState((s) => s.message.composer.isEditing);
+  if (role==="system" && typeof appThread==="string") return <NativeAppNotice key={messageId} thread={appThread} message={messageId}/>;
   if (isEditing) return <EditComposer />;
   if (role === "user") return <UserMessage />;
   return <AssistantMessage />;

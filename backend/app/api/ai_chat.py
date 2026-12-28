@@ -3870,3 +3870,31 @@ async def append_system_message(
         "parts": message.parts,
         "created_at": message.created_at,
     }
+
+
+@endpoint(
+    "/chat/threads/{thread_id}/app-notices/{message_id}",
+    methods=["GET"],
+    auth=True,
+    tags=["AI Chat"],
+)
+async def read_app_notice(
+    request: Request, thread_id: str, message_id: str
+) -> JSONResponse:
+    """Resolve the live detail only for the current owner of this native thread."""
+    from app.services.chat_history_authority import chat_history_workspace
+    from app.services.native_app_notices import resolve
+    from app.services.release_admission import release_admission
+
+    uid, _ = _resolve_principal(request)
+    await _resolve_owned_thread(thread_id, uid, fresh=True)
+    ws = await chat_history_workspace(uid, thread_id)
+    ws = await _validate_chat_workspace(request, uid, thread_id, ws)
+    if not ws:
+        raise ResourceNotFoundError(message="Unavailable")
+    async with release_admission(uid, ws):
+        data = await resolve(uid, ws, thread_id, message_id)
+    await _admit_chat_history_read(request, uid, thread_id, ws)
+    return JSONResponse(
+        {"notice": data}, headers={"Cache-Control": "private, no-store"}
+    )

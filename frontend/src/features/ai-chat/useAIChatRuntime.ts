@@ -541,6 +541,10 @@ function repairCutDesignInvitation(parts: MutableContent[]): MutableContent[] {
 }
 
 function persistedToMessage(m: AIChatPersistedMessage): ThreadMessageLike {
+  // Use a system presentation slot for the App role. Never fabricate an assistant turn.
+  if (m.role === "app") return {role:"system",id:m.id,content:[{type:"text",text:"App notice"}],
+    metadata:{custom:{noticeThread:m.thread_id}}};
+
   const role: "assistant" | "user" | "system" =
     m.role === "assistant" || m.role === "system" ? m.role : "user";
   const rawParts = (m.parts ?? []) as MutableContent[];

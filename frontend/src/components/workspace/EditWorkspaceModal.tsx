@@ -1,3 +1,4 @@
+import { useSynergySettingsAvailable, SynergySettings } from './Synergy';
 import { useEffect, useState } from 'react';
 import { Settings } from 'lucide-react';
 import { workspacesApi, type Workspace } from '../../api/workspaces';
@@ -64,6 +65,8 @@ export function EditWorkspaceModal({
   saving = false,
   error = null,
 }: EditWorkspaceModalProps) {
+  const available = useSynergySettingsAvailable(workspace.id, open);
+  const [synergy, setSynergy] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [accentColor, setAccentColor] = useState<string | null>(null);
@@ -101,6 +104,9 @@ export function EditWorkspaceModal({
     });
   };
 
+  if (open && available && synergy) {
+    return <SynergySettings key={workspace.id} id={workspace.id} close={() => { setSynergy(false); onClose(); }} back={() => setSynergy(false)} />;
+  }
   const displayError = localError || error;
 
   return (
@@ -111,6 +117,7 @@ export function EditWorkspaceModal({
       titleIcon={<Settings size={14} strokeWidth={LINE_ICON_STROKE} />}
     >
       <Modal.Body>
+        {available && <Button variant="outline" onClick={() => setSynergy(true)}>Synergy</Button>}
         <div>
           <Text as="label" htmlFor="ws-edit-name" variant="body" weight="medium" className="block mb-1.5">
             Name *

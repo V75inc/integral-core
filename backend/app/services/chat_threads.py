@@ -331,6 +331,13 @@ async def append_message(
     same write as a denormalized pointer cache (see ``ChatMessage`` docstring).
     """
     now = _now()
+    sender = thread.user_id
+    if role == "app":
+        from app.services.native_app_notices import author
+
+        if parts or provider_metadata or parent_id:
+            raise PermissionError("App notices have no transcript payload")
+        sender = await author(thread, message_id)
     message_fields: Dict[str, Any] = {
         "thread_id": thread.id,
         "role": role,
@@ -364,7 +371,7 @@ async def append_message(
 
     await emit_change_event(
         actor_kind="human" if role == "user" else "agent",
-        actor_id=thread.user_id,
+        actor_id=sender,
         action="chat.message.create",
         resource_type="ChatThread",
         resource_id=thread.id,

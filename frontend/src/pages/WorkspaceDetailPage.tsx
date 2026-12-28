@@ -1,3 +1,4 @@
+import { SynergyField } from '../components/workspace/Synergy';
 import { useDeployment } from '../hooks/useDeployment';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
@@ -357,6 +358,7 @@ export function WorkspaceDetailPage() {
       <PageSection.Separator />
 
       <PageSection className="mt-8" innerClassName="space-y-10">
+        {workspace.id === workspaceId && <SynergyField id={workspace.id} key={workspace.id} />}
       {error && (
         <div
           className="rounded-[var(--radius-card)] border border-[color:var(--warn-fg)]/30 bg-[var(--warn-bg)] px-4 py-3 text-sm text-[var(--warn-fg)]"

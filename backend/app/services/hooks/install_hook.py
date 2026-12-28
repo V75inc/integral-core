@@ -285,6 +285,9 @@ async def rehydrate_all_installed_bundles() -> None:
                 bundle_dir=bundle_dir,
                 app_id=app_node.id,
             )
+            from app.services.app_lifecycle import _refresh_optional_feature_setup
+
+            await _refresh_optional_feature_setup(app_node)
             count_ok += 1
         except Exception:  # noqa: BLE001
             logger.exception(
