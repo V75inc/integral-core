@@ -6,9 +6,8 @@ import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from jvspatial.api.auth.models import User as AuthUser
-
 import pytest
+from jvspatial.api.auth.models import User as AuthUser
 
 from app.agentive.services import entry_revision_check as assessment
 from app.agentive.services import staging_apply, work_worker
