@@ -12,11 +12,11 @@ from pydantic import ValidationError
 
 from app.agentive.services import work_items
 from app.agentive.services.assessment_schedule_review import (
+    _ACTIVATION_APPROVED,
+    _REVIEW_ID,
     ACTIVATION_KIND,
     REVIEW_KIND,
     AssessmentScheduleReview,
-    _ACTIVATION_APPROVED,
-    _REVIEW_ID,
     _revision_digest,
 )
 from app.agentive.services.entry_revision_check import (
