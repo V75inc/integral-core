@@ -1,4 +1,5 @@
 """Fresh workspace has no optional provider and cannot self-authorize one."""
+
 import pytest
 
 from app.agentive.services.app_schedules import enqueue_due_app_schedules

@@ -78,6 +78,7 @@ _managed: dict[str, tuple[str, object]] = {}
 
 
 def detach_host(workspace: str, app: str) -> None:
+    """Detach only the host-managed provider for this exact installation."""
     from app.services import workspace_features
 
     old = _managed.get(workspace)
@@ -87,6 +88,7 @@ def detach_host(workspace: str, app: str) -> None:
 
 
 async def refresh_host(workspace: str, app: str) -> None:
+    """Refresh setup and restore independently reviewed activation if present."""
     from app.services import workspace_features
     from app.services.synergy_provider import factory
 

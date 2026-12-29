@@ -1,5 +1,6 @@
 """Closed Integral Insights workflow for an App-owned resource match."""
 
+import asyncio
 from contextvars import ContextVar
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -19,29 +20,41 @@ _reviewed_read: ContextVar[tuple | None] = ContextVar(
 ROUTE = "load_selected_workflow / integral-insights / integral_list_workspace_tools / integral_call_workspace_tool / shared_context"
 
 
+def _read_insights_skill():
+    path = next(
+        (f for f in iter_core_skill_paths() if f.parent.name == "integral-insights"),
+        None,
+    )
+    if path is None:
+        raise PermissionError("Insights unavailable")
+    return parse_skill_document(path)
+
+
 async def insights(uid, workspace, app, a, b, goal, *, reviewed=False):
     """Require the installed SOP allowlist and current scoped read catalogue."""
-    path = next(
-        f for f in iter_core_skill_paths() if f.parent.name == "integral-insights"
-    )
-    meta, body = parse_skill_document(path)
+    meta, body = await asyncio.to_thread(_read_insights_skill)
     tools = allowed_tool_names(meta["allowed-tools"])
     permitted = {"integral_list_workspace_tools", "integral_call_workspace_tool"}
     if meta.get("name") != "integral-insights" or not permitted.issubset(tools):
         raise PermissionError("Insights unavailable")
     sources = [("integral-insights", meta["description"], body)]
-    with TemporaryDirectory(prefix="insights-") as tmp:
-        allowed = materialize_standard_skill_library(
+    tmp = await asyncio.to_thread(TemporaryDirectory, prefix="insights-")
+    try:
+        directory = Path(tmp.name)
+        allowed = await asyncio.to_thread(
+            materialize_standard_skill_library,
             sources,
-            root=Path(tmp),
+            root=directory,
             allowed_tools={"integral-insights": sorted(permitted)},
         )
         selected = await load_selected_workflow(
             selected_key="integral-insights",
             skill_sources=sources,
-            skill_directory=Path(tmp),
+            skill_directory=directory,
             allowed_skill_names=allowed,
         )
+    finally:
+        await asyncio.to_thread(tmp.cleanup)
     if (
         not selected
         or selected[0] != "integral-insights"

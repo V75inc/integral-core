@@ -103,6 +103,7 @@ async def test_real_optional_provider_chat_with_explicit_review(
     authenticated_client, test_user, second_user, tmp_path, monkeypatch
 ):
     import json
+
     from app.services import chat_threads, native_app_notices, synergy_observer
     from app.services.synergy_provider import PROVIDER
     from tests import test_workspace_feature as fixture
@@ -234,11 +235,11 @@ async def test_real_optional_provider_chat_with_explicit_review(
     )
     try:
         await rehydrate_all_installed_bundles()
-        from app.services.synergy_provider import read_scope, factory
-        from app.services.permissions import can_view_track
-        from app.services.hooks.registry import ToolContext
-        from app.services.resource_location import locate_resource
         from app.models.nodes import App, EntryType, Track
+        from app.services.hooks.registry import ToolContext
+        from app.services.permissions import can_view_track
+        from app.services.resource_location import locate_resource
+        from app.services.synergy_provider import factory, read_scope
 
         assert await feature.lifecycle.setup(ws, app, "synergy") == identity
         assert read_scope(identity)

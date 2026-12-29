@@ -510,7 +510,9 @@ async def _refresh_optional_feature_setup(app_node):
     try:
         await refresh_host(app_node.workspace_id, app_node.id)
     except Exception:
-        logger.exception("Optional feature setup reconciliation failed for %s", app_node.id)
+        logger.exception(
+            "Optional feature setup reconciliation failed for %s", app_node.id
+        )
 
 
 async def _activate_with_profile_drafts(app_node, canonical, *, definition=None):

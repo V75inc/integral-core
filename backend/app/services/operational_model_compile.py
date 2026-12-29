@@ -4648,7 +4648,8 @@ def _compile_canonical_manifest(
 
             try:
                 workspace_features = [
-                    item.model_dump() for item in feature_declarations({"app": app_node})
+                    item.model_dump()
+                    for item in feature_declarations({"app": app_node})
                 ]
             except ValueError as exc:
                 raise OperationalModelValidationError(

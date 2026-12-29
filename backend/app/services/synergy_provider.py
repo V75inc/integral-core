@@ -40,6 +40,7 @@ class Scope(BaseModel):
 
 
 def read_scope(admission: ProviderAdmission):
+    """Load the signed scope for this exact installation, when still current."""
     from app.services.operational_model_signature import verify_bundle_signature
 
     base = os.environ.get("INTEGRAL_SYNERGY_SCOPE_DIR")
@@ -82,14 +83,15 @@ def read_scope(admission: ProviderAdmission):
 
 
 async def factory(admission: ProviderAdmission):
+    """Build the reviewed observer, but never activate it from package data."""
+    from app.models.nodes import App, EntryType, Track
     from app.services import native_app_notices as notices
     from app.services import synergy_observer as observer
     from app.services.hooks.registry import ToolContext
+    from app.services.operational_model_signature import compute_bundle_payload
     from app.services.permissions import can_view_track, get_user_node
     from app.services.resource_location import locate_resource
     from app.services.synergy_workspace import Workspace
-    from app.services.operational_model_signature import compute_bundle_payload
-    from app.models.nodes import App, EntryType, Track
 
     if admission.provider != PROVIDER:
         return None

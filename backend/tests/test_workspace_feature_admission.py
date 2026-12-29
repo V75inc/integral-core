@@ -68,7 +68,9 @@ def installation(monkeypatch):
     )
     monkeypatch.setattr(admission, "require_installed_app_entitlement", AsyncMock())
     monkeypatch.setattr(admission, "assert_library_artifact_trusted", Mock())
-    monkeypatch.setattr(admission, "_has_current_local_signature", Mock(return_value=True))
+    monkeypatch.setattr(
+        admission, "_has_current_local_signature", Mock(return_value=True)
+    )
     return app_fields, definition, node, library
 
 

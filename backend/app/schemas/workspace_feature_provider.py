@@ -19,13 +19,14 @@ class WorkspaceFeatureDeclaration(BaseModel):
 
     @field_validator("version", mode="before")
     @classmethod
-    def require_integer_version(cls, value):
+    def require_integer_version(cls, value) -> int:
         if type(value) is not int:
             raise ValueError("Feature provider version must be an integer")
         return value
 
 
 def feature_declarations(manifest: dict) -> tuple[WorkspaceFeatureDeclaration, ...]:
+    """Return bounded inert declarations without granting any authority."""
     app = manifest.get("app", {})
     if not isinstance(app, dict):
         raise ValueError("Invalid App feature declarations")

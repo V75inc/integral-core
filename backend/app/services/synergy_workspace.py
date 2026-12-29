@@ -16,12 +16,12 @@ from app.api.errors import (
 from app.models.nodes import App
 from app.modules.synergy import Policy, choose_channel
 from app.services import native_app_notices as notices
+from app.services import workspace_feature_lifecycle as feature_lifecycle
 from app.services.app_lifecycle import update_app_settings
 from app.services.authorization_scope import authorization_scope
 from app.services.hooks.registry import unregister_bundle_registrations
 from app.services.permissions import get_user_node
 from app.services.workspace_feature_admission import ProviderAdmission
-from app.services import workspace_feature_lifecycle as feature_lifecycle
 from app.services.workspace_feature_lifecycle import ReviewedScope
 from app.services.workspace_permissions import can_access_workspace
 
