@@ -6,6 +6,11 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Configure Synergy relationships through a signed workspace definition.
+  Field and Chat use the configured labels. The same authorized observer
+  connects measured requests and offers or qualitative observations and
+  references. Existing signed presets remain compatible.
+
 - Optionally discover typed needs connected to a reviewed resource goal.
   The Field shows open needs beside matched offers. Owners can revise a
   private target, coordinate or record an observation from Chat or the

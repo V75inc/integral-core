@@ -24,17 +24,23 @@ type Policy = {
   suggest: boolean; spare: number; inbox: boolean; chat: boolean; first: string;
   operation: string; execute: boolean; dry_run: boolean; external: boolean;
 };
+type PurposeLabels = {
+  title:string; left:string; right:string; pluralLeft:string; pluralRight:string;
+  unit:string|null; question:string; notation?:'plain'|'plural'|'suffix';
+};
 type Status = {
+  labels?:PurposeLabels;
   version: string; policy: Policy; owner: boolean; running: boolean; expires: number;
   linkedRequests?:boolean; vocabularyModel?: string; operations?: string[]; reviewer: string; actionsAllowed?: boolean; inboxAllowed?: boolean; chatOffer?: {title:string;consent:string}|null; status: null | { last: number; sweeps: number; route: string };
 };
 export type Suggestion = {
+  labels?:PurposeLabels; marker?:string|null; aliasReview?:boolean;
   purpose: string; reference?: string; requestTitle?:string;offerTitle?:string;message?:string;
   progress?:import('./FollowThrough').Progress;
-  request: string; offer: string; why: string; resource:string; requested: number; available: number; action: string; conversation?: string;
+  request: string; offer: string; why: string; resource:string; requested: number|null; available: number|null; action: string; conversation?: string;
 };
-export type Goal = {title:string;path:string};
-export type Gap = Pick<Suggestion,'request'|'requestTitle'|'requested'|'resource'>;
+export type Goal = {title:string;path:string;labels?:PurposeLabels};
+export type Gap = Pick<Suggestion,'marker'|'request'|'requestTitle'|'requested'|'resource'>;
 type Field = {goal?:Goal;gaps?:Gap[];enabled: boolean; proposal?: null | Suggestion; others?: Suggestion[]};
 
 function Hint({children}: {children: ReactNode}) {
@@ -78,8 +84,7 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
     } catch {setError('Could not confirm these settings. Reopen Synergy to check the current permissions and version.');}
     finally{setBusy(false);}
   }
-  const workshop = draft?.purpose === 'workshop.v1';
-  const equipment = draft?.purpose === 'operations.v1';
+  const labels = snapshot?.labels;
   const missing=draft?.enabled && !(draft.needs && draft.offers && draft.suggest);
   return <Modal open onClose={close} title="Synergy" titleIcon={<Network size={17}/>}>
     <Modal.Body>
@@ -88,14 +93,14 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
       {draft && snapshot && <>
         <Surface tone="panel-2" radius="card" padding="md" className="space-y-1">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <Text variant="heading-sm">{workshop ? 'Connect workshops with volunteer skills' : equipment ? 'Match equipment requests to loans' : 'Connect resource needs and offers'}</Text>
+            <Text variant="heading-sm">{labels?.title ?? 'Connect related records'}</Text>
             <Text variant="label" tone="muted">
               {snapshot.running?(snapshot.status?'Enabled':'Awaiting first check'):snapshot.policy.enabled?'Paused':'Off'}
             </Text>
           </div>
           {snapshot.vocabularyModel
             ? <Hint>DeepSeek V4.1 Flash on Ollama Cloud compares approved public terms only. Private records stay here. Suggestions require your review.</Hint>
-            : <Hint>Check new records every minute. Suggestions stay in this workspace. A private hold needs your approval.</Hint>}
+            : <Hint>Check new records every minute. Suggestions stay in this workspace. {snapshot.operations?.includes('reserve') && 'A private hold needs your approval.'}</Hint>}
           <Toggle checked={draft.enabled} disabled={!snapshot.owner && !snapshot.policy.enabled}
             onChange={enabled=>edit({enabled,...(!enabled?{execute:false,dry_run:true,inbox:false,chat:false}:{})})}>Enable Synergy</Toggle>
           {snapshot.status && <Hint>Last completed check · {new Date(snapshot.status.last*1000).toLocaleTimeString()} · {snapshot.status.sweeps} {snapshot.status.sweeps===1?'scan':'scans'}</Hint>}
@@ -104,14 +109,14 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
         <section>
           <Text variant="heading-sm">What should Synergy watch?</Text>
           <Hint>{snapshot.reviewer} · Review expires {new Date(snapshot.expires*1000).toLocaleString()}.</Hint>
-          {snapshot.linkedRequests && <Hint>Follow requests and offers linked to the approved goal. Each check covers up to 8 needs among 25 linked entries.</Hint>}
+          {snapshot.linkedRequests && <Hint>Each check covers up to 8 {labels?.pluralLeft ?? 'sources'} among 25 entries linked to the approved goal.</Hint>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
-            <Toggle checked={draft.needs} onChange={needs=>edit({needs})}>Read requests</Toggle>
-            <Toggle checked={draft.offers} onChange={offers=>edit({offers})}>{equipment ? 'Read loans' : 'Read offers'}</Toggle>
+            <Toggle checked={draft.needs} onChange={needs=>edit({needs})}>Read {labels?.pluralLeft ?? 'requests'}</Toggle>
+            <Toggle checked={draft.offers} onChange={offers=>edit({offers})}>Read {labels?.pluralRight ?? 'offers'}</Toggle>
           </div>
           <Toggle checked={draft.suggest} onChange={suggest=>edit({suggest})}>Show permitted suggestions in the Field</Toggle>
-          <AppSelect variant="field" aria-label="Match threshold" value={String(draft.spare)} onValueChange={v=>edit({spare:Number(v)})}
-            options={[{value:'0',label:'Cover the requested quantity'},{value:'1',label:'Keep at least one spare'},{value:'2',label:'Keep at least two spare'}]}/>
+          {labels?.unit !== null && <AppSelect variant="field" aria-label="Match threshold" value={String(draft.spare)} onValueChange={v=>edit({spare:Number(v)})}
+            options={[{value:'0',label:'Cover the requested quantity'},{value:'1',label:'Keep at least one spare'},{value:'2',label:'Keep at least two spare'}]}/>}
         </section>
         <section>
           <Text variant="heading-sm">Where should I hear about it?</Text>

@@ -102,7 +102,15 @@ async def test_signed_optional_app_install_discovery_does_not_create_activation(
 
 @pytest.mark.parametrize(
     "purpose",
-    ["operations.v1", "workshop.v1", "resources.v1", "public-terms", "guyana"],
+    [
+        "operations.v1",
+        "workshop.v1",
+        "resources.v1",
+        "public-terms",
+        "guyana",
+        "network.v1",
+        "archives.v1",
+    ],
 )
 async def test_real_optional_provider_chat_with_explicit_review(
     authenticated_client,
@@ -121,11 +129,13 @@ async def test_real_optional_provider_chat_with_explicit_review(
     from app.services.synergy_provider import PROVIDER
     from tests import test_workspace_feature as fixture
     from tests import test_workspace_observer as f
+    from tests.fixtures import synergy_configured
     from tests.test_native_notice import enable
     from tests.test_synergy_insights import attach
 
-    guyana = purpose == "guyana"
-    if guyana:
+    configured = purpose if purpose in {"network.v1", "archives.v1"} else None
+    guyana = purpose in {"guyana", "network.v1"}
+    if purpose == "guyana":
         purpose = "resources.v1"
     catalog = purpose == "public-terms"
     calls = []
@@ -216,6 +226,8 @@ async def test_real_optional_provider_chat_with_explicit_review(
         from tests.fixtures.synergy_guyana import prepare
 
         g, publish_new = await prepare(c, fixture_m, goal)
+    elif configured:
+        g, publish_new = await synergy_configured.prepare(c, fixture_m, goal)
     elif purpose != "operations.v1":
         from app.models.edges import COLLABORATES_ON, IS_MEMBER_OF
         from app.models.nodes import Track
@@ -268,6 +280,12 @@ async def test_real_optional_provider_chat_with_explicit_review(
             purpose=purpose,
             linked_requests=True,
             private_operations=["reserve", "flag"],
+        )
+    if configured:
+        scope.update(
+            purpose=g.purpose,
+            relation=synergy_configured.profile(configured),
+            linked_requests=True,
         )
     if catalog:
         scope.update(public_alias_review=vocab.MODEL, aliases=labels)
@@ -363,6 +381,11 @@ async def test_real_optional_provider_chat_with_explicit_review(
             from tests.fixtures.synergy_guyana import check
 
             await check(c, second_user_client, g, thread, url, publish_new)
+            return
+        if configured:
+            await synergy_configured.check(
+                c, second_user_client, g, thread, url, publish_new
+            )
             return
         if extra:
             await check_actions(

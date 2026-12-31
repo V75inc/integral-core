@@ -31,7 +31,8 @@ surfaces.
 
 The optional **Synergy** workspace feature is off until explicitly enabled.
 The workspace owner opens **Workspace Settings → Synergy** and checks the
-reviewer, read sources, Field visibility, minimum spare capacity and channels.
+reviewer, read sources, Field visibility and channels. Measured relationships
+also have a minimum spare capacity.
 Chat requires agreement to the named conversation. Until permission to retain
 notice existence is granted, no interruption is allowed. Chat and Inbox share
 one initial claim per request and recipient. An ambiguous send never switches
@@ -47,6 +48,9 @@ scope and sender documents see the executable fixture in
 `backend/tests/contract/test_synergy_signed_optional_install.py`. The signed
 documents must agree on the purpose, owner, actor, objective, Tracks and expiry.
 
+The following existing signed presets remain supported. New purposes use
+the relationship contract below and do not require adding a preset.
+
 | Purpose | Common goal field | Need and offer fields | Quantity |
 |---|---|---|---|
 | `operations.v1` (default) | `dispatch` | `equipment_needed`, `equipment_available` | items |
@@ -56,8 +60,9 @@ documents must agree on the purpose, owner, actor, objective, Tracks and expiry.
 Each installation has one purpose, a private Track pair, one pinned objective
 and an `anchor` request with up to three `additional_requests`. Separate
 workspaces can run different purposes concurrently. Entries must share the
-objective through authorized Insights relationships and have positive integral
-`units`. An operator can sign up to 32 direct `aliases`, for example mapping
+objective through authorized Insights relationships. These three presets use
+positive integral `units`. For these presets an operator can sign up to 32
+direct `aliases`, for example mapping
 “HTML tutor” to “HTML mentor”. Chains and cycles are rejected. An expression
 of interest cannot stand in for an offer. Matching uses typed data and
 explicit equivalence by default. Inference is off unless both grants below agree.
@@ -72,11 +77,64 @@ objective. The pinned anchors come first, followed by typed needs in Entry ID
 order, up to eight requests total. The public vocabulary option is incompatible
 with this scope. Track membership alone cannot activate discovery.
 
+### Configure another purpose
+
+The operator includes a distinct versioned `purpose`, `linked_requests: true`
+and a declarative `relation` in the existing signed `scope.json`. The same
+purpose ID belongs in the sender approval. Use lower-case identifiers such as
+`archives.v1`. The example below is only the purpose-specific fragment. It
+cannot activate a workspace by itself.
+
+```json
+{
+  "purpose": "archives.v1",
+  "linked_requests": true,
+  "relation": {
+    "title": "Connect field notes with the local archive",
+    "left": {"label":"Observation","plural":"observations","field":"@body","context":"district"},
+    "right": {"label":"Reference","plural":"references","field":"@title","context":"collection_area"},
+    "question": "Compare the two dates and locations before drawing a conclusion.",
+    "concepts": [
+      {"label":"Shoreline change","left":["shifting shoreline"],"right":["coastline survey"],"exclude":["cancelled"]}
+    ]
+  }
+}
+```
+
+- Each side maps one already reviewed private Track and Entry type. The
+  existing wire names `needs` and `offers` identify the left and right inputs.
+  Use a custom field name on each side for exact equality. For a title or
+  body, supply approved literal phrases on both sides of each concept.
+  An optional context field on each side must match exactly. When both are
+  omitted, the shared objective supplies the context.
+- The local matcher folds case and normalizes Unicode. It accepts up to
+  20 concepts with up to 12 phrases per list. A concept with an excluded
+  phrase is ineligible. No match, multiple concepts or text over 8,192
+  characters produce no suggestion. This is explicit vocabulary matching.
+  It cannot infer arbitrary intent or understand every negation.
+- Omit amounts for a qualitative relationship. The Field then shows the
+  original sources and any unpaired observations. There is no spare
+  threshold or quantity progress. For capacity matching, provide each
+  side's `amount` field and one shared `unit`. Both amounts must be positive
+  integers. The second must cover the first plus any required spare.
+- A signed label and optional local marker identify the result. Only the
+  relevant marker and presentation labels reach the projection. The signed
+  vocabulary, selector rules and raw bodies stay out of the projection.
+  Private source links are rechecked on access.
+- No executable expressions, external model or alias review are admitted
+  for a custom relation. No profile adds a grant. Only exact measured
+  records can qualify for a separately authorized private hold. Owners
+  still approve it. Changing the signed definition requires renewed review
+  and activation. Disable before replacing the approved bundle.
+- The same 25 linked entry and eight primary record bounds apply. See
+  [the reproducible examples](../developer/synergy-guyana.md) for two
+  different domains in the same test runner.
+
 ### Inspect connections
 
 Open **Apps → Synergy → Home**. The Field replaces the generic track shortcuts
 on this App's Home. The workspace overview neither fetches nor renders it.
-Select a request, an offer or a dashed suggestion to inspect the reason and
+Select either source or a dashed suggestion to inspect the reason and
 follow the source links. **List** presents the same evidence in reading order.
 **Show on map** returns keyboard focus to that connection. **App details**
 opens the native track and administration controls.
@@ -93,7 +151,7 @@ entry is outside the loaded pages, follow its authorized source link.
 
 This layout uses the existing feed and the same permission-checked Synergy
 projection. It does not grant Synergy permission to read other Tracks or
-send the feed to a model. The Field displays one current suggestion per visible request. A suggested
+send the feed to a model. The Field displays one current suggestion per visible primary record. A suggested
 connection does not reserve resources or establish an agreement. Chat and
 Inbox deliver notifications under the configured policy. Visiting the Field
 never sends another notification. Only the recipient sees **Open in Chat**, and only when an exact
@@ -104,12 +162,12 @@ times. Denial stops polling until the Field is reopened or refreshed.
 ### Follow a goal
 
 With linked discovery enabled, the Field centers on the approved objective.
-Select the center for an overview. A dashed offer marker identifies a
-possible match. An **Open need** has no current suggestion the viewer can
+Select the center for an overview. A dashed marker identifies a
+possible match. An **Open need** or **Unpaired** observation has no current suggestion the viewer can
 see in this window. **Focus feed** limits the loaded entries to the selected
 sources. **Show all entries** restores them.
 
-The owner can **Revise need**, **Pass** or choose **I’ll coordinate** from
+For measured pairs, the owner can **Revise need**, **Pass** or choose **I’ll coordinate** from
 the live Chat notice or **Follow up** in the Field. **Record result** requires
 a quantity and a short observation. Reports and revisions are private to
 that owner and tied to the reviewed pair of source revisions. **Reopen**

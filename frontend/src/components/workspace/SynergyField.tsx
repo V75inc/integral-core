@@ -11,13 +11,13 @@ export type Focus = { pair: string; part: Part };
 
 
 function describe(item: Suggestion) {
-  const hours = item.purpose === 'workshop.v1';
-  const loan = item.purpose === 'operations.v1';
-  const resource = item.resource + (loan && item.requested !== 1 ? 's' : '');
-  const need = hours ? item.resource + ' · ' + item.requested + ' h' : item.requested + ' ' + resource;
-  const supply = item.available + (hours ? ' h' : '') + ' available';
-  const offered = loan ? 'Loan' : 'Offer';
-  return { need, supply, offered, request: 'Request · ' + need, offer: offered + ' · ' + supply };
+  const suffix = item.labels?.notation === 'suffix' ? ' ' + item.labels.unit : '';
+  const plural = item.labels?.notation === 'plural';
+  const resource = item.resource + (plural && item.requested !== 1 ? 's' : '');
+  const need = suffix ? item.resource + ' · ' + item.requested + suffix : item.requested + ' ' + resource;
+  const supply = item.available + suffix + ' available';
+  const offered = item.labels?.right ?? 'Offer';
+  return { need, supply, offered, request: (item.labels?.left ?? 'Request') + ' · ' + need, offer: offered + ' · ' + supply };
 }
 
 // Keep only a position in the previous browser entry. Never cache source text,
@@ -30,12 +30,9 @@ function Connection({ item, id, part, onExit }: {
 }) {
   const labels = describe(item);
   const heading = part === 'list' ? labels.need : part === 'match' ? 'Why these match' : labels[part];
-  const Icon = part === 'request' ? Search : part === 'offer' ? (item.purpose === 'operations.v1' ? Boxes : Users) : Sparkles;
+  const Icon = part === 'request' ? Search : part === 'offer' ? (item.labels?.notation === 'plural' ? Boxes : Users) : Sparkles;
   // The two amounts are already visible on the graph and the source links.
-  const explanation = item.why.includes('DeepSeek suggested') ?
-    'The listed equipment may cover this request. Confirm compatibility and availability with the stock team.' : item.why.replace(/^Suggested connection · \d+ available for \d+ requested\. /, '')
-    .replace('Check the source. Check the matching equipment and available quantity with the stock team before reserving anything.',
-      'Confirm the equipment and quantity with the stock team before reserving.');
+  const explanation = item.labels?.question ?? item.why;
   return (
     <article className="sf-detail">
       <div className="sf-summary">
@@ -59,7 +56,7 @@ function Connection({ item, id, part, onExit }: {
           </Link>
         ))}
       </div>
-      {item.why.includes('DeepSeek suggested') && <details className="sf-basis"><summary>Why this suggestion?</summary>{item.why}</details>}
+      {item.aliasReview && <details className="sf-basis"><summary>Why this suggestion?</summary>{item.why}</details>}
       <ReviewActions key={item.reference ?? item.action} id={id} item={item} />
     </article>
   );
@@ -82,15 +79,15 @@ function MapView({ items, active, part, select, compact }: {
   function node(item: Suggestion, index: number, kind: 'request' | 'offer', y: number) {
     const need = kind === 'request';
     const labels = describe(item);
-    const Glyph = need ? (item.resource.includes('barcode') ? ScanBarcode : Search)
-      : item.purpose === 'operations.v1' ? Boxes : Users;
+    const Glyph = need ? (item.marker === 'scan' ? ScanBarcode : Search)
+      : item.labels?.notation === 'plural' ? Boxes : Users;
     const linked = current?.[kind] === item[kind];
     return (
       <button type="button" key={item[kind]} className={`sf-node sf-${kind}`} data-linked={linked}
         style={{ top: y }} aria-pressed={linked && part === kind} aria-label={labels[kind]}
         onClick={() => select(index, !compact && linked && part === kind ? 'match' : kind)}>
         <span className="sf-orb"><Glyph size={25} strokeWidth={1.7} aria-hidden /></span>
-        <span className="sf-node-label"><span>{need ? 'Request' : labels.offered}</span>
+        <span className="sf-node-label"><span>{need ? (item.labels?.left ?? 'Request') : labels.offered}</span>
           <strong>{need ? labels.need : labels.supply}</strong>
         </span>
       </button>

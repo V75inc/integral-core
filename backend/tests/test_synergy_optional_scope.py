@@ -1,3 +1,5 @@
+"""Verify the signed workspace scope and opt-in policy."""
+
 import time
 from dataclasses import replace
 from types import SimpleNamespace
@@ -13,6 +15,7 @@ from app.services.workspace_feature_admission import ProviderAdmission, Reviewed
 
 @pytest.mark.asyncio
 async def test_optional_review_matches_current_durable_policy_and_consent(monkeypatch):
+    """Recheck admission, member consent and active version together."""
     policy = Policy(enabled=True, chat=True, needs=True, offers=True, suggest=True)
     g = Grant(
         workspace="w",
@@ -115,6 +118,8 @@ async def test_optional_review_matches_current_durable_policy_and_consent(monkey
         {"aliases": {"a": "b", "b": "a"}},
         {"aliases": {"a": " a"}},
         {"purpose": "unknown"},
+        {"purpose": "new.v1"},
+        {"purpose": "operations.v1", "relation": {}},
         {"external": True},
     ],
 )
@@ -122,26 +127,65 @@ def test_invalid_signed_plan(changes):
     """Reject unsafe or ambiguous customizations before starting any observer."""
     from app.services.synergy_provider import Scope
 
-    plan = dict(
-        workspace="w",
-        app="a",
-        owner="owner",
-        actor="actor",
-        actor_revision="1",
-        artifact="signed",
-        definition="v1",
-        needs="n",
-        offers="o",
-        need_type="nt",
-        offer_type="ot",
-        objective="obj",
-        objective_revision="1",
-        anchor="first",
-        chat_thread="t",
-        chat_title="Private",
-        expires=time.time() + 100,
-    )
+    plan = {
+        "workspace": "w",
+        "app": "a",
+        "owner": "owner",
+        "actor": "actor",
+        "actor_revision": "1",
+        "artifact": "signed",
+        "definition": "v1",
+        "needs": "n",
+        "offers": "o",
+        "need_type": "nt",
+        "offer_type": "ot",
+        "objective": "obj",
+        "objective_revision": "1",
+        "anchor": "first",
+        "chat_thread": "t",
+        "chat_title": "Private",
+        "expires": time.time() + 100,
+    }
     valid = Scope.model_validate(plan)
     assert valid.private_operations == [] and valid.additional_requests == []
     with pytest.raises(ValueError):
         Scope.model_validate({**plan, **changes})
+
+
+def test_custom_plan_has_no_implicit_authority():
+    """A signed relation cannot select a remote model, new tools or unsupported scopes."""
+    from app.services.synergy_provider import Scope
+    from tests.fixtures.synergy_configured import profile
+
+    plan = {
+        "workspace": "w",
+        "app": "a",
+        "owner": "o",
+        "actor": "agent",
+        "actor_revision": "1",
+        "artifact": "signed",
+        "definition": "v1",
+        "needs": "n",
+        "offers": "r",
+        "need_type": "nt",
+        "offer_type": "rt",
+        "objective": "obj",
+        "objective_revision": "1",
+        "anchor": "first",
+        "chat_thread": "thread",
+        "chat_title": "Private",
+        "expires": time.time() + 100,
+        "linked_requests": True,
+        "purpose": "archives.v1",
+        "relation": profile("archives.v1"),
+    }
+    assert Scope.model_validate(plan).private_operations == []
+    for change in [
+        {"linked_requests": False},
+        {"purpose": "resources.v1"},
+        {"public_alias_review": "deepseek-v4.1-flash", "aliases": {"a": "b"}},
+        {"aliases": {"a": "b"}},
+        {"private_operations": ["reserve"]},
+    ]:
+        with pytest.raises(ValueError):
+            Scope.model_validate({**plan, **change})

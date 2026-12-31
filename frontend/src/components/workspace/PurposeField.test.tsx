@@ -67,3 +67,21 @@ describe('Purpose Field', () => {
     expect(screen.getByText(/1 still needed/)).toBeTruthy();
   });
 });
+
+it('renders a qualitative connection without resource or quantity assumptions', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  const labels={title:'Relate observations to the archive',left:'Observation',right:'Reference',
+    pluralLeft:'observations',pluralRight:'references',unit:null,question:'Compare dates and locations.'};
+  const item={...match,purpose:'archives.v1',labels,resource:'Shoreline change',requested:null,
+    available:null,requestTitle:'Field notes',offerTitle:'Coastline survey',why:'Compare dates and locations.'};
+  const root=render(<MemoryRouter>
+    <PurposeField id="workspace" compact goal={{title:'Coastal history',path:'/goal',labels}}
+      items={[item]} list={false} gaps={[]} focus={{pair:identity(item),part:'offer'}}
+      select={vi.fn()} onExit={vi.fn()} setList={vi.fn()} />
+  </MemoryRouter>);
+  expect(screen.getByRole('link',{name:'Observation'}).getAttribute('href')).toBe(item.request);
+  expect(screen.getByRole('link',{name:'Reference'}).getAttribute('href')).toBe(item.offer);
+  expect(screen.getByText(labels.question)).toBeTruthy();
+  expect(root.container.querySelector('.sf-constellation')?.getAttribute('data-sparse')).toBe('true');
+  expect(root.container.innerHTML).not.toMatch(/null offered|needed|Open need|Follow up|>Request |\bOffer\b/);
+});

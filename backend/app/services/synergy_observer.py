@@ -13,7 +13,16 @@ from jvspatial.core.context import get_default_context
 from app.agentive.services import work_execution, work_items
 from app.middleware.permissions_cache import isolated_permissions_cache
 from app.models.nodes import App, Track
-from app.modules.synergy import PURPOSES, Evidence, Policy, action, fits
+from app.modules.synergy import (
+    PURPOSE_PATTERN,
+    PURPOSES,
+    Policy,
+    Purpose,
+    action,
+    fits,
+    observe_input,
+)
+from app.modules.synergy_presets import LINKED_PRESETS
 from app.services import native_app_notices as notices
 from app.services import synergy_vocabulary as vocab
 from app.services.app_graph import create_notification_once
@@ -47,7 +56,7 @@ SCHEMA = {
     "properties": {
         "policy": {"type": "object"},
         "synergy_enabled": {"type": "boolean", "default": False},
-        "purpose": {"type": "string", "enum": list(PURPOSES)},
+        "purpose": {"type": "string", "pattern": PURPOSE_PATTERN},
     },
     "additionalProperties": False,
 }
@@ -83,6 +92,7 @@ class Grant:
     operations: tuple[str, ...] = ()
     anchors: tuple[str, ...] = ()
     linked_requests: bool = False
+    relation: Purpose | None = None
     aliases: tuple[tuple[str, str], ...] = ()
     vocabulary_model: str = ""
     notice: notices.Authority | None = None
@@ -90,6 +100,11 @@ class Grant:
     objective: str = ""
     objective_revision: str = ""
     authority_check: Callable[..., Awaitable[bool]] | None = None
+
+    @property
+    def spec(self):
+        """Resolve the installed contract without changing a global registry."""
+        return self.relation or PURPOSES[self.purpose]
 
 
 class ReviewReceipt(Object):
@@ -134,7 +149,21 @@ def install(grant: Grant):
                 not grant.authority_check
                 or not grant.anchors
                 or grant.vocabulary_model
-                or grant.purpose != "resources.v1"
+                or (not grant.relation and grant.purpose not in LINKED_PRESETS)
+            )
+        )
+        or (
+            grant.relation
+            and (
+                not grant.linked_requests
+                or grant.aliases
+                or not grant.notice
+                or not grant.notice.valid(grant)
+                or (policy and policy.spare and not grant.relation.unit)
+                or (
+                    "reserve" in grant.operations
+                    and (not grant.relation.unit or grant.relation.concepts)
+                )
             )
         )
         or len(grant.anchors) > 4
@@ -189,6 +218,7 @@ def _register(grant):
                 "operations",
                 "anchors",
                 "linked_requests",
+                "relation",
                 "aliases",
                 "vocabulary_model",
                 "objective",
@@ -198,7 +228,8 @@ def _register(grant):
         or g.needs == g.offers
         or g.write_to != g.needs
         or g.need_type == g.offer_type
-        or g.purpose not in PURPOSES
+        or ((g.purpose in PURPOSES) == (g.relation is not None))
+        or (g.relation and (not g.policy or not g.authority_check))
     ):
         raise ValueError("Invalid workspace grant")
     common = {"agent_callable": False, "output_schema": {"type": "object"}}
@@ -304,12 +335,7 @@ async def active(g):
 
 def fact(g, entry, role):
     """Read only typed fields from the explicitly selected private Track."""
-    p = PURPOSES[g.purpose]
-    track, kind, key = (
-        (g.needs, g.need_type, p.needs)
-        if role == "need"
-        else (g.offers, g.offer_type, p.offers)
-    )
+    track, kind = (g.needs, g.need_type) if role == "need" else (g.offers, g.offer_type)
     if (
         not entry
         or entry.track_id != track
@@ -317,27 +343,17 @@ def fact(g, entry, role):
         or entry.status != "active"
     ):
         return None
-    data = entry.custom_fields or {}
-    goal, resource, units = data.get(p.goal), data.get(key), data.get("units")
-    if not all(
-        type(x) is str and 1 <= len(x) <= 64 and x.strip() == x
-        for x in (goal, resource)
-    ):
-        return None
-    if type(units) is not int or not 1 <= units <= 1000000:
-        return None
-    aliases = dict(g.aliases)
-    # In model-reviewed scopes, only offers can use a candidate synonym.
-    if g.vocabulary_model and role == "need":
-        aliases = {}
-    return Evidence(
-        entry.id,
-        f"{entry.record_revision}@{entry.updated_at}",
+    return observe_input(
+        g.spec,
         role,
-        goal,
-        aliases.get(resource, resource),
-        units,
-        resource if g.vocabulary_model and resource in aliases else "",
+        identity=entry.id,
+        revision=f"{entry.record_revision}@{entry.updated_at}",
+        objective=g.objective,
+        fields=entry.custom_fields or {},
+        title=getattr(entry, "title", ""),
+        body=getattr(entry, "body", ""),
+        aliases={} if g.vocabulary_model and role == "need" else dict(g.aliases),
+        review_alias=bool(g.vocabulary_model),
     )
 
 
@@ -812,11 +828,15 @@ async def _project(payload, ctx, *, expected=None):
                 and (await shared_context(payload, actor))["common"]
             ):
                 continue
-        why = f"Suggested connection · {b.units} available for {a.units} requested. "
+        why = (
+            f"Suggested connection · {b.units} available for {a.units} requested. "
+            if a.measured
+            else f"Possible connection · {a.resource}. "
+        )
         if b.alias:
             why += f"DeepSeek suggested that “{b.alias}” means “{a.resource}”. Check the source. "
         return {
-            FIELDS[0]: why + PURPOSES[g.purpose].question,
+            FIELDS[0]: why + g.spec.question,
             FIELDS[1]: entry_path(b.id, g.offers),
         }
     return EMPTY.copy()
@@ -883,6 +903,9 @@ async def view(g, anchor, user, expected=None, *, include_chat=False):
             return None
         result = {
             "purpose": g.purpose,
+            "labels": g.spec.display(),
+            "marker": g.spec.marker(a.resource),
+            "aliasReview": bool(b.alias),
             "why": current[FIELDS[0]],
             "request": entry_path(anchor, g.needs),
             "offer": current[FIELDS[1]],
@@ -908,6 +931,6 @@ async def view(g, anchor, user, expected=None, *, include_chat=False):
                     g, user, claim.message_id, row.id
                 )
                 if thread:
-                    result["conversation"] = thread
+                    result.update(conversation=thread, message=claim.message_id)
         return result
     return None

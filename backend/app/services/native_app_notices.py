@@ -289,6 +289,8 @@ async def resolve(user, ws, tid, mid):
     if not proposal:
         return None
     result = {"sender": sender, "reason": proposal["why"], "link": proposal["offer"]}
+    if g.relation:
+        result["linkLabel"] = "Review " + g.spec.right.label.lower()
     if g.linked_requests and proposal.get("progress"):
         result.update(
             workspace=g.workspace,

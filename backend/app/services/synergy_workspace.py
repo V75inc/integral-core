@@ -209,6 +209,7 @@ class Workspace:
         if (
             not policy.enabled
             or policy.purpose != g.purpose
+            or (policy.spare and not g.spec.unit)
             or not await valid_actor(g)
         ):
             return
@@ -272,6 +273,7 @@ class Workspace:
                     policy = Policy.model_validate(update["policy"])
                     if (
                         policy.purpose != g.purpose
+                        or (policy.spare and not g.spec.unit)
                         or (
                             policy.chat
                             and (
@@ -392,6 +394,7 @@ class Workspace:
                     else None
                 ),
                 "linkedRequests": g.linked_requests,
+                "labels": g.spec.display(),
                 "running": running,
                 "status": status,
                 "reviewer": published.get("name") or "Scoped reviewer",

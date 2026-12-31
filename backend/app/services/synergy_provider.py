@@ -12,6 +12,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.modules.synergy import PURPOSES, Purpose, PurposeId
+from app.modules.synergy_presets import DEFAULT, LINKED_PRESETS
 from app.services.workspace_feature_admission import ProviderAdmission, ReviewedProvider
 
 PROVIDER = ReviewedProvider("synergy-observer", "synergy")
@@ -34,7 +36,8 @@ class Scope(BaseModel):
     objective: str
     objective_revision: str
     anchor: str = Field(min_length=1, max_length=128)
-    purpose: Literal["operations.v1", "workshop.v1", "resources.v1"] = "operations.v1"
+    purpose: PurposeId = DEFAULT
+    relation: Purpose | None = None
     linked_requests: bool = False
     additional_requests: list[str] = Field(default_factory=list, max_length=3)
     private_operations: list[Literal["flag", "reserve"]] = Field(
@@ -57,10 +60,25 @@ class Scope(BaseModel):
             or len(set(self.private_operations)) != len(self.private_operations)
         ):
             raise ValueError("Repeated or invalid scope")
-        if self.linked_requests and (
-            self.public_alias_review or self.purpose != "resources.v1"
+        if (self.purpose in PURPOSES) == (self.relation is not None):
+            raise ValueError(
+                "Use a known preset or a distinct signed purpose definition"
+            )
+        if self.relation:
+            # Custom policies are local. A textual association can never reserve
+            # anything and no user data can be promoted to the public term lane.
+            if self.public_alias_review or self.aliases or not self.linked_requests:
+                raise ValueError(
+                    "Configured relationships require local linked evidence"
+                )
+            if "reserve" in self.private_operations and (
+                not self.relation.unit or self.relation.concepts
+            ):
+                raise ValueError("Reservations require exact, measured records")
+        elif self.linked_requests and (
+            self.public_alias_review or self.purpose not in LINKED_PRESETS
         ):
-            raise ValueError("Linked discovery requires a local resources scope")
+            raise ValueError("This legacy preset does not support discovery")
         if self.public_alias_review and (
             not 1 <= len(self.aliases) <= 2 or self.private_operations
         ):
@@ -151,6 +169,7 @@ async def factory(admission: ProviderAdmission):
         slug=PROVIDER.package,
         principal=scope.owner,
         purpose=scope.purpose,
+        relation=scope.relation,
         anchors=(scope.anchor, *scope.additional_requests),
         linked_requests=scope.linked_requests,
         aliases=tuple(sorted(scope.aliases.items())),

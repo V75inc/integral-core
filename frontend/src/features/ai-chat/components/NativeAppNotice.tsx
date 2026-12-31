@@ -5,7 +5,7 @@ import apiClient from "../../../api/client";
 import {Text, Surface} from "../../../ui";
 import {Button} from "../../../components/ui";
 
-type Notice = {sender:string;reason:string;link:string;workspace?:string;progress?:Progress;resource?:string;available?:number};
+type Notice = {sender:string;reason:string;link:string;linkLabel?:string;workspace?:string;progress?:Progress;resource?:string;available?:number};
 
 async function check(path:string,signal?:AbortSignal) {
   const {data}=await apiClient.get<{notice:Notice|null}>(path,{signal,timeout:4000,headers:{"Cache-Control":"no-store"}});
@@ -95,7 +95,7 @@ export function NativeAppNotice({thread,message}:{thread:string;message:string})
         if(document.hidden || clicked!==revision.current)return;
         if(next && next.link===live.link && /^\/tracks\/[^/?#]+\?entry=/.test(next.link))nav(next.link);
         else setLive(null);
-      }}>Review offer</Button>
+      }}>{live.linkLabel ?? 'Review offer'}</Button>
     </Surface>
   </section>;
 }

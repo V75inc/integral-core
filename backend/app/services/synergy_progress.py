@@ -65,7 +65,7 @@ async def describe(g, ctx, row, a, b, user, *, entries=None):
         raise ResourceConflictError(message="Evidence changed")
     out = {"requestTitle": need.title[:120], "offerTitle": offer.title[:120]}
     target = a.units
-    if user == g.principal and g.authority_check:
+    if a.measured and user == g.principal and g.authority_check:
         key = p._identifier(PersonalProgress, row.id, user)
         state = await fresh(PersonalProgress, key)
         if not state:
@@ -83,9 +83,11 @@ async def describe(g, ctx, row, a, b, user, *, entries=None):
             "recorded": state.recorded,
             "advice": interpret(state.stage, target, b.units, state.observed),
         }
+    where = f" in {a.goal}" if g.spec.left.context else ""
     out["why"] = (
-        f"{need.title[:120]} and {offer.title[:120]} both mention {a.resource.lower()} in {a.goal}."
-    )
+        f"{need.title[:120]} and {offer.title[:120]} share the topic {a.resource}{where}. "
+        + (g.spec.question if not a.measured else "")
+    ).strip()
     return out
 
 
@@ -140,9 +142,11 @@ async def landscape(g, user):
                 continue
             item = {
                 "purpose": g.purpose,
+                "labels": g.spec.display(),
                 "request": entry_path(a.id, g.needs),
                 "offer": entry_path(b.id, g.offers),
                 "resource": a.resource,
+                "marker": g.spec.marker(a.resource),
                 "requested": a.units,
                 "available": b.units,
                 "action": effect.state if user == g.principal else "none",
@@ -173,11 +177,16 @@ async def landscape(g, user):
                     "request": entry_path(anchor, g.needs),
                     "requestTitle": entries[anchor].title[:120],
                     "resource": a.resource,
+                    "marker": g.spec.marker(a.resource),
                     "requested": a.units,
                 }
             )
     return {
-        "goal": {"title": goal.title[:120], "path": entry_path(g.objective, g.offers)},
+        "goal": {
+            "title": goal.title[:120],
+            "path": entry_path(g.objective, g.offers),
+            "labels": g.spec.display(),
+        },
         "gaps": gaps,
         "proposal": items[0] if items else None,
         "others": items[1:],
@@ -214,6 +223,7 @@ async def record(host, user, payload):
         not host.admission
         or not g
         or not g.linked_requests
+        or not g.spec.unit
         or not g.authority_check
         or user != g.principal
     ):

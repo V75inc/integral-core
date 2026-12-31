@@ -33,9 +33,33 @@ npm run test:run
 
 The command creates a disposable loopback PostgreSQL cluster and stops it on exit. The signed optional-install case named `guyana` uses the seed and assertions in `backend/tests/fixtures/synergy_guyana.py`. It creates four needs before activation, then three offers and one previously unknown need. Check for three native App notices, two open needs, zero duplicate Inbox messages, a rejected outsider, conflict on stale revision, replay without a second write, and disappearance of the private observation after offer withdrawal. The browser tests in the same runner cover other workspaces. The Guyana fixture itself is a signed API and worker check.
 
+## Change the subject without changing the engine
+
+The same command also runs `network.v1` and `archives.v1`. Both create private
+Tracks directly from [the two JSON definitions](../../backend/tests/fixtures/synergy_profiles.json)
+and sign the same kinds of installation and scope. Neither needs a new
+identifier in the engine or a branch in Field rendering.
+
+- `network.v1` reproduces all five Guyana requests, including quantity checks,
+  three proposals, two open needs and private follow-through.
+- `archives.v1` relates the text of a coastal observation to an archive title
+  in the same area. A different area, an unlinked draft and a cancelled
+  survey produce no suggestion. A new 1890 survey produces one Chat notice,
+  one suggested reference and one unrelated observation still unpaired.
+  Removing that survey withdraws the live suggestion and Chat detail.
+- To reproduce a negative control, change the region of the new 1890 survey
+  to South in a disposable fixture. The positive assertion must fail because
+  the journal belongs to North. Restore the fixture before running the suite.
+  The pure evaluator tests also include a finding and a policy tied only by
+  their common objective and mapped field values.
+
+See [the operator contract](../platform/app-settings-ui.md#configure-another-purpose).
+This is a reviewed, bounded two-input system. The private vocabulary and
+workspace authority stay separate from the matching rules.
+
 ## Boundaries
 
-- Discovery is off by default. A signed `resources.v1` scope must explicitly include `linked_requests` and the reviewed objective revision. Both the reader and service identity need access. The pilot considers up to eight requests within a bounded neighborhood of 25 linked entries. A missing suggestion means no current match can be shown in that window.
+- Discovery is off by default. A signed `resources.v1` or `network.v1` scope must explicitly include `linked_requests` and the reviewed objective revision. Both the reader and service identity need access. The pilot considers up to eight requests within a bounded neighborhood of 25 linked entries. A missing suggestion means no current match can be shown in that window.
 - Matching uses typed goals, resource names, quantities and authorized shared context through Integral Insights. No outside source or hosted model runs in the Guyana case. A private owner decision can update guidance without changing either original entry. The review history is keyed to the exact proposal and principal.
 - The Field projects one qualifying offer per need. Do not infer that offered stock is allocated. Recheck common capacity before coordinating across several requests. Revisions and loss of access invalidate the live explanation. A previously delivered neutral Chat notice may remain.
 - This is a local qualification fixture. It grants no public posting, external communication or release authority.
