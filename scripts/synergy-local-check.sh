@@ -10,6 +10,8 @@ esac
 live=''
 if [[ "${2:-}" == --live-public-terms ]]; then
   live=deepseek-public-terms
+elif [[ "${2:-}" == --live-discovery ]]; then
+  live=purpose-deepseek
 elif [[ -n "${2:-}" ]]; then
   echo 'Unknown test option' >&2
   exit 2
@@ -48,11 +50,13 @@ export PGPASSWORD="$(cat "$pg/pw")"
 pg_ctl -D "$PGDATA" -l "$pg/server.log" -o "-c listen_addresses=127.0.0.1 -c unix_socket_directories='' -p $PGPORT -c jit=off" -w start
 trap 'pg_ctl -D "$PGDATA" -m fast -w stop; echo "Discard temporary cluster after review: $pg"' EXIT
 test "$(psql -XAt -d postgres -c 'SHOW data_directory')" = "$PGDATA"
-if [[ -n "$live" ]]; then
+if [[ "$live" == purpose-deepseek ]]; then
+  cases=(tests/contract/test_synergy_signed_optional_install.py -k discover-)
+elif [[ -n "$live" ]]; then
   cases=(tests/contract/test_synergy_signed_optional_install.py -k public-terms)
 else
   cases=(tests/contract/test_synergy_signed_optional_install.py tests/test_synergy_optional_scope.py
-    tests/test_synergy_rules.py tests/test_synergy_insights.py tests/test_synergy_vocabulary.py
+    tests/test_synergy_rules.py tests/test_synergy_discovery.py tests/test_synergy_insights.py tests/test_synergy_vocabulary.py
     tests/test_workspace_feature.py tests/test_native_notice.py tests/test_synergy_assessment.py
     tests/test_chat_committed_delivery.py tests/test_synergy_browser.py)
 fi

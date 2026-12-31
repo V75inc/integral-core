@@ -22,6 +22,7 @@ from app.modules.synergy import (
     fits,
     observe_input,
 )
+from app.modules.synergy_discovery import Discovery
 from app.modules.synergy_presets import LINKED_PRESETS
 from app.services import native_app_notices as notices
 from app.services import synergy_vocabulary as vocab
@@ -93,6 +94,7 @@ class Grant:
     anchors: tuple[str, ...] = ()
     linked_requests: bool = False
     relation: Purpose | None = None
+    discovery: Discovery | None = None
     aliases: tuple[tuple[str, str], ...] = ()
     vocabulary_model: str = ""
     notice: notices.Authority | None = None
@@ -133,6 +135,7 @@ class SynergyProposal(Object):
     related_revision: str
     objective: str = ""
     objective_revision: str = ""
+    snapshot: str = ""
     state: str = "suggested"
 
 
@@ -142,6 +145,11 @@ _grants: dict[tuple[str, str], Grant] = {}
 def install(grant: Grant):
     """Called during trusted workspace registration in each Core host process."""
     policy = grant.policy
+    if grant.discovery:
+        from app.services.synergy_discovery import authorized
+
+        if not authorized(grant, policy) or not grant.authority_check:
+            raise ValueError("Discovery was not approved")
     if (
         (
             grant.linked_requests
@@ -219,6 +227,7 @@ def _register(grant):
                 "anchors",
                 "linked_requests",
                 "relation",
+                "discovery",
                 "aliases",
                 "vocabulary_model",
                 "objective",
@@ -228,7 +237,8 @@ def _register(grant):
         or g.needs == g.offers
         or g.write_to != g.needs
         or g.need_type == g.offer_type
-        or ((g.purpose in PURPOSES) == (g.relation is not None))
+        or sum((g.purpose in PURPOSES, g.relation is not None, g.discovery is not None))
+        != 1
         or (g.relation and (not g.policy or not g.authority_check))
     ):
         raise ValueError("Invalid workspace grant")
@@ -375,7 +385,7 @@ async def current_goal(g, ctx):
     )
 
 
-def receipt(g, epoch, a, b):
+def receipt(g, epoch, a, b, *, snapshot=""):
     """Pin both source revisions without storing copies of their content."""
     return {
         "workspace_id": g.workspace,
@@ -384,6 +394,7 @@ def receipt(g, epoch, a, b):
         "epoch": epoch,
         "anchor_id": a.id,
         "anchor_revision": a.revision,
+        **({"snapshot": snapshot} if snapshot else {}),
         "related_id": b.id,
         "related_revision": b.revision,
         "objective": g.objective,
@@ -399,6 +410,7 @@ class ObserverPosition(Object):
     through: str = ""
     cursor: str = ""
     sweep: int = 0
+    discovery_status: str = ""
 
 
 class ObserverDisposition(Object):
@@ -525,7 +537,6 @@ async def _advance(g, ctx, epoch, item, tx, qualified=None):
         raise ValueError("Offer outside bounded sweep")
     if len(offers) > WINDOW:
         raise ValueError("Unbounded page")
-    matched = granted = 0
     eligible = []
     pairs = ((a, fact(g, offer, "offer")) for a in requests if a for offer in offers)
     for a, b in pairs:
@@ -588,8 +599,26 @@ async def _advance(g, ctx, epoch, item, tx, qualified=None):
             if check.state != "equivalent":
                 continue
         eligible.append((a, b))
+    return await _publish(
+        g,
+        ctx,
+        epoch,
+        item,
+        eligible,
+        position,
+        log_id,
+        len(offers),
+        meta.get("next_cursor") or "",
+    )
+
+
+async def _publish(
+    g, ctx, epoch, item, eligible, position, log_id, examined, cursor, *, snapshot=""
+):
+    """Share the same revision receipts, channel claim and transaction across evaluators."""
+    matched = granted = 0
     for a, b in eligible:
-        data = receipt(g, epoch, a, b)
+        data = receipt(g, epoch, a, b, snapshot=snapshot)
         proposal, _ = await SynergyProposal.create_if_absent(
             id=_identifier(SynergyProposal, data), **data
         )
@@ -618,20 +647,30 @@ async def _advance(g, ctx, epoch, item, tx, qualified=None):
             or not g.existence_allowed
             or await can_access_workspace(g.recipient, g.workspace)
             not in ("owner", "admin", "member")
-            or await read(g, recipient, a.id, "need") != a
-            or await read(g, recipient, b.id, "offer") != b
+            or (g.discovery and g.recipient != g.principal)
             or (
-                g.policy
-                and not (
-                    await shared_context(
-                        {"request": a.id, "offer": b.id, "objective": g.objective},
-                        recipient,
+                not g.discovery
+                and (
+                    await read(g, recipient, a.id, "need") != a
+                    or await read(g, recipient, b.id, "offer") != b
+                    or (
+                        g.policy
+                        and not (
+                            await shared_context(
+                                {
+                                    "request": a.id,
+                                    "offer": b.id,
+                                    "objective": g.objective,
+                                },
+                                recipient,
+                            )
+                        )["common"]
                     )
-                )["common"]
+                )
             )
         ):
             continue
-        key = _interruption_key(g, a.id)
+        key = _interruption_key(g, sorted([a.id, b.id]) if g.discovery else a.id)
         claim, created = await ObserverInterruption.create_if_absent(
             id=key,
             recipient=g.recipient,
@@ -653,7 +692,7 @@ async def _advance(g, ctx, epoch, item, tx, qualified=None):
                 metadata={},
             )
             granted += 1
-    position.cursor = meta.get("next_cursor") or ""
+    position.cursor = cursor
     if not position.cursor:
         position.sweep += 1
     position.last = time.time()
@@ -664,7 +703,7 @@ async def _advance(g, ctx, epoch, item, tx, qualified=None):
         principal=ctx.user_id,
         workspace=g.workspace,
         epoch=epoch,
-        inspected=len(offers),
+        inspected=examined,
         matched=matched,
         granted=granted,
         destination=g.destination,
@@ -720,7 +759,12 @@ async def observe(payload, ctx):
         key, pair = pending
         if not await active(g):
             return {}
-        result = key, await vocab.evaluate(pair, g.aliases)
+        if g.discovery:
+            from app.services import synergy_discovery as discovery
+
+            result = key, await discovery.infer(g, pair)
+        else:
+            result = key, await vocab.evaluate(pair, g.aliases)
     raise ValueError("Vocabulary budget exceeded")
 
 
@@ -736,6 +780,10 @@ async def _pass(g, ctx, item, execution, qualified, result):
                 epoch = await active(g)
                 if not epoch:
                     return {}
+                if g.discovery:
+                    from app.services import synergy_discovery as discovery
+
+                    return await discovery.advance(g, ctx, item, tx, result)
                 if result:
                     key, verdict = result
                     await get_default_context()._evict_from_cache(key)
@@ -771,6 +819,14 @@ async def _project(payload, ctx, *, expected=None):
     g = _grants.get((ctx.workspace_id, ctx.bundle_slug))
     epoch = await active(g)
     if not epoch:
+        return EMPTY.copy()
+    if g.discovery:
+        from app.services.synergy_discovery import landscape
+
+        data = await landscape(g, ctx.user_id)
+        for link in [data.get("proposal"), *data.get("others", [])]:
+            if link and link["request"] == entry_path(eid, link["sourceTrack"]):
+                return {FIELDS[0]: link["why"], FIELDS[1]: link["offer"]}
         return EMPTY.copy()
     a = await read(g, ctx, eid, "need")
     if not a or (
@@ -848,7 +904,12 @@ async def runtime(g):
         _identifier(ObserverPosition, g.workspace, g.app, g.epoch, g.needs, g.offers)
     )
     return (
-        {"last": pos.last, "sweeps": pos.sweep, "route": pos.last_route}
+        {
+            "last": pos.last,
+            "sweeps": pos.sweep,
+            "route": pos.last_route,
+            **({"discovery": pos.discovery_status} if g.discovery else {}),
+        }
         if pos
         else None
     )

@@ -2,7 +2,35 @@
 
 The scenario uses fictional entries and people. Its purpose is to test whether a team can spot an opportunity, change the plan and record what actually happened. It makes no claim about conditions in Guyana.
 
-## Try the workspace
+## Run the purpose-only comparison
+
+Start with the locked Core backend and frontend dependencies and local
+PostgreSQL tools used by `scripts/synergy-local-check.sh`. The ordinary
+`bash scripts/synergy-local-check.sh 3` run substitutes only inference for
+these two scenarios. To run actual DeepSeek with separately approved
+fictional text, follow [the cloud review requirements](../platform/app-settings-ui.md#discover-connections-from-a-purpose)
+and explicitly run `bash scripts/synergy-local-check.sh 3 --live-discovery`.
+The latter exercises the two signed installations with up to eight cloud
+calls total. It requires an authorized local Ollama Cloud session. No API
+keys belong in the test files. Human-authored expected pairs stay in the
+assertions and are never sent as instructions.
+
+| Purpose | Expected result on the synthetic evidence |
+| --- | --- |
+| Help young people and early technology companies gain experience in Guyana | Linden learners and visiting developers, Berbice app trial and volunteer retailers. Withhold the withdrawn loan. |
+| Document historical northern shoreline changes | Compare the 1925 beach journal and the 1890 survey. Exclude the different coast, withdrawn map and unrelated census. |
+| Identify past seasonal bird observations | Same six archive records. Switch to the marsh observation and the census. |
+| Repair school buses | No suggestions and no new notice. |
+
+Inspect a suggested point in **Feed → Hybrid**. Expand **Supporting excerpts**,
+follow both source links and check **Open in Chat** when Chat is authorized.
+A suggestion does not establish availability, consent or any observed result.
+To repeat the purpose switch without modifying records, open **Workspace
+Settings → Synergy** and edit only the purpose. Confirm disclosure again and
+save. Verify older Chat notices no longer open stale evidence. Use the separate
+scenario below for the deterministic quantity and follow-through controls.
+
+## Try the rule-based workspace
 
 Open the workspace Feed and select **Hybrid**. On a narrow screen switch between **Feed** and **Field**. Synergy Home uses the same authorized Field. The five needs and three offers share one goal.
 
@@ -57,9 +85,9 @@ See [the operator contract](../platform/app-settings-ui.md#configure-another-pur
 This is a reviewed, bounded two-input system. The private vocabulary and
 workspace authority stay separate from the matching rules.
 
-## Boundaries
+## Boundaries of the rule-based workspace
 
 - Discovery is off by default. A signed `resources.v1` or `network.v1` scope must explicitly include `linked_requests` and the reviewed objective revision. Both the reader and service identity need access. The pilot considers up to eight requests within a bounded neighborhood of 25 linked entries. A missing suggestion means no current match can be shown in that window.
-- Matching uses typed goals, resource names, quantities and authorized shared context through Integral Insights. No outside source or hosted model runs in the Guyana case. A private owner decision can update guidance without changing either original entry. The review history is keyed to the exact proposal and principal.
+- Matching uses typed goals, resource names, quantities and authorized shared context through Integral Insights. These rule-based scenarios use no hosted model. The separate purpose-only comparison above uses DeepSeek when explicitly requested. A private owner decision can update guidance without changing either original entry. The review history is keyed to the exact proposal and principal.
 - The Field projects one qualifying offer per need. Do not infer that offered stock is allocated. Recheck common capacity before coordinating across several requests. Revisions and loss of access invalidate the live explanation. A previously delivered neutral Chat notice may remain.
 - This is a local qualification fixture. It grants no public posting, external communication or release authority.

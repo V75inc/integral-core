@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Briefcase, Compass, FileText, GraduationCap, HeartHandshake, Laptop, List, MapPin, MessageCircle, Network, ScanBarcode, Presentation, Target, Users, Wifi } from 'lucide-react';
-import { ReviewActions, type Goal, type Gap, type Suggestion } from './Synergy';
+import { discoveryStatus, ReviewActions, type Goal, type Gap, type Suggestion } from './Synergy';
 import { FollowThrough } from './FollowThrough';
 import type { Focus } from './SynergyField';
 import { pairKey } from './fieldHome';
@@ -44,7 +44,7 @@ export function PurposeField({id,compact,goal,gaps,items,focus,list,setList,sele
   const labels=goal.labels;
   const measured=labels?.unit !== null;
   const SourceIcon=measured ? HeartHandshake : FileText;
-  const singular=labels?.left.toLowerCase() ?? 'need';
+  const singular=goal.discovery?'connection':labels?.left.toLowerCase() ?? 'need';
   const points:Point[]=orderedNeeds(items,gaps);
   const selected=points.find(p=>identity(p)===focus?.pair);
   const graph=useRef<HTMLDivElement>(null);
@@ -83,15 +83,16 @@ export function PurposeField({id,compact,goal,gaps,items,focus,list,setList,sele
       clear();graph.current?.querySelector<HTMLButtonElement>('.sf-hub')?.focus();
     }
   }}>
-    <div className="sf-tools">
-      <span>{points.length} {points.length===1?singular:(labels?.pluralLeft ?? 'needs')} · {gaps.length} open</span>
+    {(!goal.discovery || points.length>0) && <div className="sf-tools">
+      <span>{points.length} {points.length===1?singular:(labels?.pluralLeft ?? 'needs')} { !goal.discovery && <>· {gaps.length} open</>}</span>
       <div className="sf-switch" role="group" aria-label="Field view">
         <button aria-pressed={!list} onClick={()=>setList(false)}><Network size={16} aria-hidden/>Map</button>
         <button aria-pressed={list} onClick={()=>setList(true)}><List size={16} aria-hidden/>List</button>
       </div>
-    </div>
+    </div>}
     <Link className="sf-objective" data-exit="goal" to={goal.path} onClick={()=>onExit(0,'goal')}>{goal.title}<ArrowUpRight size={15} aria-hidden/></Link>
-    {!list && <div className="sf-map sf-constellation" data-rows={rows} data-sparse={sparse} role="group" aria-label="Goal and related entries" style={{height}}>
+    {goal.discovery && !points.length && <p role="status" className="sf-empty">{discoveryStatus(goal.discovery)}</p>}
+    {!list && points.length>0 && <div className="sf-map sf-constellation" data-rows={rows} data-sparse={sparse} role="group" aria-label="Goal and related entries" style={{height}}>
       <svg className="sf-edges" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
         {points.map((p,i)=>{
           const [x,y]=at(i);
@@ -125,7 +126,7 @@ export function PurposeField({id,compact,goal,gaps,items,focus,list,setList,sele
         </Fragment>;
       })}
     </div>}
-    {!list && !selected && <div className="sf-copy sf-overview">
+    {!list && points.length>0 && !selected && <div className="sf-copy sf-overview">
       <h2><Compass size={18} aria-hidden/>Explore this goal</h2>
       <p>{measured ? [summary+' suggested',active+' coordinating',reports+' reported'].join(' · ') : summary+' suggested'}</p>
       {gaps.length>0 && <p>Still looking for {gaps.map(g=>g.resource.toLowerCase()).join(' and ')}. Select an open item to review its source.</p>}
@@ -145,6 +146,10 @@ export function PurposeField({id,compact,goal,gaps,items,focus,list,setList,sele
               <h2>{p.requestTitle}</h2>
               <p>{!measured ? (item?.why ?? 'No related entry yet. Check the original source.') : item ? item.offerTitle+' · '+item.available+' offered for '+target+' needed. '+(item.progress?.advice??labels?.question ?? 'Confirm availability and timing with the contributor.') :
                 'Seeking '+target+' · '+p.resource+'. Check the original request or discuss an alternative with the team.'}</p>
+              {item?.evidence && <details className="sf-basis">
+                <summary className="cursor-pointer min-h-11 py-3">Supporting excerpts</summary>
+                {item.evidence.map((quote,i)=><p key={i}><strong>{i?item.offerTitle:item.requestTitle}</strong> · “{quote}”</p>)}
+              </details>}
             </div>
             <div className="sf-sources">
               <Link data-exit="request" className={!list && focus?.part==='request'?'sf-chosen':undefined} to={p.request} onClick={()=>exit('request')}>{labels?.left ?? 'Request'} <ArrowUpRight size={14} aria-hidden/></Link>

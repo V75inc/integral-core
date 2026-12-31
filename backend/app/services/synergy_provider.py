@@ -13,6 +13,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.modules.synergy import PURPOSES, Purpose, PurposeId
+from app.modules.synergy_discovery import Discovery
 from app.modules.synergy_presets import DEFAULT, LINKED_PRESETS
 from app.services.workspace_feature_admission import ProviderAdmission, ReviewedProvider
 
@@ -35,7 +36,8 @@ class Scope(BaseModel):
     offer_type: str
     objective: str
     objective_revision: str
-    anchor: str = Field(min_length=1, max_length=128)
+    anchor: str | None = Field(default=None, min_length=1, max_length=128)
+    discovery: Discovery | None = None
     purpose: PurposeId = DEFAULT
     relation: Purpose | None = None
     linked_requests: bool = False
@@ -53,6 +55,21 @@ class Scope(BaseModel):
     @model_validator(mode="after")
     def bounded_review(self):
         """A signed plan may narrow matching to explicit names, never grant a wildcard."""
+        if self.discovery:
+            if (
+                self.purpose in PURPOSES
+                or self.anchor
+                or self.additional_requests
+                or self.relation
+                or self.linked_requests
+                or self.public_alias_review
+                or self.aliases
+                or self.private_operations
+            ):
+                raise ValueError(
+                    "Discovery requires an independent, suggestion-only scope"
+                )
+            return self
         ids = [self.anchor, *self.additional_requests]
         if (
             len(set(ids)) != len(ids)
@@ -170,7 +187,8 @@ async def factory(admission: ProviderAdmission):
         principal=scope.owner,
         purpose=scope.purpose,
         relation=scope.relation,
-        anchors=(scope.anchor, *scope.additional_requests),
+        discovery=scope.discovery,
+        anchors=(scope.anchor, *scope.additional_requests) if scope.anchor else (),
         linked_requests=scope.linked_requests,
         aliases=tuple(sorted(scope.aliases.items())),
         vocabulary_model=scope.public_alias_review or "",
@@ -191,6 +209,11 @@ async def factory(admission: ProviderAdmission):
     )
 
     async def reviewed_inputs():
+        if g.discovery:
+            from app.services.synergy_discovery import permitted
+
+            if not permitted(g.discovery):
+                return False
         if g.vocabulary_model and not vocab.permitted(g.aliases):
             return False
         if read_scope(admission) != supplied or not authority.valid(g):
@@ -227,6 +250,8 @@ async def factory(admission: ProviderAdmission):
         # Every individual read, action and notification checks its own inputs.
         if not await observer.current_goal(g, context):
             return False
+        if g.discovery:
+            return True
         for key in g.anchors:
             if await observer.read(g, context, key, "need"):
                 return True
@@ -237,7 +262,7 @@ async def factory(admission: ProviderAdmission):
     return Workspace(
         g,
         observer,
-        scope.anchor,
+        scope.anchor or "",
         admission=admission,
         reviewed_inputs=reviewed_inputs,
         inbox_allowed=scope.inbox,

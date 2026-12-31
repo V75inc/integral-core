@@ -6,6 +6,11 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Let a workspace owner give Synergy a purpose in ordinary language. The
+  optional DeepSeek mode discovers connections in approved text without
+  domain matching rules, checks supporting excerpts and returns private
+  suggestions through the existing Field and selected notice channel.
+
 - Configure Synergy relationships through a signed workspace definition.
   Field and Chat use the configured labels. The same authorized observer
   connects measured requests and offers or qualitative observations and

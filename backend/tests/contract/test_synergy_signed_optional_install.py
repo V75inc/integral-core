@@ -110,6 +110,8 @@ async def test_signed_optional_app_install_discovery_does_not_create_activation(
         "guyana",
         "network.v1",
         "archives.v1",
+        "discover-guyana",
+        "discover-archive",
     ],
 )
 async def test_real_optional_provider_chat_with_explicit_review(
@@ -133,6 +135,11 @@ async def test_real_optional_provider_chat_with_explicit_review(
     from tests.test_native_notice import enable
     from tests.test_synergy_insights import attach
 
+    discovery = (
+        purpose.removeprefix("discover-") if purpose.startswith("discover-") else None
+    )
+    if discovery:
+        purpose = "discover.v1"
     configured = purpose if purpose in {"network.v1", "archives.v1"} else None
     guyana = purpose in {"guyana", "network.v1"}
     if purpose == "guyana":
@@ -222,7 +229,13 @@ async def test_real_optional_provider_chat_with_explicit_review(
     )
     g = fixture_m.template
     extra = []
-    if guyana:
+    if discovery:
+        from tests.fixtures import synergy_discovery as stories
+
+        g, publish_new = await stories.prepare(
+            c, fixture_m, goal, discovery, monkeypatch
+        )
+    elif guyana:
         from tests.fixtures.synergy_guyana import prepare
 
         g, publish_new = await prepare(c, fixture_m, goal)
@@ -275,6 +288,9 @@ async def test_real_optional_provider_chat_with_explicit_review(
         "inbox": True,
         "expires": g.expires,
     }
+    if discovery:
+        scope.pop("anchor")
+        scope.update(purpose=g.purpose, discovery=g.discovery.model_dump(mode="json"))
     if guyana:
         scope.update(
             purpose=purpose,
@@ -351,7 +367,8 @@ async def test_real_optional_provider_chat_with_explicit_review(
         ctx = ToolContext(
             user_id=g.actor, workspace_id=ws, scope="app:" + g.app, read_only=True
         )
-        assert await synergy_observer.read(g, ctx, fixture_m.anchor, "need")
+        if not discovery:
+            assert await synergy_observer.read(g, ctx, fixture_m.anchor, "need")
         assert await synergy_observer.current_goal(g, ctx)
         from app.services.permissions import get_user_node
 
@@ -377,6 +394,19 @@ async def test_real_optional_provider_chat_with_explicit_review(
             await reviewed_shared_context(
                 {"request": fixture_m.anchor, "offer": goal, "objective": goal}, ctx
             )
+        if discovery:
+            await stories.check(
+                c,
+                second_user_client,
+                g,
+                thread,
+                url,
+                publish_new,
+                discovery,
+                monkeypatch,
+                os.getenv("SYNERGY_LIVE_SYNTHETIC") == "purpose-deepseek",
+            )
+            return
         if guyana:
             from tests.fixtures.synergy_guyana import check
 

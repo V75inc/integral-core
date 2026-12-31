@@ -77,7 +77,59 @@ objective. The pinned anchors come first, followed by typed needs in Entry ID
 order, up to eight requests total. The public vocabulary option is incompatible
 with this scope. Track membership alone cannot activate discovery.
 
+### Discover connections from a purpose
+
+The optional private Synergy App can run with a plain-language purpose and no
+matching profile. In **Workspace Settings → Synergy**, enable Synergy, describe
+the outcome you want, authorize cloud review of that text, allow both sources
+and Field suggestions, and save. Chat and Inbox are separate opt-ins. Editing
+the purpose clears the cloud checkbox. The owner must consent again. Keep
+private information out of the purpose. A new purpose replaces the old
+projection, even while the next scheduled review is pending.
+
+The operator signs a private installation with the existing identity, objective
+revision, two Track and entry-type grants, owner and notice authority. Use a
+distinct purpose ID such as `discover.v1` in both approvals. Omit anchors,
+relation templates, linked requests, vocabulary grants and operations.
+Provide `discovery.model` as `deepseek-v4.1-flash`, `discovery.calls` as a
+finite ceiling from 2 to 8 and `discovery.excerpts` as 2–12 distinct digests
+computed by `Excerpt.digest()`. The host must independently supply those
+exact digests in `INTEGRAL_SYNERGY_APPROVED_EXCERPTS` as a JSON array, or an
+array of separate complete arrays when hosting multiple scopes. Clear the
+actual title and body for release to Ollama Cloud before including a digest.
+A digest grants no read access. There is no implicit clearance of future edits.
+The local daemon on loopback port 11434 must already be authorized and expose
+`deepseek-v4.1-flash:cloud` with the expected Ollama remote host and model.
+No substitute model or automatic provider retry is allowed.
+
+The scheduled observer reads at most 25 inbound REFERENCES to the signed
+objective through Integral. Only active, approved entries seen by the actor
+and the owner can enter the packet. It sends the purpose, temporary indexes,
+titles and bodies only. DeepSeek may choose zero to four disjoint pairs.
+A proposed link needs two verbatim excerpts. A fresh call to the same model
+reviews the candidates against the full original texts and the purpose. It is
+a second judgment, not independent factual verification. A reviewer can still
+be wrong. Integral Insights checks current relationships before publication.
+The owner can inspect the sources in the Field. The existing notification
+claim suppresses repeat interruptions for the same pair across channels.
+No reservation, outreach or other execution capability is granted.
+
+One review reserves two calls in advance, even on failure or abstention.
+A committed claim blocks replay for the same activation and evidence. A
+lost response stays pending until a deliberate new owner authorization.
+A fresh activation, including a settings resave, or changed eligible evidence
+may spend another review. A four-review budget therefore permits at most
+three more after an initial review. The owner must request new operator
+authorization after exhaustion. Unapproved edits or lost access withhold
+the old explanation on subsequent reads. Previously read information,
+neutral notices and previously authorized disclosures cannot be recalled.
+This is a small, explicitly approved text window, not a search of all
+workspace history. Do not grant access to private production data.
+
 ### Configure another purpose
+
+For local rule-based matching without a model, use the following alternative.
+Do not combine it with purpose discovery.
 
 The operator includes a distinct versioned `purpose`, `linked_requests: true`
 and a declarative `relation` in the existing signed `scope.json`. The same

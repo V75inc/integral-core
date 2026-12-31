@@ -16,7 +16,7 @@ from app.api.errors import (
 from app.models.nodes import App
 from app.modules.synergy import Policy, choose_channel
 from app.services import native_app_notices as notices
-from app.services import synergy_decisions
+from app.services import synergy_decisions, synergy_discovery
 from app.services import workspace_feature_lifecycle as feature_lifecycle
 from app.services.app_lifecycle import update_app_settings
 from app.services.authorization_scope import authorization_scope
@@ -182,7 +182,9 @@ class Workspace:
                 and receipt.workspace == g.workspace
                 and receipt.installed == g.app
                 and receipt.binding == self.scope()
-                and receipt.reviewed_policy == g.policy.model_dump()
+                and receipt.reviewed_policy is not None
+                and {"intent": "", "cloud_review": False, **receipt.reviewed_policy}
+                == g.policy.model_dump()
                 and receipt.reviewer == g.principal == g.recipient
                 and receipt.actor == g.actor
                 and receipt.revision == g.profile_version
@@ -209,7 +211,7 @@ class Workspace:
         if (
             not policy.enabled
             or policy.purpose != g.purpose
-            or (policy.spare and not g.spec.unit)
+            or not synergy_discovery.compatible(g, policy)
             or not await valid_actor(g)
         ):
             return
@@ -273,7 +275,7 @@ class Workspace:
                     policy = Policy.model_validate(update["policy"])
                     if (
                         policy.purpose != g.purpose
-                        or (policy.spare and not g.spec.unit)
+                        or not synergy_discovery.compatible(g, policy)
                         or (
                             policy.chat
                             and (
@@ -394,7 +396,20 @@ class Workspace:
                     else None
                 ),
                 "linkedRequests": g.linked_requests,
-                "labels": g.spec.display(),
+                "labels": (
+                    synergy_discovery.labels() if g.discovery else g.spec.display()
+                ),
+                **(
+                    {
+                        "discovery": {
+                            "model": g.discovery.model,
+                            "calls": g.discovery.calls,
+                            "excerpts": len(g.discovery.excerpts),
+                        }
+                    }
+                    if g.discovery
+                    else {}
+                ),
                 "running": running,
                 "status": status,
                 "reviewer": published.get("name") or "Scoped reviewer",
@@ -414,6 +429,11 @@ class Workspace:
         g = self.bound
         if not g or not await self.observer.active(g):
             return {"enabled": False}
+        if g.discovery:
+            data = await synergy_discovery.landscape(g, user)
+            if self.bound != g or not await self.observer.active(g):
+                return {"enabled": False}
+            return {"enabled": True, **data}
         if g.linked_requests:
             from app.services.synergy_progress import landscape
 
@@ -436,6 +456,8 @@ class Workspace:
         """A historical reference may never switch to a different suggestion."""
         if self.bound != g or not await self.observer.active(g):
             return None
+        if g.discovery:
+            return await synergy_discovery.landscape(g, g.recipient, expected=proposal)
         if g.linked_requests:
             row = await self.observer.SynergyProposal.get(proposal)
             if (

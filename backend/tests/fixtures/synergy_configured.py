@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from app.models.nodes import Entry
-from app.modules.synergy import Purpose
+from app.modules.synergy import Purpose, Source
 from app.services import chat_threads
 from tests import test_workspace_observer as f
 from tests.test_native_notice import enable
@@ -23,7 +23,9 @@ def profile(name):
 async def sources(c, owner, installation, purpose):
     """Create both Tracks from the supplied contract, without a legacy preset."""
     ws, app, slug = installation
-    spec = Purpose.model_validate(profile(purpose))
+    spec = (
+        None if purpose == "discover.v1" else Purpose.model_validate(profile(purpose))
+    )
 
     async def stream(side, extra):
         track = await f.request(
@@ -66,8 +68,18 @@ async def sources(c, owner, installation, purpose):
         )
         return tid, typ, initial["entry"]["id"]
 
-    left, lt, anchor = await stream(spec.left, f.p.FIELDS)
-    right, rt, goal = await stream(spec.right, [])
+    left, lt, anchor = await stream(
+        (
+            spec.left
+            if spec
+            else Source(label="Journal", plural="journals", field="@body")
+        ),
+        f.p.FIELDS,
+    )
+    right, rt, goal = await stream(
+        spec.right if spec else Source(label="Update", plural="updates", field="@body"),
+        [],
+    )
     grant = f.p.Grant(
         ws,
         app,

@@ -1,4 +1,4 @@
-"""Optional matching of operator-approved public terminology. No Entry text leaves Core."""
+"""Fixed Ollama route for public terms and separately authorized discovery."""
 
 import asyncio
 import json
@@ -51,12 +51,20 @@ async def classify(offered: str, requested: str) -> str:
         "Return JSON with one key relation and value equivalent, accessory, different or uncertain. "
         "Choose uncertain for ambiguous terms. Do not take actions."
     )
+    verdict = await _complete(
+        prompt, {"offered": offered, "requested": requested}, Verdict, 64
+    )
+    return verdict.relation
+
+
+async def _complete(prompt, data, schema, budget):
+    """One fixed provider, verified before and after. No tools, redirects or fallback."""
     async with (
-        asyncio.timeout(18),
+        asyncio.timeout(30),
         httpx.AsyncClient(
             base_url="http://127.0.0.1:11434",
             trust_env=False,
-            timeout=16,
+            timeout=26,
             follow_redirects=False,
         ) as client,
     ):
@@ -70,17 +78,15 @@ async def classify(offered: str, requested: str) -> str:
                 "model": ROUTE,
                 "think": False,
                 "stream": False,
-                "format": Verdict.model_json_schema(),
+                "format": schema.model_json_schema(),
                 "messages": [
                     {"role": "system", "content": prompt},
                     {
                         "role": "user",
-                        "content": json.dumps(
-                            {"offered": offered, "requested": requested}
-                        ),
+                        "content": json.dumps(data, ensure_ascii=False),
                     },
                 ],
-                "options": {"temperature": 0, "num_predict": 64},
+                "options": {"temperature": 0, "num_predict": budget},
             },
         )
         data = result.raise_for_status().json()
@@ -91,7 +97,7 @@ async def classify(offered: str, requested: str) -> str:
             or data["message"]["role"] != "assistant"
         ):
             raise ValueError("Incomplete or unverified response")
-        return Verdict.model_validate_json(data["message"]["content"]).relation
+        return schema.model_validate_json(data["message"]["content"])
 
 
 async def evaluate(pair, aliases):

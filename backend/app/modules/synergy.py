@@ -291,6 +291,8 @@ class Policy(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
     enabled: bool = False
     purpose: PurposeId = DEFAULT
+    intent: str = Field(default="", max_length=280)
+    cloud_review: bool = False
     identity: Literal["scoped-reviewer"] = "scoped-reviewer"
     needs: bool = False
     offers: bool = False

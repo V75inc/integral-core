@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowLeft, Network, ShieldCheck } from 'lucide-react';
 import apiClient from '../../api/client';
-import { Surface, Text } from '../../ui';
+import { Surface, Text, Textarea } from '../../ui';
 import { Button, Modal } from '../ui';
 import { AppSelect } from '../ui/AppSelect';
 
@@ -20,6 +20,7 @@ export function useSynergySettingsAvailable(id: string, open: boolean) {
   return open && admittedId === id;
 }
 type Policy = {
+  intent?:string; cloud_review?:boolean;
   enabled: boolean; purpose: string; identity: string; needs: boolean; offers: boolean;
   suggest: boolean; spare: number; inbox: boolean; chat: boolean; first: string;
   operation: string; execute: boolean; dry_run: boolean; external: boolean;
@@ -29,19 +30,35 @@ type PurposeLabels = {
   unit:string|null; question:string; notation?:'plain'|'plural'|'suffix';
 };
 type Status = {
+  discovery?:{model:string;calls:number;excerpts:number};
   labels?:PurposeLabels;
   version: string; policy: Policy; owner: boolean; running: boolean; expires: number;
-  linkedRequests?:boolean; vocabularyModel?: string; operations?: string[]; reviewer: string; actionsAllowed?: boolean; inboxAllowed?: boolean; chatOffer?: {title:string;consent:string}|null; status: null | { last: number; sweeps: number; route: string };
+  linkedRequests?:boolean; vocabularyModel?: string; operations?: string[]; reviewer: string; actionsAllowed?: boolean; inboxAllowed?: boolean; chatOffer?: {title:string;consent:string}|null; status: null | { last: number; sweeps: number; route: string; discovery?:string };
 };
 export type Suggestion = {
+  evidence?:string[];
   labels?:PurposeLabels; marker?:string|null; aliasReview?:boolean;
   purpose: string; reference?: string; requestTitle?:string;offerTitle?:string;message?:string;
   progress?:import('./FollowThrough').Progress;
   request: string; offer: string; why: string; resource:string; requested: number|null; available: number|null; action: string; conversation?: string;
 };
-export type Goal = {title:string;path:string;labels?:PurposeLabels};
+export type Goal = {discovery?:string;title:string;path:string;labels?:PurposeLabels};
 export type Gap = Pick<Suggestion,'marker'|'request'|'requestTitle'|'requested'|'resource'>;
 type Field = {goal?:Goal;gaps?:Gap[];enabled: boolean; proposal?: null | Suggestion; others?: Suggestion[]};
+
+const states:Record<string,string>={
+  waiting:'Waiting for eligible sources.',
+  pending:'Review pending. An interrupted review needs a new authorization.',
+  suggested:'Review the suggested connections in the Field.',
+  no_match:'No clear connection for this purpose in the approved entries.',
+  ungrounded:'DeepSeek could not verify the supporting text. No suggestions were shown.',
+  unavailable:'The DeepSeek review did not complete. Check the provider before saving again.',
+  stale:'The sources changed during review. Waiting for the next check.',
+  budget:'This workspace has reached its approved review limit.',
+};
+export function discoveryStatus(state:string) {
+  return states[state] ?? states.waiting;
+}
 
 function Hint({children}: {children: ReactNode}) {
   return <Text as="p" variant="body-sm" tone="muted">{children}</Text>;
@@ -77,7 +94,7 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
     if(!snapshot||!draft||busy)return;
     setError('');setBusy(true);
     try {
-      const {data}=await apiClient.put<Status>(endpoint(id),{version:snapshot.version,policy:draft,...(draft.chat?{consent:snapshot.chatOffer?.consent}:{})});
+      const {data}=await apiClient.put<Status>(endpoint(id),{version:snapshot.version,policy:snapshot.discovery?{...draft,intent:draft.intent?.trim()}:draft,...(draft.chat?{consent:snapshot.chatOffer?.consent}:{})});
       setSnapshot(data);setDraft(data.policy);
       setSaved(data.running?'Saved. Observation enabled.':data.policy.enabled?'Saved. Observation is paused.':'Saved. Observation is off.');
       window.dispatchEvent(new Event('workspace-feature-refresh'));
@@ -85,7 +102,12 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
     finally{setBusy(false);}
   }
   const labels = snapshot?.labels;
-  const missing=draft?.enabled && !(draft.needs && draft.offers && draft.suggest);
+  const purpose=(draft?.intent ?? '').trim();
+  const missing=!draft?.enabled ? '' :
+    snapshot?.discovery && (purpose.length<5 || /[\r\n]/.test(purpose)) ? 'Enter a purpose in one paragraph.' :
+    snapshot?.discovery && !draft.cloud_review ? 'Allow the DeepSeek review to continue.' :
+    !(draft.needs && draft.offers && draft.suggest) ? 'Select both sources and allow suggestions.' : '';
+
   return <Modal open onClose={close} title="Synergy" titleIcon={<Network size={17}/>}>
     <Modal.Body>
       <div><Button size="sm" variant="ghost" icon={<ArrowLeft size={14}/>} onClick={back}>Workspace settings</Button></div>
@@ -98,22 +120,36 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
               {snapshot.running?(snapshot.status?'Enabled':'Awaiting first check'):snapshot.policy.enabled?'Paused':'Off'}
             </Text>
           </div>
-          {snapshot.vocabularyModel
+          {snapshot.discovery
+            ? <Hint>DeepSeek V4.1 Flash checks approved entries for connections that serve your purpose. It can suggest a next step but cannot take action.</Hint>
+            : snapshot.vocabularyModel
             ? <Hint>DeepSeek V4.1 Flash on Ollama Cloud compares approved public terms only. Private records stay here. Suggestions require your review.</Hint>
             : <Hint>Check new records every minute. Suggestions stay in this workspace. {snapshot.operations?.includes('reserve') && 'A private hold needs your approval.'}</Hint>}
           <Toggle checked={draft.enabled} disabled={!snapshot.owner && !snapshot.policy.enabled}
-            onChange={enabled=>edit({enabled,...(!enabled?{execute:false,dry_run:true,inbox:false,chat:false}:{})})}>Enable Synergy</Toggle>
+            onChange={enabled=>edit({enabled,...(!enabled?{execute:false,dry_run:true,inbox:false,chat:false,...(snapshot.discovery?{cloud_review:false}:{})}:{})})}>Enable Synergy</Toggle>
           {snapshot.status && <Hint>Last completed check · {new Date(snapshot.status.last*1000).toLocaleTimeString()} · {snapshot.status.sweeps} {snapshot.status.sweeps===1?'scan':'scans'}</Hint>}
+          {snapshot.status?.discovery && <Hint>{discoveryStatus(snapshot.status.discovery)}</Hint>}
           {!snapshot.owner && <Hint>The workspace owner must authorize this source pair. An admin can stop it.</Hint>}
         </Surface>
+        {snapshot.discovery && <section className="space-y-2">
+          <label htmlFor="synergy-purpose"><Text variant="heading-sm">Purpose</Text></label>
+          <Textarea id="synergy-purpose" rows={3} maxLength={280} disabled={!snapshot.owner || busy}
+            aria-describedby="synergy-scope" value={draft.intent ?? ''}
+            placeholder="What should these connections help you accomplish?"
+            onChange={e=>edit({intent:e.target.value,cloud_review:false})}/>
+          <div id="synergy-scope"><Hint>Use a short paragraph without private information. Ollama Cloud receives this purpose and up to {snapshot.discovery.excerpts} approved excerpts. Each review uses up to two calls, with a limit of {snapshot.discovery.calls} calls for this installation.</Hint></div>
+          <Toggle checked={!!draft.cloud_review} disabled={!snapshot.owner || busy || !draft.enabled || purpose.length<5}
+            onChange={cloud_review=>edit({cloud_review})}>Allow DeepSeek to review this purpose and approved excerpts</Toggle>
+        </section>}
         <section>
           <Text variant="heading-sm">What should Synergy watch?</Text>
           <Hint>{snapshot.reviewer} · Review expires {new Date(snapshot.expires*1000).toLocaleString()}.</Hint>
           {snapshot.linkedRequests && <Hint>Each check covers up to 8 {labels?.pluralLeft ?? 'sources'} among 25 entries linked to the approved goal.</Hint>}
+          {snapshot.discovery ? <Toggle checked={draft.needs && draft.offers} onChange={value=>edit({needs:value,offers:value})}>Read both approved sources</Toggle> :
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
             <Toggle checked={draft.needs} onChange={needs=>edit({needs})}>Read {labels?.pluralLeft ?? 'requests'}</Toggle>
             <Toggle checked={draft.offers} onChange={offers=>edit({offers})}>Read {labels?.pluralRight ?? 'offers'}</Toggle>
-          </div>
+          </div>}
           <Toggle checked={draft.suggest} onChange={suggest=>edit({suggest})}>Show permitted suggestions in the Field</Toggle>
           {labels?.unit !== null && <AppSelect variant="field" aria-label="Match threshold" value={String(draft.spare)} onValueChange={v=>edit({spare:Number(v)})}
             options={[{value:'0',label:'Cover the requested quantity'},{value:'1',label:'Keep at least one spare'},{value:'2',label:'Keep at least two spare'}]}/>}
@@ -147,7 +183,7 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
     </Modal.Body>
     <Modal.Footer>
       <div className="flex items-center flex-wrap justify-between gap-3 w-full">
-        <span role="status"><Text variant="body-sm">{missing?'Select both sources and allow suggestions.':saved}</Text></span>
+        <span role="status"><Text variant="body-sm">{missing||saved}</Text></span>
         <Button variant="primary" loading={busy} disabled={!draft||!!missing||busy||(!snapshot?.owner&&draft.enabled)} onClick={save}>Save Synergy</Button>
       </div>
     </Modal.Footer>

@@ -30,7 +30,7 @@ def _read_insights_skill():
     return parse_skill_document(path)
 
 
-async def insights(uid, workspace, app, a, b, goal, *, reviewed=False):
+async def insights(uid, workspace, app, a, b, goal, *, reviewed=False, discovery=None):
     """Require the installed SOP allowlist and current scoped read catalogue."""
     meta, body = await asyncio.to_thread(_read_insights_skill)
     tools = allowed_tool_names(meta["allowed-tools"])
@@ -84,7 +84,18 @@ async def insights(uid, workspace, app, a, b, goal, *, reviewed=False):
         != 1
     ):
         raise PermissionError("Missing read contract")
-    token = _reviewed_read.set((uid, workspace, a, b, goal)) if reviewed else None
+    if discovery and (
+        not reviewed
+        or not discovery.discovery
+        or (uid, workspace, app, goal)
+        != (discovery.actor, discovery.workspace, discovery.app, discovery.objective)
+    ):
+        raise PermissionError("Discovery context mismatch")
+    token = (
+        _reviewed_read.set((uid, workspace, a, b, goal, discovery))
+        if reviewed
+        else None
+    )
     try:
         result = await call(
             "integral_call_workspace_tool",
@@ -124,7 +135,8 @@ async def shared_context(payload, ctx):
 
 async def reviewed_shared_context(payload, ctx):
     """The optional App's read contract is not callable by chat or a user tool grant."""
-    if _reviewed_read.get() != (
+    ticket = _reviewed_read.get()
+    if not ticket or ticket[:5] != (
         ctx.user_id,
         ctx.workspace_id,
         payload.get("request"),
@@ -132,6 +144,23 @@ async def reviewed_shared_context(payload, ctx):
         payload.get("objective"),
     ):
         raise PermissionError("No admitted observer read")
+    if ticket[5] is not None:
+        # In discovery, either record can play either role. Only the signed
+        # discovery job may use this check, including for same-Track evidence.
+        g = ticket[5]
+        source = await goal_sources(g, ctx.user_id)
+        ids = (payload["request"], payload["offer"])
+        return {
+            "common": len(set(ids)) == 2
+            and all(
+                k != g.objective
+                and k in source
+                and source[k].status == "active"
+                and (source[k].track_id, source[k].type_id)
+                in {(g.needs, g.need_type), (g.offers, g.offer_type)}
+                for k in ids
+            )
+        }
     from app.services.hooks.registry import ToolContext
 
     read_only = ToolContext(
