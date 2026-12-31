@@ -6,6 +6,10 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Allow a signed, suggestion-only Synergy installation to check named public
+  synonyms with DeepSeek through a separately authorized Ollama session.
+  Updated the frontend js-yaml and ws locks for security advisories.
+
 - Add optional Synergy workspace matching for equipment, workshop skills and
   shared resources. Owners can approve revision-bound private holds, dismiss
   automatic flags and open the original authorized Chat notice from the Field.

@@ -97,6 +97,17 @@ async def test_optional_review_matches_current_durable_policy_and_consent(monkey
 @pytest.mark.parametrize(
     "changes",
     [
+        {"public_alias_review": "other-model"},
+        {"public_alias_review": "deepseek-v4.1-flash"},
+        {
+            "public_alias_review": "deepseek-v4.1-flash",
+            "aliases": {"a": "b", "c": "b", "d": "b"},
+        },
+        {
+            "public_alias_review": "deepseek-v4.1-flash",
+            "aliases": {"a": "b"},
+            "private_operations": ["flag"],
+        },
         {"private_operations": ["send"]},
         {"private_operations": ["reserve", "reserve"]},
         {"additional_requests": ["first"]},

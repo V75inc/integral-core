@@ -99,7 +99,9 @@ async def test_signed_optional_app_install_discovery_does_not_create_activation(
     assert await new_process.setup(ws, app, "synergy") is None
 
 
-@pytest.mark.parametrize("purpose", ["operations.v1", "workshop.v1", "resources.v1"])
+@pytest.mark.parametrize(
+    "purpose", ["operations.v1", "workshop.v1", "resources.v1", "public-terms"]
+)
 async def test_real_optional_provider_chat_with_explicit_review(
     authenticated_client,
     test_user,
@@ -112,12 +114,34 @@ async def test_real_optional_provider_chat_with_explicit_review(
     import json
 
     from app.services import chat_threads, native_app_notices, synergy_observer
+    from app.services import synergy_vocabulary as vocab
     from app.services.synergy_provider import PROVIDER
     from tests import test_workspace_feature as fixture
     from tests import test_workspace_observer as f
     from tests.test_native_notice import enable
     from tests.test_synergy_insights import attach
 
+    catalog = purpose == "public-terms"
+    calls = []
+    use_live = os.getenv("SYNERGY_LIVE_SYNTHETIC") == "deepseek-public-terms"
+    if catalog:
+        purpose = "operations.v1"
+        labels = {
+            "barcode scanner": "barcode reader",
+            "barcode reader stand": "barcode reader",
+        }
+        monkeypatch.setenv("INTEGRAL_SYNERGY_PUBLIC_TERMS", json.dumps(labels))
+        real = vocab.classify
+
+        async def classify(offered, requested):
+            assert (offered, requested) in labels.items()
+            assert offered not in calls and len(calls) < 2
+            calls.append(offered)
+            if use_live:
+                return await real(offered, requested)
+            return "equivalent" if offered == "barcode scanner" else "accessory"
+
+        monkeypatch.setattr(vocab, "classify", classify)
     slug = PROVIDER.package
     package_root = tmp_path / "packages"
     bundle = package_root / slug
@@ -229,6 +253,8 @@ async def test_real_optional_provider_chat_with_explicit_review(
         inbox=True,
         expires=g.expires,
     )
+    if catalog:
+        scope.update(public_alias_review=vocab.MODEL, aliases=labels)
     if extra:
         scope.update(
             purpose=purpose,
@@ -323,11 +349,24 @@ async def test_real_optional_provider_chat_with_explicit_review(
                 c, second_user_client, fixture_m, goal, thread, unapproved, monkeypatch
             )
             return
+
+        async def publish():
+            if not catalog:
+                return await fixture.supply(c, fixture_m, goal)
+            assert not calls
+            bad = await f.seed(c, g, resource="barcode reader stand")
+            await attach(bad, goal)
+            good = await f.seed(c, g, resource="barcode scanner")
+            await attach(good, goal)
+            return good
+
         if os.getenv("OPTIONAL_SYNERGY_CHROMIUM"):
-            async with _browser(ws, thread.id, monkeypatch) as browser:
+            async with _browser(
+                ws, thread.id, monkeypatch, "public-terms" if catalog else purpose
+            ) as browser:
                 assert (await browser.stdout.readline()).strip() == b"enabled"
                 assert (await c.get(url + "?edit=true")).json()["running"]
-                b = await fixture.supply(c, fixture_m, goal)
+                b = await publish()
                 await f._run(g, 1)
                 browser.stdin.write(b"true\n")
                 await browser.stdin.drain()
@@ -336,8 +375,19 @@ async def test_real_optional_provider_chat_with_explicit_review(
         else:
             config = await enable(c, g)
             assert config["running"]
-            b = await fixture.supply(c, fixture_m, goal)
+            b = await publish()
             await f._run(g, 1)
+        if catalog:
+            assert set(calls) == set(labels)
+            reviews = await vocab.VocabularyReceipt.find({})
+            assert len(reviews) == 2
+            assert sorted(x.state for x in reviews) == ["accessory", "equivalent"]
+            assert all(x.model == vocab.MODEL and x.actor == g.actor for x in reviews)
+            projected = (await c.get(url)).json()["proposal"]
+            assert "DeepSeek suggested" in projected["why"]
+            assert "barcode scanner" in projected["why"]
+            assert "stand" not in projected["why"]
+            assert len(await f.receipts(g)) == 1
         (msg,) = await chat_threads.list_messages(thread)
         assert msg.role == "app" and not msg.parts and not await f._inbox(c)
         details = await c.get(
@@ -353,6 +403,13 @@ async def test_real_optional_provider_chat_with_explicit_review(
         assert len(
             await chat_threads.list_messages(thread)
         ) == 1 and not await f._inbox(c)
+        if catalog:
+            assert len(calls) == 2
+            assert len(await f.receipts(g)) == 1
+            monkeypatch.delenv("INTEGRAL_SYNERGY_PUBLIC_TERMS")
+            assert not (await c.get(url)).json().get("proposal")
+            monkeypatch.setenv("INTEGRAL_SYNERGY_PUBLIC_TERMS", json.dumps(labels))
+            assert (await c.get(url)).json()["proposal"]
         pending_offer = await f.seed(c, g, units=4)
         await attach(pending_offer, goal)
         assert await synergy_observer.read(g, ctx, pending_offer, "offer")
@@ -378,6 +435,13 @@ async def test_real_optional_provider_chat_with_explicit_review(
         signature.unlink()
         await f._worker()
         assert (await c.get(url)).json() == {"enabled": False}
+        if catalog:
+            assert len(calls) == 2
+            print(
+                "PUBLIC TERMS",
+                vocab.MODEL if use_live else "offline fixture",
+                "scheduled Insights, 2 judgments, 1 proposal, 1 notice, no replay, scope removed",
+            )
         assert len(await native_app_notices.AppNotice.find({})) == 1
         assert not await f._inbox(c)
     finally:

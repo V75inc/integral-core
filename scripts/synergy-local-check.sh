@@ -7,6 +7,13 @@ case "${1:-3}" in
   3|4) units="${1:-3}" ;;
   *) echo "Use 3 or 4 as the offered quantity." >&2; exit 2 ;;
 esac
+live=''
+if [[ "${2:-}" == --live-public-terms ]]; then
+  live=deepseek-public-terms
+elif [[ -n "${2:-}" ]]; then
+  echo 'Unknown test option' >&2
+  exit 2
+fi
 cd "$(dirname "$0")/../backend"
 test -x .venv/bin/python && test -f ../frontend/node_modules/vite/bin/vite.js || {
   echo "Install the locked Core and frontend dependencies first." >&2
@@ -41,17 +48,23 @@ export PGPASSWORD="$(cat "$pg/pw")"
 pg_ctl -D "$PGDATA" -l "$pg/server.log" -o "-c listen_addresses=127.0.0.1 -c unix_socket_directories='' -p $PGPORT -c jit=off" -w start
 trap 'pg_ctl -D "$PGDATA" -m fast -w stop; echo "Discard temporary cluster after review: $pg"' EXIT
 test "$(psql -XAt -d postgres -c 'SHOW data_directory')" = "$PGDATA"
-env -i PATH="$PATH" HOME="$HOME" PYTHONPATH="$PWD" PYTHONDONTWRITEBYTECODE=1 \
+if [[ -n "$live" ]]; then
+  cases=(tests/contract/test_synergy_signed_optional_install.py -k public-terms)
+else
+  cases=(tests/contract/test_synergy_signed_optional_install.py tests/test_synergy_optional_scope.py
+    tests/test_synergy_rules.py tests/test_synergy_insights.py tests/test_synergy_vocabulary.py
+    tests/test_workspace_feature.py tests/test_native_notice.py tests/test_synergy_assessment.py
+    tests/test_chat_committed_delivery.py tests/test_synergy_browser.py)
+fi
+env -i SYNERGY_LIVE_SYNTHETIC="$live" PATH="$PATH" HOME="$HOME" PYTHONPATH="$PWD" PYTHONDONTWRITEBYTECODE=1 \
   OPTIONAL_SYNERGY_CHROMIUM="$CHROMIUM_BIN" INTEGRAL_ENV_FILE=/dev/null TESTING=1 TEST_LOCAL_ONLY=1 INTEGRAL_TEST_DB=postgres \
   SYNERGY_PROOF_CHAT="${SYNERGY_PROOF_CHAT:-0}" SYNERGY_PROOF_UNITS="$units" RUN="$RUN" CHROMIUM_BIN="${CHROMIUM_BIN:-}" \
   HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 EMBEDDING_STORE_DRIVER=null \
   JVSPATIAL_AUTO_CREATE_INDEXES=false \
   INTEGRAL_TEST_POSTGRES_DSN="postgresql://$PGUSER:$PGPASSWORD@$PGHOST:$PGPORT/postgres" \
   .venv/bin/python -m pytest -o addopts= -q -p no:cacheprovider --tb=short -rs -s \
-  tests/contract/test_synergy_signed_optional_install.py tests/test_synergy_optional_scope.py \
-  tests/test_synergy_rules.py tests/test_synergy_insights.py \
-  tests/test_workspace_feature.py tests/test_native_notice.py tests/test_synergy_assessment.py \
-  tests/test_chat_committed_delivery.py tests/test_synergy_browser.py
+  "${cases[@]}"
+if [[ -n "$live" ]]; then exit 0; fi
 test -s "$RUN/restricted.png"
 if [ "${SYNERGY_PROOF_CHAT:-0}" = 1 ]; then
   for file in chat chat-link denied withdrawn; do test -s "$RUN/$file.png"; done

@@ -27,7 +27,7 @@ type Policy = {
 };
 type Status = {
   version: string; policy: Policy; owner: boolean; running: boolean; expires: number;
-  operations?: string[]; reviewer: string; actionsAllowed?: boolean; inboxAllowed?: boolean; chatOffer?: {title:string;consent:string}|null; status: null | { last: number; sweeps: number; route: string };
+  vocabularyModel?: string; operations?: string[]; reviewer: string; actionsAllowed?: boolean; inboxAllowed?: boolean; chatOffer?: {title:string;consent:string}|null; status: null | { last: number; sweeps: number; route: string };
 };
 type Suggestion = {
   purpose: string; reference?: string;
@@ -91,7 +91,9 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
               {snapshot.running?(snapshot.status?'Enabled':'Awaiting first check'):snapshot.policy.enabled?'Paused':'Off'}
             </Text>
           </div>
-          <Hint>Check new records every minute. Suggestions stay in this workspace. A private hold needs your approval.</Hint>
+          {snapshot.vocabularyModel
+            ? <Hint>DeepSeek V4.1 Flash on Ollama Cloud compares approved public terms only. Private records stay here. Suggestions require your review.</Hint>
+            : <Hint>Check new records every minute. Suggestions stay in this workspace. A private hold needs your approval.</Hint>}
           <Toggle checked={draft.enabled} disabled={!snapshot.owner && !snapshot.policy.enabled}
             onChange={enabled=>edit({enabled,...(!enabled?{execute:false,dry_run:true,inbox:false,chat:false}:{})})}>Enable Synergy</Toggle>
           {snapshot.status && <Hint>Last completed check · {new Date(snapshot.status.last*1000).toLocaleTimeString()} · {snapshot.status.sweeps} {snapshot.status.sweeps===1?'sweep':'sweeps'}</Hint>}

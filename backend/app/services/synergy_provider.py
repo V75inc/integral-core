@@ -40,6 +40,7 @@ class Scope(BaseModel):
         default_factory=list, max_length=2
     )
     aliases: dict[str, str] = Field(default_factory=dict, max_length=32)
+    public_alias_review: Literal["deepseek-v4.1-flash"] | None = None
     chat_thread: str
     chat_title: str
     inbox: bool = False
@@ -55,6 +56,10 @@ class Scope(BaseModel):
             or len(set(self.private_operations)) != len(self.private_operations)
         ):
             raise ValueError("Repeated or invalid scope")
+        if self.public_alias_review and (
+            not 1 <= len(self.aliases) <= 2 or self.private_operations
+        ):
+            raise ValueError("Public vocabulary review is suggestion-only and bounded")
         for alias, canonical in self.aliases.items():
             if canonical in self.aliases or any(
                 not term
@@ -115,6 +120,7 @@ async def factory(admission: ProviderAdmission):
     from app.models.nodes import App, EntryType, Track
     from app.services import native_app_notices as notices
     from app.services import synergy_observer as observer
+    from app.services import synergy_vocabulary as vocab
     from app.services.hooks.registry import ToolContext
     from app.services.operational_model_signature import compute_bundle_payload
     from app.services.permissions import can_view_track, get_user_node
@@ -142,6 +148,7 @@ async def factory(admission: ProviderAdmission):
         purpose=scope.purpose,
         anchors=(scope.anchor, *scope.additional_requests),
         aliases=tuple(sorted(scope.aliases.items())),
+        vocabulary_model=scope.public_alias_review or "",
         operations=tuple(scope.private_operations),
         needs=scope.needs,
         offers=scope.offers,
@@ -159,6 +166,8 @@ async def factory(admission: ProviderAdmission):
     )
 
     async def reviewed_inputs():
+        if g.vocabulary_model and not vocab.permitted(g.aliases):
+            return False
         if read_scope(admission) != supplied or not authority.valid(g):
             return False
         app = await App.get(g.app)

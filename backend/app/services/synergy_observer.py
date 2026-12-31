@@ -15,6 +15,7 @@ from app.middleware.permissions_cache import isolated_permissions_cache
 from app.models.nodes import App, Track
 from app.modules.synergy import PURPOSES, Evidence, Policy, action, fits
 from app.services import native_app_notices as notices
+from app.services import synergy_vocabulary as vocab
 from app.services.app_graph import create_notification_once
 from app.services.app_operations.transaction_scope import (
     current_graph_transaction_database,
@@ -82,6 +83,7 @@ class Grant:
     operations: tuple[str, ...] = ()
     anchors: tuple[str, ...] = ()
     aliases: tuple[tuple[str, str], ...] = ()
+    vocabulary_model: str = ""
     notice: notices.Authority | None = None
     qualify: Callable[..., Awaitable[frozenset]] | None = None
     objective: str = ""
@@ -126,6 +128,15 @@ def install(grant: Grant):
     policy = grant.policy
     if (
         len(grant.anchors) > 4
+        or (
+            grant.vocabulary_model
+            and (
+                grant.vocabulary_model != vocab.MODEL
+                or not grant.authority_check
+                or grant.operations
+                or not vocab.permitted(grant.aliases)
+            )
+        )
         or not policy
         or not policy.enabled
         or policy.purpose != grant.purpose
@@ -168,6 +179,7 @@ def _register(grant):
                 "operations",
                 "anchors",
                 "aliases",
+                "vocabulary_model",
                 "objective",
                 "objective_revision",
             )
@@ -303,13 +315,18 @@ def fact(g, entry, role):
         return None
     if type(units) is not int or not 1 <= units <= 1000000:
         return None
+    aliases = dict(g.aliases)
+    # In model-reviewed scopes, only offers can use a candidate synonym.
+    if g.vocabulary_model and role == "need":
+        aliases = {}
     return Evidence(
         entry.id,
         f"{entry.record_revision}@{entry.updated_at}",
         role,
         goal,
-        dict(g.aliases).get(resource, resource),
+        aliases.get(resource, resource),
         units,
+        resource if g.vocabulary_model and resource in aliases else "",
     )
 
 
@@ -458,6 +475,7 @@ async def _advance(g, ctx, epoch, item, tx, qualified=None):
     if len(offers) > WINDOW:
         raise ValueError("Unbounded page")
     matched = granted = 0
+    eligible = []
     pairs = ((a, fact(g, offer, "offer")) for a in requests if a for offer in offers)
     for a, b in pairs:
         if not fits(a, b, g.policy.spare if g.policy else 0):
@@ -488,6 +506,38 @@ async def _advance(g, ctx, epoch, item, tx, qualified=None):
             ):
                 continue
             position.last_route = ROUTE
+        if b.alias:
+            # Only use terms from both operator allowlists. Never send Entry content.
+            pair = next((x for x in g.aliases if x == (b.alias, a.resource)), None)
+            if not pair or not g.vocabulary_model or not vocab.permitted(g.aliases):
+                continue
+            key = _identifier(
+                vocab.VocabularyReceipt,
+                g.workspace,
+                g.app,
+                epoch,
+                g.notice.digest,
+                vocab.VERSION,
+                pair,
+            )
+            check, created = await vocab.VocabularyReceipt.create_if_absent(
+                id=key,
+                workspace=g.workspace,
+                installation=g.app,
+                actor=g.actor,
+                epoch=epoch,
+                job=item.work_item_id,
+                model=g.vocabulary_model,
+                version=vocab.VERSION,
+            )
+            if created:
+                if await active(g) != epoch:
+                    raise PermissionError("Binding expired before vocabulary review")
+                return key, pair
+            if check.state != "equivalent":
+                continue
+        eligible.append((a, b))
+    for a, b in eligible:
         data = receipt(g, epoch, a, b)
         proposal, _ = await SynergyProposal.create_if_absent(
             id=_identifier(SynergyProposal, data), **data
@@ -609,6 +659,21 @@ async def observe(payload, ctx):
     # A trusted optional preflight can only narrow eligibility. No network
     # while holding publication locks. The transaction re-reads exact revisions.
     qualified = await g.qualify(g, item) if g.qualify else None
+    # Claim under the lease before inference. Re-enter admission and re-read the
+    # entire bounded page afterwards. A lost response never grants a match.
+    result = None
+    for _ in range(3):
+        pending = await _pass(g, ctx, item, execution, qualified, result)
+        if not pending:
+            return {}
+        key, pair = pending
+        if not await active(g):
+            return {}
+        result = key, await vocab.evaluate(pair, g.aliases)
+    raise ValueError("Vocabulary budget exceeded")
+
+
+async def _pass(g, ctx, item, execution, qualified, result):
     async with admit_effect(execution):
         tx = current_graph_transaction_database()
         async with identity_admission(
@@ -620,8 +685,20 @@ async def observe(payload, ctx):
                 epoch = await active(g)
                 if not epoch:
                     return {}
-                await _advance(g, ctx, epoch, item, tx, qualified)
-    return {}
+                if result:
+                    key, verdict = result
+                    await get_default_context()._evict_from_cache(key)
+                    check = await vocab.VocabularyReceipt.get(key)
+                    if (
+                        not check
+                        or check.job != item.work_item_id
+                        or check.epoch != epoch
+                        or check.state != "pending"
+                    ):
+                        raise PermissionError("Stale vocabulary receipt")
+                    check.state = verdict
+                    await check.save()
+                return await _advance(g, ctx, epoch, item, tx, qualified)
 
 
 async def project(payload, ctx):
@@ -692,6 +769,8 @@ async def project(payload, ctx):
             ):
                 continue
         why = f"Suggested connection · {b.units} available for {a.units} requested. "
+        if b.alias:
+            why += f"DeepSeek suggested that “{b.alias}” means “{a.resource}”. Check the source. "
         return {
             FIELDS[0]: why + PURPOSES[g.purpose].question,
             FIELDS[1]: entry_path(b.id, g.offers),

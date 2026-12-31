@@ -389,6 +389,11 @@ class Workspace:
                 "running": running,
                 "status": status,
                 "reviewer": published.get("name") or "Scoped reviewer",
+                **(
+                    {"vocabularyModel": g.vocabulary_model}
+                    if g.vocabulary_model
+                    else {}
+                ),
                 "actionsAllowed": bool(g.operations),
                 "operations": list(g.operations),
                 "inboxAllowed": self.inbox_allowed,

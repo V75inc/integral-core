@@ -60,7 +60,7 @@ objective through authorized Insights relationships and have positive integral
 `units`. An operator can sign up to 32 direct `aliases`, for example mapping
 “HTML tutor” to “HTML mentor”. Chains and cycles are rejected. An expression
 of interest cannot stand in for an offer. Matching uses typed data and
-explicit equivalence. No text or private data is sent to a model.
+explicit equivalence by default. Inference is off unless both grants below agree.
 
 The worker divides a 25-comparison budget across requests and advances a
 durable offer cursor. The Field displays one current suggestion per visible
@@ -68,6 +68,51 @@ request. Only the recipient sees **Open in Chat**, and only when an exact
 delivery receipt still resolves. A correction does not inherit the old link.
 Read failures hide the evidence immediately. A temporary error can retry three
 times. Denial stops polling until the workspace is reopened or refreshed.
+
+### Ask DeepSeek to check public synonyms
+
+Only enable this on a host authorized to use an existing, signed-in Ollama
+daemon. No model key is read or stored by Synergy. The operator must approve
+the disclosure of the **public catalog terms** and the fact and timing of
+a comparison. Never place personal names, private project details or source
+content in this dictionary.
+
+1. Sign a suggestion-only scope with `public_alias_review` set to
+   `deepseek-v4.1-flash`, no private operations and one or two candidate
+   offer terms in `aliases`, for example `{"barcode scanner":"barcode reader"}`.
+2. Set `INTEGRAL_SYNERGY_PUBLIC_TERMS` on the host to the same JSON dictionary
+   of independently cleared terms. The default is absent. A missing or
+   different dictionary disables the reviewed binding. Do not use wildcard
+   values. Review the workspace settings and enable observation as owner.
+3. A new authorized offer with the correct quantity, objective and Insights
+   relationship can trigger one comparison per term pair per activation.
+   An exact name continues through the ordinary deterministic path. Only
+   the signed catalog pair and a fixed classification prompt are sent. No
+   record ID, goal, quantity, user text, chat or workspace is sent.
+4. The host checks the loopback Ollama catalog at `127.0.0.1:11434` for
+   `deepseek-v4.1-flash:cloud` mapped to the expected model on
+   `https://ollama.com`. Redirects, fallback models and incomplete or
+   malformed answers are rejected. Only an explicit equivalent classification
+   allows the candidate to proceed. The Field labels the suggestion and
+   points to the original offer. It grants no tool or booking rights.
+
+The existing scheduler claims a private vocabulary receipt under the work
+lease after the Insights check. It releases publication locks for inference
+and then repeats authorization and evidence checks before any effect. The
+receipt stores model, version, actor, job, scope and verdict without recording
+prompt text. A timeout or a crash with an uncertain response withholds the
+candidate. No automatic retry spends a second call. An operator must inspect
+the withheld or pending receipt and explicitly renew activation to retry.
+Revoke the scope to stop processing. Bytes already delivered cannot be recalled.
+
+For the optional live browser check, run
+`bash scripts/synergy-local-check.sh 3 --live-public-terms` on a host with
+the above Ollama session. This isolated test makes at most two cloud
+comparisons using fictional catalog terms. It checks a scanner and a stand,
+the signed App, native Chat, Field, replay, removal of the host grant and
+scope withdrawal. Without the flag the same test replaces inference only.
+The fixed loopback adapter binds the approved remote identity and a strict
+enum response. It does not start a second agent or grant the model a tool.
 
 ### Authorize a private action
 

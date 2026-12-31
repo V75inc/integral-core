@@ -48,6 +48,7 @@ class Evidence:
     goal: str
     resource: str
     units: int
+    alias: str = ""
 
 
 def fits(a: Evidence | None, b: Evidence | None, spare: int = 0) -> bool:

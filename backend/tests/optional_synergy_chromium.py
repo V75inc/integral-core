@@ -51,6 +51,11 @@ with sync_playwright() as pw:
     page.get_by_role("button", name="Settings", exact=True).first.click()
     page.get_by_role("button", name="Synergy", exact=True).first.click()
     enable = page.get_by_role("checkbox", name="Enable Synergy", exact=True)
+    enable.wait_for()
+    catalog = (
+        page.get_by_text("DeepSeek V4.1 Flash on Ollama Cloud", exact=False).count() > 0
+    )
+    assert catalog == (case["purpose"] == "public-terms")
     workshop = case["purpose"] == "workshop.v1"
     if workshop:
         assert enable.is_checked()
@@ -92,6 +97,10 @@ with sync_playwright() as pw:
         browser.close()
         sys.exit(0)
     field.get_by_text("Loan · 3 available").wait_for()
+    if catalog:
+        field.get_by_text("DeepSeek suggested", exact=False).wait_for()
+        assert "barcode scanner" in field.inner_text()
+        assert "reader stand" not in field.inner_text()
     assert field.get_by_role("link").count() == 3
     jump = field.get_by_role("link", name="Open in Chat")
     assert jump.get_attribute("href") == f"/agent?thread={case['thread']}"
