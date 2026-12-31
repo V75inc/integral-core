@@ -63,7 +63,9 @@ async def prepare(c, m, goal, name, monkeypatch):
     return g, publish
 
 
-async def check(c, other, g, thread, url, publish, story, monkeypatch, live):
+async def check(
+    c, other, g, thread, url, publish, story, monkeypatch, live, *, exercise=None
+):
     """Wait for unmatched evidence, introduce an unknown item and replay across rehydration."""
     _, intent, rows = STORIES[story]
     original = v._complete
@@ -80,7 +82,7 @@ async def check(c, other, g, thread, url, publish, story, monkeypatch, live):
         else:
             assert schema is Audit
             assert all(
-                (pair[k]["title"], pair[k]["body"]) in rows[:2]
+                (pair[k]["title"], pair[k]["body"]) in expected[:2]
                 for pair in data["candidates"]
                 for k in ("entry", "counterpart")
             )
@@ -88,6 +90,7 @@ async def check(c, other, g, thread, url, publish, story, monkeypatch, live):
         if unavailable:
             raise TimeoutError
         if live:
+            assert exercise is None
             return await original(prompt, data, schema, limit)
         if schema is Audit:
             return Audit(
@@ -172,7 +175,12 @@ async def check(c, other, g, thread, url, publish, story, monkeypatch, live):
     assert (await c.get(url + "?edit=true")).json()["version"] == saved["version"]
     assert (await other.get(url)).status_code in (403, 404)
     await rehydrate_all_installed_bundles()
-    await f._run(g, 3)
+    if exercise:
+        from tests.fixtures.synergy_lifecycle import restart
+
+        await restart(g, 3)
+    else:
+        await f._run(g, 3)
     assert seen == [Output, Audit]
     (msg,) = await chat_threads.list_messages(thread)
     assert msg.role == "app" and not msg.parts and not await f._inbox(c)
@@ -180,6 +188,26 @@ async def check(c, other, g, thread, url, publish, story, monkeypatch, live):
     path = f"/api/chat/threads/{thread.id}/app-notices/{msg.id}"
     assert (await c.get(path, headers=headers)).json()["notice"]
     assert (await other.get(path, headers=headers)).status_code in (403, 404)
+    if exercise:
+        from tests.fixtures.synergy_lifecycle import verify
+
+        anchor, browser = exercise
+        return await verify(
+            c,
+            g,
+            thread,
+            url,
+            path,
+            headers,
+            anchor,
+            item,
+            story,
+            expected,
+            seen,
+            browser,
+            monkeypatch,
+            publish,
+        )
     if not live:
         # One more ordinary arrival must not duplicate a notice for the same pair.
         expected.append(rows[2])

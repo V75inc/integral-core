@@ -17,6 +17,23 @@ after daily exhaustion with the original settings version. The Guyana test
 also moves the retry clock past a temporary failure. The archive test
 resumes beyond a full page of ineligible entries after rehydration.
 
+To isolate the source lifecycle tests, run
+`bash scripts/synergy-local-check.sh 3 --check-lifecycle`. This includes a
+Chromium session in each fictional workspace, with deterministic inference
+and no provider credentials. From **Feed → Hybrid**, inspect the supporting
+excerpts, then open the native Chat notice. The test excludes the observer
+from the original Guyana entry or the arriving archive entry. Check that
+the link stops opening, the explanation disappears and a fresh worker
+process cannot recover it while denied. Reinstating access to the same
+unchanged pair should recover the reviewed connection without an extra
+review or alert. An edit requires a new review. The old link must stay
+unavailable even if a revised suggestion is useful. The phone-width Field
+must also clear after deletion. Each replay checks for a single neutral
+Chat envelope and no Inbox duplicate. Finally a distinct replacement
+arrives. Exclude its observer during discovery. No audit or suggestion
+should follow that result. Restore access, advance only the retry clock
+and expect one new review and one notice for the new pair.
+
 With [separate source authorization](../platform/app-settings-ui.md#watch-selected-sources-continuously)
 and the configured Ollama Cloud route, `bash scripts/synergy-local-check.sh 3 --live-sources`
 runs the two fictional arrival, replay and withdrawal cases with real

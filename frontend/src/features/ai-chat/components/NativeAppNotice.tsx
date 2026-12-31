@@ -55,17 +55,19 @@ export function NativeAppNotice({thread,message}:{thread:string;message:string})
     async function read(){
       if(document.hidden || !navigator.onLine){clear();return;}
       const token=++serial;
+      const generation=revision.current;
       const start=performance.now();
       current=new AbortController();
       const next=await check(path,current.signal).catch(()=>null);
-      if(token!==serial)return;
+      // A click may have rechecked and lost access while this poll was in flight.
+      if(token!==serial || generation!==revision.current)return;
       const remaining=6500-(performance.now()-start);
       if(!next || remaining<=0)revision.current++;
       setLive(remaining>0?next:null);
       window.clearTimeout(expiry);
       if(next && remaining>0){
         expiry=window.setTimeout(()=>{revision.current++;setLive(null);},remaining);
-        poll=window.setTimeout(read,3000);
+        poll=window.setTimeout(()=>{if(generation===revision.current)void read();},3000);
       }
     }
     function reset(){clear();void read();}
@@ -94,7 +96,7 @@ export function NativeAppNotice({thread,message}:{thread:string;message:string})
         const next=await check(path).catch(()=>null);
         if(document.hidden || clicked!==revision.current)return;
         if(next && next.link===live.link && /^\/tracks\/[^/?#]+\?entry=/.test(next.link))nav(next.link);
-        else setLive(null);
+        else {revision.current++;setLive(null);}
       }}>{live.linkLabel ?? 'Review offer'}</Button>
     </Surface>
   </section>;

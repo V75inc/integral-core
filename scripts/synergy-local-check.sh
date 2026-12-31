@@ -9,7 +9,9 @@ case "${1:-3}" in
 esac
 live=''
 watch=''
-if [[ "${2:-}" == --live-public-terms ]]; then
+if [[ "${2:-}" == --check-lifecycle ]]; then
+  watch=lifecycle
+elif [[ "${2:-}" == --live-public-terms ]]; then
   live=deepseek-public-terms
 elif [[ "${2:-}" == --live-discovery ]]; then
   live=purpose-deepseek
@@ -56,11 +58,13 @@ export PGPASSWORD="$(cat "$pg/pw")"
 pg_ctl -D "$PGDATA" -l "$pg/server.log" -o "-c listen_addresses=127.0.0.1 -c unix_socket_directories='' -p $PGPORT -c jit=off" -w start
 trap 'pg_ctl -D "$PGDATA" -m fast -w stop; echo "Discard temporary cluster after review: $pg"' EXIT
 test "$(psql -XAt -d postgres -c 'SHOW data_directory')" = "$PGDATA"
-if [[ -n "$watch" && -z "$live" ]]; then
+if [[ "$watch" == lifecycle ]]; then
+  cases=(tests/contract/test_synergy_signed_optional_install.py -k watch-life)
+elif [[ -n "$watch" && -z "$live" ]]; then
   cases=(tests/contract/test_synergy_signed_optional_install.py tests/test_synergy_discovery.py
     -k 'watch- or test_synergy_discovery')
 elif [[ -n "$watch" ]]; then
-  cases=(tests/contract/test_synergy_signed_optional_install.py -k watch-)
+  cases=(tests/contract/test_synergy_signed_optional_install.py -k 'watch- and not watch-life')
 elif [[ "$live" == purpose-deepseek ]]; then
   cases=(tests/contract/test_synergy_signed_optional_install.py -k discover-)
 elif [[ -n "$live" ]]; then

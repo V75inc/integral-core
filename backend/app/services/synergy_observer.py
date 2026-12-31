@@ -416,6 +416,7 @@ class ObserverPosition(Object):
     watch_ids: list[str] = []
     watch_pages: dict[str, str] = {}
     watch_snapshot: str = ""
+    watch_resume: list[str] = []
 
 
 class ObserverDisposition(Object):

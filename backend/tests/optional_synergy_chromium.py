@@ -17,6 +17,76 @@ def control(step):
     return json.loads(sys.stdin.readline())
 
 
+def lifecycle(page):
+    """Inspect live Feed → Field → Chat evidence while the signed observer changes."""
+    feed = base + "/feed"
+    chat = f"{base}/agent?thread={case['thread']}"
+    page.goto(feed, wait_until="domcontentloaded")
+    layout = page.get_by_role("group", name="Workspace feed layout")
+    layout.wait_for()
+    close = page.get_by_role("button", name="Close chat", exact=True)
+    if close.count() and close.first.is_visible():
+        close.first.click()
+    layout.get_by_role("button", name="Hybrid", exact=True).click()
+    jump = page.get_by_role("link", name="Open in Chat")
+    nodes = page.locator(".sf-branch:not(.sf-supply)")
+    basis = page.locator(".sf-basis[open] p")
+    explanation = page.get_by_text("Review the connection before acting.", exact=False)
+    review = page.get_by_role("button", name="Review connected entry")
+    unavailable = page.get_by_text("App notice unavailable", exact=True)
+
+    def evidence():
+        nodes.first.click()
+        summary = page.get_by_text("Supporting excerpts").first
+        summary.wait_for()
+        if not basis.count():
+            summary.click()
+        assert basis.count() == 2
+        explanation.first.wait_for()
+
+    def disappeared():
+        nodes.first.wait_for(state="detached", timeout=11000)
+        assert not basis.count() and not explanation.count() and not jump.count()
+
+    evidence()
+    jump.focus()
+    page.keyboard.press("Enter")
+    page.wait_for_url(chat)
+    review.wait_for()
+    assert control("chat")
+    if review.is_visible():
+        review.click(timeout=4500)
+    unavailable.first.wait_for(timeout=8500)
+    assert page.url == chat and not review.count() and not explanation.count()
+    page.reload(wait_until="domcontentloaded")
+    unavailable.first.wait_for()
+    assert not review.count() and not explanation.count()
+    page.goto(feed, wait_until="domcontentloaded")
+    layout.wait_for()
+    page.locator(".sf-empty").first.wait_for()
+    disappeared()
+    assert control("revoked")
+    evidence()
+    jump.wait_for()
+    assert control("restored")
+    disappeared()
+    assert control("edited")
+    evidence()
+    assert not jump.count()
+    page.goto(chat, wait_until="domcontentloaded")
+    unavailable.first.wait_for()
+    assert not review.count() and not explanation.count()
+    page.goto(feed, wait_until="domcontentloaded")
+    layout.wait_for()
+    page.set_viewport_size({"width": 390, "height": 844})
+    layout.get_by_role("button", name="Field", exact=True).click()
+    evidence()
+    assert not jump.count()
+    assert control("rechecked")
+    disappeared()
+    assert control("deleted")
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(
         executable_path=case["chromium"],
@@ -50,6 +120,10 @@ with sync_playwright() as pw:
     close = page.get_by_role("button", name="Close chat", exact=True)
     if close.count() and close.first.is_visible():
         close.first.click()
+    if case["purpose"].startswith("watch-life-"):
+        lifecycle(page)
+        browser.close()
+        sys.exit(0)
     page.get_by_role("button", name="Settings", exact=True).first.click()
     page.get_by_role("button", name="Synergy", exact=True).first.click()
     enable = page.get_by_role("checkbox", name="Enable Synergy", exact=True)

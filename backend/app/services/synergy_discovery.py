@@ -27,6 +27,8 @@ from app.services.workspace_insights import ROUTE, goal_sources, insights
 
 ENV = "INTEGRAL_SYNERGY_APPROVED_EXCERPTS"
 SOURCE_ENV = "INTEGRAL_SYNERGY_APPROVED_SOURCE_GRANTS"
+# Only definitive, non-publishing outcomes. A pending call is never resubmitted.
+_RETRYABLE = ("unavailable", "stale")
 
 
 class DiscoveryRun(Object):
@@ -352,7 +354,7 @@ async def advance(g, ctx, item, tx, result):
         await current.save()
     elif run and not (
         watching
-        and run.state == "unavailable"
+        and run.state in _RETRYABLE
         and run.attempts < 2
         and time.time() - run.claimed >= 120
     ):
@@ -399,7 +401,14 @@ async def advance(g, ctx, item, tx, result):
     if watching:
         if (
             state in ("suggested", "no_match", "waiting", "ungrounded")
-            or (state == "unavailable" and run and run.attempts >= 2)
+            or (
+                state in _RETRYABLE
+                and run
+                and run.attempts >= 2
+                # A revoked input can leave a different, smaller window at commit.
+                # Never settle that window against the original job's input.
+                and (not result or result[0] == key)
+            )
             or (state == "pending" and run and time.time() - run.claimed >= 120)
         ):
             # A lost response cannot authorize a match or another charge. Keep scanning.

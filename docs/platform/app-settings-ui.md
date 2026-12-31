@@ -114,10 +114,17 @@ invalidates the dependent live explanation. Already delivered notices cannot
 be recalled. Synergy rechecks the evidence before each model call, on
 publication and when opening the result.
 
+An old Chat notice can remain visible as unavailable. Opening it requires
+current permission to both entries and the reviewed revisions. Restoring
+access to an identical window can reuse a verified review. An edit never
+repurposes the old link or issues a second interruption for the same pair.
+
 A review reserves two calls even if the model abstains. Unchanged input
 does not spend a new review. At the daily ceiling, progress waits for the
-next UTC day without a settings change. A definite provider failure can
-retry once after two minutes if budget remains. A lost response cannot
+next UTC day without a settings change. A definite provider failure or a review
+invalidated by a temporary permission change can retry once after two
+minutes. The exact input must be authorized again and a fresh review must
+fit the daily limit. A lost response cannot
 authorize publication or automatic resubmission of that same packet.
 The worker can move on to later input after the uncertainty window.
 

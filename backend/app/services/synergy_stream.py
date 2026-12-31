@@ -138,13 +138,29 @@ async def plan(g, pos):
         if not mark or mark.revision != current[key].revision:
             changed.append(key)
     # Re-check a withdrawn source even when no new active row is visible.
-    invalid = any(key not in current for key in pos.watch_ids)
+    invalid = set(pos.watch_ids).difference(current)
+    if invalid:
+        # Revocation may not change the Entry revision. Retire only previously
+        # visible, now denied markers, never entries evicted by normal paging.
+        # These writes share the worker transaction and store no source text.
+        if not pos.watch_resume:
+            pos.watch_resume = list(pos.watch_ids)
+        for key in invalid:
+            prior = await fresh(Observed, mark_id(g, key))
+            if prior and prior.revision:
+                prior.revision = ""
+                await prior.save()
     ordered = dict.fromkeys([*changed, *pos.watch_ids, *candidates])
     distinct = {}
     for key in ordered:
         if key in current:
             distinct.setdefault(current[key].digest(), current[key])
     records = tuple(list(distinct.values())[:WINDOW])
+    # When access returns to exactly the same bounded window, preserve its
+    # original input order. The run key independently binds content, revisions
+    # and authority. An ID alone never permits dropping a fresh model review.
+    if pos.watch_resume and set(pos.watch_resume) == {r.id for r in records}:
+        records = tuple(current[k] for k in pos.watch_resume)
     return records, cursors, bool(changed or invalid or not pos.watch_snapshot)
 
 
@@ -153,6 +169,8 @@ async def settle(g, pos, records, cursors, key):
     pos.watch_pages = cursors
     pos.watch_ids = [e.id for e in records]
     pos.watch_snapshot = key
+    if not set(pos.watch_ids) < set(pos.watch_resume):
+        pos.watch_resume = []
     for row in records:
         mark, created = await Observed.create_if_absent(
             id=mark_id(g, row.id), revision=row.revision

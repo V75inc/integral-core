@@ -112,6 +112,8 @@ async def test_signed_optional_app_install_discovery_does_not_create_activation(
         "archives.v1",
         "discover-guyana",
         "discover-archive",
+        "watch-life-archive",
+        "watch-life-guyana",
         "watch-archive",
         "watch-guyana",
     ],
@@ -141,8 +143,9 @@ async def test_real_optional_provider_chat_with_explicit_review(
         purpose.removeprefix("discover-") if purpose.startswith("discover-") else None
     )
     watching = purpose.startswith("watch-")
+    lifecycle = purpose.startswith("watch-life-")
     if watching:
-        discovery = purpose.removeprefix("watch-")
+        discovery = purpose.removeprefix("watch-").removeprefix("life-")
     if discovery:
         purpose = "discover.v1"
     configured = purpose if purpose in {"network.v1", "archives.v1"} else None
@@ -419,6 +422,7 @@ async def test_real_optional_provider_chat_with_explicit_review(
                 monkeypatch,
                 os.getenv("SYNERGY_LIVE_SYNTHETIC")
                 == ("watch-deepseek" if watching else "purpose-deepseek"),
+                **({"exercise": (fixture_m.anchor, _browser)} if lifecycle else {}),
             )
             return
         if guyana:

@@ -6,6 +6,10 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Restore Synergy connections when access returns to unchanged sources.
+  Keep old Chat links unavailable after edits or deletion and discard late
+  notice responses that arrive after an access denial.
+
 - Let owners authorize selected Synergy sources once for ongoing DeepSeek
   discovery. The worker checks for new or edited entries without a prompt,
   rechecks access on each review and resumes after the daily review limit.
