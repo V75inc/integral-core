@@ -1,3 +1,4 @@
+import { useFeedField } from '../components/feed/FeedField';
 import { selectedTagIds, withTagFilters, toggleTagFilter } from '../utils/tagFilters';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
@@ -646,22 +647,27 @@ export function FeedPage() {
     [queryClient, feedQueryKey, patchMatchingEntries]
   );
 
+  const [feedRoot, setFeedRoot] = useState<HTMLDivElement | null>(null);
+  const fieldView = useFeedField(feedRoot, apps, workspaceId, user?.id, entries,
+    Boolean(appIdFromQuery || filterType || filterTags.length || filterAuthor || filterTrack || retrievalQuery));
   return (
     /* PageShell owns vertical rhythm; each PageSection re-applies
        the gutter + max-w-page cap so the full-bleed separator below
        can span the main column edge-to-edge. */
-    <PageShell>
-      <PageSection>
+    <PageShell className={fieldView.enabled ? "sf-feed-page" : undefined}>
+      <div ref={setFeedRoot} data-layout={fieldView.enabled ? fieldView.mode : undefined}>
+      <PageSection className="sf-feed-top">
         <section className="min-w-0">
           {/* Editorial header — display title and a tight meta row. The
               meta row is small, single-line, sits beneath the title like
               a bibliographic note. No prose lede, no hairline divider. */}
           <header className="mb-8 md:mb-10">
+            <div>
             <PageHeading>
-              {appIdFromQuery ? appName || 'App feed' : 'Feed'}
+              {fieldView.mode === 'field' ? 'Field' : appIdFromQuery ? appName || 'App feed' : 'Feed'}
             </PageHeading>
             {/* Shared metadata scale, with separators that wrap alongside the facts. */}
-            <PageMeta>
+            {fieldView.mode !== 'field' && <PageMeta>
               <span>
                 {appQueryRequired ? entries.length : totalEntryCount ?? entries.length}{' '}
                 {(appQueryRequired ? entries.length : totalEntryCount ?? entries.length) === 1 ? 'entry' : 'entries'}
@@ -669,8 +675,8 @@ export function FeedPage() {
               </span>
               {entries[0]?.created_at ? (
                 <>
-                  <span aria-hidden>·</span>
-                  <span>
+                  <span className="sf-date" aria-hidden>·</span>
+                  <span className="sf-date">
                     Updated {formatShortRelativeTime(entries[0].created_at)} ago
                   </span>
                 </>
@@ -693,7 +699,9 @@ export function FeedPage() {
                   </Link>
                 </>
               ) : null}
-            </PageMeta>
+            </PageMeta>}
+            </div>
+            {fieldView.modes}
           </header>
         </section>
       </PageSection>
@@ -702,15 +710,16 @@ export function FeedPage() {
           edge (sidebar boundary → viewport right edge). */}
       <PageSection.Separator />
 
-      <PageSection className={filterBar.sectionTop}>
-        <section className="min-w-0">
+      <PageSection className={filterBar.sectionTop + " sf-feed-content"} innerClassName="sf-columns">
+        {fieldView.field}
+        <section key="activity" className="min-w-0" hidden={fieldView.mode === 'field'}>
           {/* Feed load errors surface through the global system-bar
               (axios interceptor → notifyApiFailure). We no longer render
               a duplicate page-level error banner here. */}
 
           {/* Action + filter row — search/filters left, primary create action right (better UX flow). */}
           <FilterActionRow>
-            <div className="w-full max-w-xl min-w-[min(100%,18rem)]">
+            <div className={fieldView.mode === 'hybrid' ? 'flex-1 min-w-[min(100%,22rem)]' : 'w-full max-w-xl min-w-[min(100%,18rem)]'}>
               <FeedFilterStrip
                 appIdFromQuery={appIdFromQuery}
                 setAppFilter={setAppFilter}
@@ -880,7 +889,7 @@ export function FeedPage() {
               {/* Background refresh failures route through the global
                   system-bar; the cached posts below stay visible. */}
               {entries.map(entry => (
-                <div key={entry.id} className="cv-auto">
+                <div key={entry.id} className="cv-auto" {...fieldView.rowProps(entry.id)}>
                   <EntryCard
                     entry={entry}
                     showTrackChip
@@ -916,6 +925,7 @@ export function FeedPage() {
         </section>
       </PageSection>
 
+      </div>
       {entryModal && (
         <EntryDetail
           key={entryModal.entry.id}

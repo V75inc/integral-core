@@ -7,3 +7,5 @@ export function hasSynergyField(app: App | null) {
     && app.source_operational_model_slug === app.installed_package_slug
     && app.lifecycle_state === 'active';
 }
+
+export const pairKey = (item: { request: string; offer: string }) => JSON.stringify([item.request, item.offer]);

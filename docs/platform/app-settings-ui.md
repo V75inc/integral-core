@@ -74,7 +74,17 @@ follow the source links. **List** presents the same evidence in reading order.
 **Show on map** returns keyboard focus to that connection. **App details**
 opens the native track and administration controls.
 
-The Field displays one current suggestion per visible request. A suggested
+When Synergy is active, the native workspace **Feed** also offers **Feed**,
+**Hybrid** and **Field** layouts. Wide screens start in Hybrid. Narrow screens
+show a single pane and offer Feed or Field. Preferences stay in this browser
+per account and workspace. In Hybrid, choose either endpoint to locate its
+entry in the loaded feed. Scrolling or focusing a related entry selects it in
+the graph. Filtering keeps suggestions with a visible endpoint. If a related
+entry is outside the loaded pages, follow its authorized source link.
+
+This layout uses the existing feed and the same permission-checked Synergy
+projection. It does not grant Synergy permission to read other Tracks or
+send the feed to a model. The Field displays one current suggestion per visible request. A suggested
 connection does not reserve resources or establish an agreement. Chat and
 Inbox deliver notifications under the configured policy. Visiting the Field
 never sends another notification. Only the recipient sees **Open in Chat**, and only when an exact

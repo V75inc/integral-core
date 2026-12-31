@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowUpRight, Boxes, Check, ChevronRight, Users, List, MapPin, MessageCircle, Network, ScanBarcode, Search, Sparkles } from 'lucide-react';
 import { ReviewActions, useSynergyField, type Suggestion } from './Synergy';
+import { pairKey } from './fieldHome';
 import './SynergyField.css';
 
 type Part = 'request' | 'offer' | 'match';
-type Focus = { pair: string; part: Part };
-const pairKey = (item: Suggestion) => JSON.stringify([item.request, item.offer]);
+export type Focus = { pair: string; part: Part };
+
 
 function describe(item: Suggestion) {
   const hours = item.purpose === 'workshop.v1';
@@ -60,17 +61,18 @@ function Connection({ item, id, part, onExit }: {
   );
 }
 
-function MapView({ items, active, part, select }: {
+function MapView({ items, active, part, select, compact }: {
+  compact: boolean;
   items: Suggestion[]; active: number; part: Part; select: (index: number, part: Part) => void;
 }) {
   // A shared loan is one source, even when it fits several different requests.
   const offers = [...new Set(items.map(item => item.offer))];
   const single = items.length === 1;
-  const height = single ? 300 : items.length * 178 + 50;
+  const height = single ? (compact ? 248 : 300) : items.length * 178 + 50;
   const row = (index: number, count: number) => (index + .5) * (height - 40) / count;
-  const left = (i: number) => single ? 113 : row(i, items.length);
-  const right = (i: number) => single ? 159 : row(i, offers.length);
-  const mid = (i: number) => single ? 96 : left(i);
+  const left = (i: number) => single ? (compact ? 87 : 113) : row(i, items.length);
+  const right = (i: number) => single ? (compact ? 123 : 159) : row(i, offers.length);
+  const mid = (i: number) => single ? (compact ? 77 : 96) : left(i);
   const current = items[active];
 
   function node(item: Suggestion, index: number, kind: 'request' | 'offer', y: number) {
@@ -117,15 +119,18 @@ function MapView({ items, active, part, select }: {
   );
 }
 
-function Explorer({ id, items, list, setList }: {
+export function Explorer({ id, items, list, setList, focusFromFeed, onSelect, compact = false }: {
+  compact?: boolean;
+  focusFromFeed?: Focus; onSelect?: (focus: Focus) => void;
   id: string; items: Suggestion[]; list: boolean; setList: (state: boolean) => void;
 }) {
   const { key } = useLocation();
   const [restore] = useState(() => lastExit?.key === key ? lastExit : undefined);
 
-  const [focus, setFocus] = useState<Focus>({
+  const [localFocus, setFocus] = useState<Focus>({
     pair: pairKey(items[restore?.index ?? 0] ?? items[0]), part: restore?.part ?? 'match',
   });
+  const focus = focusFromFeed ?? localFocus;
   const root = useRef<HTMLDivElement>(null);
   const index = items.findIndex(item => pairKey(item) === focus.pair);
   const active = Math.max(index, 0);
@@ -138,7 +143,11 @@ function Explorer({ id, items, list, setList }: {
     }
   }, [restore, list]);
 
-  const select = (i: number, next: Part) => setFocus({ pair: pairKey(items[i]), part: next });
+  const select = (i: number, next: Part) => {
+    const target = { pair: pairKey(items[i]), part: next };
+    setFocus(target);
+    onSelect?.(target);
+  };
   return (
     <div ref={root} onKeyDown={event => {
       if (event.key === 'Escape' && !list && part !== 'match') {
@@ -153,7 +162,7 @@ function Explorer({ id, items, list, setList }: {
           <button type="button" aria-pressed={list} onClick={() => setList(true)}><List aria-hidden size={17} />List</button>
         </div>
       </div>
-      {!list && <MapView items={items} active={active} part={part} select={select} />}
+      {!list && <MapView compact={compact} items={items} active={active} part={part} select={select} />}
       <div className={list ? 'sf-list' : 'sf-selected'}>
         {(list ? items : [items[active]]).map((item, i) => (
           <div key={pairKey(item)}>

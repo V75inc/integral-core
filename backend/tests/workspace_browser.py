@@ -184,6 +184,36 @@ with sync_playwright() as pw:
     field(member).get_by_text("No suggested connections to show.").wait_for()
     assert field(member).get_by_role("link").count() == 0
     shot(member, "restricted")
+    # The workspace feed and the App share exactly the current projection.
+    owner.goto(base + "/feed")
+    layouts = owner.get_by_role("group", name="Workspace feed layout")
+    layouts.get_by_role("button", name="Hybrid", exact=True).click()
+    side = owner.get_by_role("complementary", name="Synergy Field")
+    side.get_by_role("button", name=loan, exact=True).click()
+    owner.locator('[data-suggested="selected"]').get_by_text(
+        "Private loan", exact=True
+    ).first.wait_for()
+    assert owner.locator("[data-suggested]").count() == 2
+    shot(owner, "hybrid")
+    layouts.get_by_role("button", name="Field", exact=True).click()
+    assert not owner.locator("[data-feed-row]").first.is_visible()
+    layouts.get_by_role("button", name="Feed", exact=True).click()
+    assert side.count() == 0
+    owner.reload()
+    layouts.wait_for()
+    assert (
+        layouts.get_by_role("button", name="Feed", exact=True).get_attribute(
+            "aria-pressed"
+        )
+        == "true"
+    )
+    member.goto(base + "/feed")
+    member.get_by_role("button", name="Field", exact=True).click()
+    member.get_by_text("No suggested connections to show.").wait_for()
+    assert member.locator("[data-suggested]").count() == 0
+    assert not member.get_by_role("link", name="Open in Chat").count()
+    owner.goto(ws)
+    open_field(owner)
     if case["thread"]:
         target = base + "/agent?thread=" + case["thread"]
         field(owner).get_by_role("link", name="Open in Chat").click()
@@ -238,4 +268,9 @@ with sync_playwright() as pw:
     open_field(owner)
     owner.get_by_text("The Field is inactive in this workspace.").wait_for()
     field(owner).wait_for(state="hidden")
+    with owner.expect_response(lambda r: r.url.endswith("/features/synergy")) as status:
+        owner.goto(base + "/feed")
+    assert status.value.json() == {"enabled": False}
+    owner.get_by_role("heading", name="Feed", exact=True).first.wait_for()
+    assert layouts.count() == 0 and side.count() == 0
     browser.close()

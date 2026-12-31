@@ -181,14 +181,17 @@ export function ReviewActions({id,item}:{id:string;item:Suggestion}) {
   </div>;
 }
 
-export function useSynergyField(id:string) {
-  const [data,setData]=useState<Field>();
+export function useSynergyField(id:string, viewerScope = id) {
+  const [result,setResult]=useState<{scope:string; value:Field}>();
+  const scope = JSON.stringify([id,viewerScope]);
+  const data = result?.scope === scope ? result.value : undefined;
   const [issue,setIssue]=useState<string>();
   const [reload,retry]=useState(0);
   useEffect(()=>{
+    if(!id)return;
     let run=0, expiry=0, poll=0, failures=0;
     let current:AbortController|undefined;
-    const clear=()=>{run++;current?.abort();window.clearTimeout(expiry);window.clearTimeout(poll);setData(undefined);};
+    const clear=()=>{run++;current?.abort();window.clearTimeout(expiry);window.clearTimeout(poll);setResult(undefined);};
     const read=async()=>{
       if(document.hidden || !navigator.onLine){
         clear();
@@ -204,10 +207,10 @@ export function useSynergyField(id:string) {
         const remaining=10000-(performance.now()-started);
         if(remaining<=0)throw Error('stale');
         failures=0;
-        setData(r.data);setIssue(undefined);
+        setResult({scope, value:r.data});setIssue(undefined);
         window.clearTimeout(expiry);
         if(r.data.enabled){
-          expiry=window.setTimeout(()=>setData(undefined),remaining);
+          expiry=window.setTimeout(()=>setResult(undefined),remaining);
           poll=window.setTimeout(read,4000);
         }
       }catch(e){
@@ -235,6 +238,6 @@ export function useSynergyField(id:string) {
     window.addEventListener('pagehide',clear);
     void read();
     return ()=>{clear();for(const s of signals)window.removeEventListener(s,reset);document.removeEventListener('visibilitychange',reset);window.removeEventListener('pagehide',clear);};
-  },[id,reload]);
+  },[id,scope,reload]);
   return {data,issue,reload:()=>retry(n=>n+1)};
 }
