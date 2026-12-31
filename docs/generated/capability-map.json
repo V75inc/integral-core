@@ -632,7 +632,7 @@
         "integral-models",
         "integral-scheduling"
       ],
-      "intent": "Read workflow instructions. Load with load_capability; this skill name is never a callable tool. Search existing Integral records and current workspace state to answer one-time questions. Find whether information is already filed, search entries by meaning, investigate risks, fallback options and broad work status; summarize, count, rank, compare, or break down current data; optionally save a query as a View. For a direct named relationship, dependency, blocker, ambiguous identity or corrected promise question use integral-relational-recall. For a new operational app, use integral-scaffold. For automatic periodic reports or repeated checks, use integral-scheduling; for review deliverables, use integral-review.",
+      "intent": "Read workflow instructions. Load with load_capability; this skill name is never a callable tool. Consult Synergy for its mission and discovered connections. Search existing Integral records and current workspace state to answer one-time questions. Find whether information is already filed, search entries by meaning, investigate risks, fallback options and broad work status; summarize, count, rank, compare, or break down current data; optionally save a query as a View. For a direct named relationship, dependency, blocker, ambiguous identity or corrected promise question use integral-relational-recall. For a new operational app, use integral-scaffold. For automatic periodic reports or repeated checks, use integral-scheduling; for review deliverables, use integral-review.",
       "name": "integral-insights",
       "source": "agent/skills/integral-insights/SKILL.md",
       "unresolved_refs": []

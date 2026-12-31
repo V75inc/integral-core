@@ -288,9 +288,12 @@ def _register(grant):
         ],
     )
     if g.policy:
-        register_workspace_tools(
-            g.workspace, g.slug, [context_tool(reviewed=g.authority_check is not None)]
-        )
+        tools = [context_tool(reviewed=g.authority_check is not None)]
+        if g.discovery:
+            from app.services.synergy_insights import read_spec
+
+            tools.append(read_spec())
+        register_workspace_tools(g.workspace, g.slug, tools)
     _grants[g.workspace, g.slug] = g
 
 
@@ -417,6 +420,8 @@ class ObserverPosition(Object):
     watch_pages: dict[str, str] = {}
     watch_snapshot: str = ""
     watch_resume: list[str] = []
+    # Older verified links, newest first. References only, rechecked on read.
+    insight_history: list[dict] = []
 
 
 class ObserverDisposition(Object):

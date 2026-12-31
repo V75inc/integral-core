@@ -79,10 +79,20 @@ with this scope. Track membership alone cannot activate discovery.
 
 ### Watch selected sources continuously
 
-In **Workspace Settings → Synergy**, enable observation, describe the purpose,
-select one or both named Track and entry-type sources, and authorize DeepSeek
-to review current and future entries. Allow the Field and save. Chat and
-Inbox remain optional. This permission covers future edits. Changing the
+In **Workspace Settings → Synergy**, choose what to look for and where to look.
+
+- Leave **Purpose** blank for **Broad discovery**, or choose **Use broad discovery**
+  to return to it. The default looks for useful connections such as common needs,
+  complementary work, dependencies and risks. The exact purpose shown is saved
+  with the approval. A new default cannot change an existing mission.
+- Enter a mission to narrow the search, for example “Help young people gain
+  practical experience in technology.” Synergy evaluates connections against
+  that mission without requiring matching rules or a domain vocabulary.
+- Select one or both named Track and entry-type sources. A broader purpose
+  grants no additional access. A source outside the signed scope stays out.
+
+Enable observation and authorize DeepSeek to review current and future entries.
+Allow the Field and save. Chat and Inbox remain optional. This permission covers future edits. Changing the
 purpose or source selection requires new consent. Stop observation by
 disabling Synergy. Removing a host grant also stops authorized processing.
 
@@ -107,8 +117,9 @@ Track’s built-in **Post** type. Other entry types remain excluded.
 Attachments, derived records and the objective itself stay out of the packet.
 
 The model compares changes with recent eligible context in a rolling window
-of up to twelve distinct texts. It may find no useful connection. Links in
-the Field reflect the current reviewed window. This does not compare every
+of up to twelve distinct texts. It may find no useful connection. The Field shows
+up to four current connections and can retain up to four more from three
+earlier reviews under the same activation. This window does not compare every
 record in a large history. Removing a source or changing its revision
 invalidates the dependent live explanation. Already delivered notices cannot
 be recalled. Synergy rechecks the evidence before each model call, on
@@ -127,6 +138,36 @@ minutes. The exact input must be authorized again and a fresh review must
 fit the daily limit. A lost response cannot
 authorize publication or automatic resubmission of that same packet.
 The worker can move on to later input after the uncertainty window.
+
+### Ask the workspace assistant about Synergy
+
+In **Agent**, ask “What has Synergy found for our mission? Link both sources
+and suggest one thing to check.” The resident assistant can look up the
+active purpose, latest review status and available connections through
+Integral Insights. A follow-up can narrow the answer without editing the
+mission. A suggestion does not establish an agreement or an outcome.
+
+The signed discovery installation registers the read-only workspace tool
+`synergy_insights`. The assistant uses `integral_list_workspace_tools` and
+`integral_call_workspace_tool` with an empty input object. Only the currently
+authorized owner who receives the suggestions can read them. The lookup
+reuses the Field projection. It cannot start a new review, deliver an alert,
+take action or select another workspace. The normal assistant turn still
+uses the configured chat model.
+
+For continuous discovery, Synergy keeps a bounded index of references to its
+review records in the same transaction as observation progress. An unordered
+pair appears once, with its newest review. A later negative review retires
+prior pairs fully covered by that review. An unrelated review may leave
+earlier suggestions available. The index contains no copied source text.
+
+Each read rechecks authority and revisions for the entire review, including
+context beyond the two displayed sources. If any input disappears, its
+dependent explanation is withheld. A new approval starts a separate window.
+The tool returns titles, a reason and two source paths per suggestion. If
+access ends, subsequent lookups cannot retrieve those insights. Replies
+already delivered to Chat can retain text and links. Opening the underlying
+records still requires current access.
 
 ### Discover connections from a purpose
 

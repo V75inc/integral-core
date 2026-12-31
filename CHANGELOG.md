@@ -6,6 +6,11 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Let workspace owners choose broad discovery or a specific mission for
+  Synergy. Keep recent authorized connections in the Field and let the
+  resident assistant retrieve them with links to both sources. Recheck
+  evidence and permissions on each lookup without starting a new review.
+
 - Follow the post under the pointer in Hybrid, even when all posts fit
   on screen. Scrolling away from the feed uses the reading midpoint.
   Keep the Field in sync as connections appear or are withdrawn.

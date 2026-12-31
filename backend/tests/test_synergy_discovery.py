@@ -127,3 +127,54 @@ def test_watch_scope_authorizes_one_signed_installation(monkeypatch):
     assert d.permitted(scope, "a" * 64)
     assert not d.permitted(scope, "b" * 64)
     assert not d.permitted(scope)
+
+
+@pytest.mark.asyncio
+async def test_insight_index_is_bounded_and_scoped(monkeypatch):
+    """Newest proof wins. An old pair cannot override a later negative review."""
+    grant = SimpleNamespace(workspace="w", app="s", epoch="current", actor="a")
+    pos = SimpleNamespace(watch_snapshot="", insight_history=[])
+    rows = {}
+
+    async def lookup(cls, key):
+        assert cls is d.DiscoveryRun
+        return rows.get(key)
+
+    monkeypatch.setattr(d, "fresh", lookup)
+
+    async def review(key, ids, matched=True):
+        rows[key] = SimpleNamespace(
+            workspace="w",
+            installation="s",
+            epoch="current",
+            actor="a",
+            model=d.provider.MODEL,
+            route=d.provider.ROUTE,
+            snapshot=key,
+            version=d.VERSION,
+            verified=True,
+            state="suggested" if matched else "no_match",
+            inputs=ids,
+            links=(
+                [{"first": n, "second": n + 1} for n in range(0, len(ids), 2)]
+                if matched
+                else []
+            ),
+        )
+        await d.remember(grant, pos, [SimpleNamespace(id=i) for i in ids], key)
+        pos.watch_snapshot = key
+        return [(r["snapshot"], r["indices"]) for r in pos.insight_history]
+
+    assert await review("a", "12") == []
+    assert await review("b", "34") == [("a", [0])]
+    assert await review("c", "21") == [("b", [0])]
+    assert await review("d", "34", matched=False) == [("c", [0])]
+    rows["c"].epoch = "different"
+    assert await review("e", "56") == []
+    await review("f", "78")
+    await review("g", "90")
+    await review("h", "abcdef")
+    assert await review("i", "gh") == [("h", [0, 1, 2]), ("g", [0])]
+    assert await review("j", "ij") == [("i", [0]), ("h", [0, 1, 2])]
+    assert await review("k", "kl") == [("j", [0]), ("i", [0]), ("h", [0, 1])]
+    assert await review("l", "mn") == [("k", [0]), ("j", [0]), ("i", [0])]

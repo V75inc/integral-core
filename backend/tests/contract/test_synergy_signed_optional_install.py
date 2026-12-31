@@ -116,6 +116,7 @@ async def test_signed_optional_app_install_discovery_does_not_create_activation(
         "watch-life-guyana",
         "watch-archive",
         "watch-guyana",
+        "watch-memory",
     ],
 )
 async def test_real_optional_provider_chat_with_explicit_review(
@@ -144,8 +145,11 @@ async def test_real_optional_provider_chat_with_explicit_review(
     )
     watching = purpose.startswith("watch-")
     lifecycle = purpose.startswith("watch-life-")
+    memory = purpose == "watch-memory"
     if watching:
-        discovery = purpose.removeprefix("watch-").removeprefix("life-")
+        discovery = (
+            "guyana" if memory else purpose.removeprefix("watch-").removeprefix("life-")
+        )
     if discovery:
         purpose = "discover.v1"
     configured = purpose if purpose in {"network.v1", "archives.v1"} else None
@@ -410,6 +414,10 @@ async def test_real_optional_provider_chat_with_explicit_review(
             await reviewed_shared_context(
                 {"request": fixture_m.anchor, "offer": goal, "objective": goal}, ctx
             )
+        if memory:
+            from tests.fixtures.synergy_memory import verify
+
+            return await verify(c, g, thread, url, publish_new, monkeypatch)
         if discovery:
             await stories.check(
                 c,

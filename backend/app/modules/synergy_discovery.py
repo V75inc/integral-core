@@ -10,6 +10,12 @@ from pydantic import Field, ValidationError, field_validator
 
 from app.modules.synergy import Data
 
+# This is a purpose, never a source grant. Save the exact words the owner
+# reviewed, so a later change to this default cannot rewrite an active mission.
+BROAD_PURPOSE = (
+    "Find useful connections across approved sources, including shared needs, "
+    "complementary work, dependencies and risks."
+)
 VERSION = "purpose-discovery-v1"
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 

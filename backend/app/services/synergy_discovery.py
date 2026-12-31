@@ -451,13 +451,154 @@ async def same_pair(g, notice_ref, ref, data):
     )
 
 
-async def landscape(g, user, expected=None):
+# Keep an index into the App's existing receipts. Never duplicate source text
+# or turn this index into an independent authorization or delivery path.
+HISTORY_BATCHES = 3
+HISTORY_LINKS = 4
+
+
+def _belongs(g, run, key):
+    return bool(
+        run
+        and run.workspace == g.workspace
+        and run.installation == g.app
+        and run.epoch == g.epoch
+        and run.actor == g.actor
+        and run.snapshot == key
+        and run.version == VERSION
+        and run.model == provider.MODEL
+        and run.route == provider.ROUTE
+    )
+
+
+def _pair(run, link):
+    return frozenset(run.inputs[link[side]] for side in ("first", "second"))
+
+
+async def remember(g, pos, records, key):
+    """Rotate prior suggestions in the same fenced transaction as source progress."""
+    if not pos.watch_snapshot or pos.watch_snapshot == key:
+        return
+    current = await fresh(DiscoveryRun, key)
+    seen = set()
+    rejected = set()
+    if _belongs(g, current, key) and current.verified:
+        if current.state == "suggested":
+            seen.update(_pair(current, link) for link in current.links)
+        elif current.state == "no_match":
+            rejected.update(r.id for r in records)
+
+    prior = [
+        {"snapshot": pos.watch_snapshot, "indices": range(4)},
+        *pos.insight_history[:HISTORY_BATCHES],
+    ]
+    kept = []
+    remaining = HISTORY_LINKS
+    for ref in prior:
+        snapshot = ref["snapshot"]
+        if snapshot == key:
+            continue
+        old = await fresh(DiscoveryRun, snapshot)
+        if (
+            not _belongs(g, old, snapshot)
+            or not old.verified
+            or old.state != "suggested"
+        ):
+            continue
+        indices = []
+        for i, link in enumerate(old.links):
+            if i not in ref["indices"]:
+                continue
+            pair = _pair(old, link)
+            if pair in seen or pair <= rejected:
+                continue
+            indices.append(i)
+            seen.add(pair)
+            remaining -= 1
+            if not remaining:
+                break
+        if indices:
+            kept.append({"snapshot": snapshot, "indices": indices})
+        if not remaining or len(kept) >= HISTORY_BATCHES:
+            break
+    pos.insight_history = kept
+
+
+async def _project_links(g, user, expected, include_chat, run, key, records, indices):
+    """Rebuild links only from current inputs and committed proposal receipts."""
+    from app.services import synergy_observer as p
+
+    items = []
+    for i, link in enumerate(run.links):
+        if i not in indices:
+            continue
+        a, b = records[link["first"]], records[link["second"]]
+        data = p.receipt(g, g.epoch, a, b, snapshot=key)
+        ref = p._identifier(p.SynergyProposal, data)
+        if expected and not await same_pair(g, expected, ref, data):
+            continue
+        row = await fresh(p.SynergyProposal, ref)
+        effect = await fresh(p.ReviewReceipt, p._identifier(p.ReviewReceipt, ref))
+        if (
+            not row
+            or row.state != "suggested"
+            or any(getattr(row, k) != v for k, v in data.items())
+            or not effect
+            or effect.proposal != ref
+            or effect.actor != g.actor
+            or effect.epoch != g.epoch
+            or effect.reviewer != g.principal
+        ):
+            continue
+        quotes = [
+            e.public()[field][start : start + length]
+            for e, (field, start, length) in zip((a, b), link["spans"])
+        ]
+        item = {
+            "purpose": g.purpose,
+            "labels": labels(),
+            "request": entry_path(a.id, a.track),
+            "sourceTrack": a.track,
+            "offer": entry_path(b.id, b.track),
+            "requestTitle": a.title.strip() or "Untitled entry",
+            "offerTitle": b.title.strip() or "Untitled entry",
+            "resource": link["title"],
+            "requested": None,
+            "available": None,
+            "action": "none",
+            "why": "DeepSeek · " + link["reason"],
+            "evidence": quotes,
+        }
+        if include_chat and not expected and g.destination == "native_chat":
+            claim = await fresh(
+                p.ObserverInterruption, p._interruption_key(g, sorted([a.id, b.id]))
+            )
+            if (
+                claim
+                and claim.message_id
+                and await same_pair(g, claim.proposal_id, ref, data)
+            ):
+                thread = await notices.conversation_for(
+                    g, user, claim.message_id, claim.proposal_id
+                )
+                if thread:
+                    item.update(conversation=thread, message=claim.message_id)
+        items.append(item)
+    return items
+
+
+async def landscape(g, user, expected=None, *, include_chat=True):
     """A generated explanation depends on the entire packet, never on one link alone."""
     from app.services import synergy_observer as p
 
     denied = None if expected else {}
-    if user != g.principal or await p.active(g) != g.epoch:
+    if (
+        user != g.principal
+        or not authorized(g, g.policy)
+        or await p.active(g) != g.epoch
+    ):
         return denied
+    pos = None
     if g.policy.watch_sources:
         pos = await fresh(
             p.ObserverPosition,
@@ -486,80 +627,56 @@ async def landscape(g, user, expected=None):
         "gaps": [],
         "discovery": "waiting",
     }
-    if not run or run.epoch != g.epoch or run.actor != g.actor or run.snapshot != key:
-        if not expected and not run:
-            progress = await p.runtime(g)
-            if progress and progress.get("discovery") in (
-                "budget",
-                "daily_limit",
-                "unavailable",
-            ):
-                result["goal"]["discovery"] = result["discovery"] = progress[
-                    "discovery"
-                ]
-        return None if expected else result
-    result["goal"]["discovery"] = result["discovery"] = run.state
-    if (
-        not run.verified
-        or run.state != "suggested"
-        or run.model != provider.MODEL
-        or run.route != provider.ROUTE
-    ):
-        return None if expected else result
     items = []
-    for link in run.links:
-        a, b = records[link["first"]], records[link["second"]]
-        data = p.receipt(g, g.epoch, a, b, snapshot=key)
-        ref = p._identifier(p.SynergyProposal, data)
-        if expected and not await same_pair(g, expected, ref, data):
-            continue
-        row = await fresh(p.SynergyProposal, ref)
-        effect = await fresh(p.ReviewReceipt, p._identifier(p.ReviewReceipt, ref))
-        if (
-            not row
-            or row.state != "suggested"
-            or any(getattr(row, k) != v for k, v in data.items())
-            or not effect
-            or effect.proposal != ref
-            or effect.actor != g.actor
-            or effect.epoch != g.epoch
+    dependencies = []
+    batches = []
+    if _belongs(g, run, key):
+        result["goal"]["discovery"] = result["discovery"] = run.state
+        if run.verified and run.state == "suggested":
+            batches.append((run, key, records, range(4)))
+    elif not expected:
+        progress = await p.runtime(g)
+        if progress and progress.get("discovery") in (
+            "budget",
+            "daily_limit",
+            "unavailable",
         ):
-            continue
-        quotes = [
-            e.public()[field][start : start + length]
-            for e, (field, start, length) in zip((a, b), link["spans"])
-        ]
-        item = {
-            "purpose": g.purpose,
-            "labels": labels(),
-            "request": entry_path(a.id, a.track),
-            "sourceTrack": a.track,
-            "offer": entry_path(b.id, b.track),
-            "requestTitle": a.title.strip() or "Untitled entry",
-            "offerTitle": b.title.strip() or "Untitled entry",
-            "resource": link["title"],
-            "requested": None,
-            "available": None,
-            "action": "none",
-            "why": "DeepSeek · " + link["reason"],
-            "evidence": quotes,
-        }
-        if not expected and g.destination == "native_chat":
-            claim = await fresh(
-                p.ObserverInterruption, p._interruption_key(g, sorted([a.id, b.id]))
-            )
+            result["goal"]["discovery"] = result["discovery"] = progress["discovery"]
+
+    if pos:
+        # A single edited, hidden or absent input invalidates its entire earlier
+        # explanation, even if the quoted endpoints themselves did not change.
+        for ref in pos.insight_history[:HISTORY_BATCHES]:
+            snapshot = ref["snapshot"]
+            prior = await fresh(DiscoveryRun, snapshot)
             if (
-                claim
-                and claim.message_id
-                and await same_pair(g, claim.proposal_id, ref, data)
+                not _belongs(g, prior, snapshot)
+                or not prior.verified
+                or prior.state != "suggested"
             ):
-                thread = await notices.conversation_for(
-                    g, user, claim.message_id, claim.proposal_id
-                )
-                if thread:
-                    item.update(conversation=thread, message=claim.message_id)
-        items.append(item)
-    if await p.active(g) != g.epoch or records != await recheck(g, records):
+                continue
+            previous = await stream.read(g, prior.inputs)
+            if run_id(g, previous) == snapshot:
+                batches.append((prior, snapshot, previous, ref["indices"]))
+
+    for batch, snapshot, inputs, indices in batches:
+        visible = await _project_links(
+            g, user, expected, include_chat, batch, snapshot, inputs, indices
+        )
+        if visible:
+            items.extend(visible)
+            dependencies.append(inputs)
+    for inputs in dependencies:
+        if inputs != await recheck(g, inputs):
+            return denied
+    if pos and pos.insight_history:
+        latest = await fresh(p.ObserverPosition, pos.id)
+        if not latest or (latest.watch_snapshot, latest.insight_history) != (
+            pos.watch_snapshot,
+            pos.insight_history,
+        ):
+            return denied
+    if await p.active(g) != g.epoch:
         return denied
     if expected:
         return items[0] if items else None

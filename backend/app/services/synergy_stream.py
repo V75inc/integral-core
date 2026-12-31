@@ -166,6 +166,9 @@ async def plan(g, pos):
 
 async def settle(g, pos, records, cursors, key):
     """Advance only in the transaction that accounts for this exact input window."""
+    from app.services.synergy_discovery import remember
+
+    await remember(g, pos, records, key)
     pos.watch_pages = cursors
     pos.watch_ids = [e.id for e in records]
     pos.watch_snapshot = key

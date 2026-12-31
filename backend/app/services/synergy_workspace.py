@@ -15,6 +15,7 @@ from app.api.errors import (
 )
 from app.models.nodes import App
 from app.modules.synergy import Policy, choose_channel
+from app.modules.synergy_discovery import BROAD_PURPOSE
 from app.services import native_app_notices as notices
 from app.services import synergy_decisions, synergy_discovery
 from app.services import workspace_feature_lifecycle as feature_lifecycle
@@ -278,6 +279,14 @@ class Workspace:
                     raise BadRequestError(message="Unexpected configuration")
                 try:
                     policy = Policy.model_validate(update["policy"])
+                    # Only an explicitly empty choice selects the default. Omitted
+                    # intent cannot silently broaden an existing approval.
+                    if (
+                        g.discovery
+                        and not policy.intent
+                        and "intent" in policy.model_fields_set
+                    ):
+                        policy = policy.model_copy(update={"intent": BROAD_PURPOSE})
                     if (
                         policy.purpose != g.purpose
                         or not synergy_discovery.compatible(g, policy)
@@ -408,6 +417,7 @@ class Workspace:
                     {
                         "discovery": {
                             "model": g.discovery.model,
+                            "defaultIntent": BROAD_PURPOSE,
                             "calls": g.discovery.calls,
                             **(await synergy_discovery.settings(g, user)),
                         }

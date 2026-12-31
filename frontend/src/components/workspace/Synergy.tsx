@@ -30,7 +30,7 @@ type PurposeLabels = {
   unit:string|null; question:string; notation?:'plain'|'plural'|'suffix';
 };
 type Status = {
-  discovery?:{model:string;calls:number;excerpts?:number;sources?:({track:string;type:string}|null)[]};
+  discovery?:{defaultIntent?:string;model:string;calls:number;excerpts?:number;sources?:({track:string;type:string}|null)[]};
   labels?:PurposeLabels;
   version: string; policy: Policy; owner: boolean; running: boolean; expires: number;
   linkedRequests?:boolean; vocabularyModel?: string; operations?: string[]; reviewer: string; actionsAllowed?: boolean; inboxAllowed?: boolean; chatOffer?: {title:string;consent:string}|null; status: null | { last: number; sweeps: number; route: string; discovery?:string };
@@ -50,8 +50,8 @@ const states:Record<string,string>={
   waiting:'Waiting for eligible sources.',
   pending:'Review pending. Only completed reviews can suggest connections.',
   suggested:'Review the suggested connections in the Field.',
-  no_match:'No clear connection for this purpose in the approved entries.',
-  ungrounded:'DeepSeek could not verify the supporting text. No suggestions were shown.',
+  no_match:'The latest review found no new connection for this purpose.',
+  ungrounded:'DeepSeek could not verify the supporting text for a new suggestion.',
   unavailable:'DeepSeek could not complete this review. No new connection was published.',
   stale:'The sources changed during review. Waiting for the next check.',
   daily_limit:'Daily review limit reached. New entries will be checked after midnight UTC.',
@@ -91,11 +91,15 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
   const edit=(patch:Partial<Policy>)=>{
     if(draft)setDraft({...draft,...patch}); setSaved(''); setError('');
   };
+  const broad = snapshot?.discovery?.defaultIntent;
+  const rawIntent = draft?.intent?.trim() ?? '';
+  const isBroad = !!broad && (!rawIntent || rawIntent === broad);
+  const purpose = (isBroad ? broad : rawIntent) ?? '';
   async function save() {
     if(!snapshot||!draft||busy)return;
     setError('');setBusy(true);
     try {
-      const {data}=await apiClient.put<Status>(endpoint(id),{version:snapshot.version,policy:snapshot.discovery?{...draft,intent:draft.intent?.trim(),watch_sources:Boolean(snapshot.discovery.sources && draft.enabled && draft.cloud_review)}:draft,...(draft.chat?{consent:snapshot.chatOffer?.consent}:{})});
+      const {data}=await apiClient.put<Status>(endpoint(id),{version:snapshot.version,policy:snapshot.discovery?{...draft,intent:purpose,watch_sources:Boolean(snapshot.discovery.sources && draft.enabled && draft.cloud_review)}:draft,...(draft.chat?{consent:snapshot.chatOffer?.consent}:{})});
       setSnapshot(data);setDraft(data.policy);
       setSaved(data.running?'Saved. Observation enabled.':data.policy.enabled?'Saved. Observation is paused.':'Saved. Observation is off.');
       window.dispatchEvent(new Event('workspace-feature-refresh'));
@@ -104,7 +108,6 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
   }
   const labels = snapshot?.labels;
   const sources=snapshot?.discovery?.sources;
-  const purpose=(draft?.intent ?? '').trim();
   const missing=!draft?.enabled ? '' :
     snapshot?.discovery && (purpose.length<5 || /[\r\n]/.test(purpose)) ? 'Enter a purpose in one paragraph.' :
     sources && !(draft.needs || draft.offers) ? 'Select a source to watch.' :
@@ -138,13 +141,24 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
           {!snapshot.owner && <Hint>The workspace owner must authorize this source pair. An admin can stop it.</Hint>}
         </Surface>
         {snapshot.discovery && <section className="space-y-2">
-          <label htmlFor="synergy-purpose"><Text variant="heading-sm">Purpose</Text></label>
+          <div className="flex min-h-11 items-center justify-between gap-2 flex-wrap">
+            <label htmlFor="synergy-purpose"><Text variant="heading-sm">Purpose</Text></label>
+            {broad && (isBroad
+              ? <Text variant="label" tone="muted">Broad discovery</Text>
+              : snapshot.owner && <Button type="button" size="sm" variant="ghost" disabled={busy}
+                  onClick={()=>{
+                    edit({intent:'',cloud_review:false});
+                    document.getElementById('synergy-purpose')?.focus();
+                  }}>Use broad discovery</Button>)}
+          </div>
           <Textarea id="synergy-purpose" rows={3} maxLength={280} disabled={!snapshot.owner || busy}
-            aria-describedby="synergy-scope" value={draft.intent ?? ''}
-            placeholder="What should these connections help you accomplish?"
+            aria-describedby="synergy-scope" value={draft.intent === broad ? '' : (draft.intent ?? '')}
+            placeholder={broad ? "Enter a mission to narrow the search" : "What should these connections help you accomplish?"}
             onChange={e=>edit({intent:e.target.value,cloud_review:false})}/>
-          {sources ? <div id="synergy-scope"><Hint>Describe what you want to achieve. Leave private details out of the purpose.</Hint></div> : <>
-          <div id="synergy-scope"><Hint>Use a short paragraph without private information. Ollama Cloud receives this purpose and up to {snapshot.discovery.excerpts} approved excerpts. Each review uses up to two calls, with a limit of {snapshot.discovery.calls} calls for this installation.</Hint></div>
+          {sources ? <div id="synergy-scope"><Hint>{isBroad
+            ? broad
+            : 'Synergy looks for connections that advance this mission. Leave private details out.'}</Hint></div> : <>
+          <div id="synergy-scope"><Hint>{isBroad ? broad : "Use a short paragraph without private information."} Ollama Cloud receives this purpose and up to {snapshot.discovery.excerpts} approved excerpts. Each review uses up to two calls, with a limit of {snapshot.discovery.calls} calls for this installation.</Hint></div>
           <Toggle checked={!!draft.cloud_review} disabled={!snapshot.owner || busy || !draft.enabled || purpose.length<5}
             onChange={cloud_review=>edit({cloud_review})}>Allow DeepSeek to review this purpose and approved excerpts</Toggle>
           </>}
