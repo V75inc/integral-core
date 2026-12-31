@@ -208,6 +208,7 @@ async def deliver(g, item, claim, proposal):
     await chat_threads.append_message(thread=t, role="app", parts=[], message_id=mid)
     if not g.notice.valid(g) or notice.actor != g.actor:
         raise PermissionError("Delivery expired")
+    return mid
 
 
 async def author(thread, mid):
@@ -225,8 +226,8 @@ async def author(thread, mid):
     return notice.actor
 
 
-async def resolve(user, ws, tid, mid):
-    """Resolve one current generation. A message ID never confers authority."""
+async def _admit_notice(user, ws, tid, mid):
+    """Recheck the current installation, owner, destination and message parent."""
     if (
         not mid.startswith("n.ChatMessage.")
         or len(mid) != len("n.ChatMessage.") + 32
@@ -262,7 +263,29 @@ async def resolve(user, ws, tid, mid):
     parents = await db.find("edge", {"target": mid, "entity": "CONTAINS"}, limit=2)
     if len(parents) != 1 or parents[0].get("source") != tid:
         return None
+    return host, g, receipt, admitted[1]
+
+
+async def conversation_for(g, user, mid, proposal_id):
+    """Only link the recipient's already delivered notice for this live evidence."""
+    if user != g.recipient or not g.notice or not mid:
+        return None
+    authorized = await _admit_notice(user, g.workspace, g.notice.thread, mid)
+    if not authorized:
+        return None
+    _, current, receipt, _ = authorized
+    if current != g or receipt.proposal != proposal_id:
+        return None
+    return receipt.thread
+
+
+async def resolve(user, ws, tid, mid):
+    """Resolve one current generation. A message ID never confers authority."""
+    authorized = await _admit_notice(user, ws, tid, mid)
+    if not authorized:
+        return None
+    host, g, receipt, sender = authorized
     proposal = await host.review(g, receipt.proposal)
     if not proposal:
         return None
-    return {"sender": admitted[1], "reason": proposal["why"], "link": proposal["offer"]}
+    return {"sender": sender, "reason": proposal["why"], "link": proposal["offer"]}

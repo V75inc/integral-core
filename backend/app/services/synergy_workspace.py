@@ -374,7 +374,9 @@ class Workspace:
             return {"enabled": False}
         return {
             "enabled": True,
-            "proposal": await self.observer.view(g, self.anchor, user),
+            "proposal": await self.observer.view(
+                g, self.anchor, user, include_chat=True
+            ),
         }
 
     async def review(self, g, proposal):

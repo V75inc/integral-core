@@ -115,7 +115,7 @@ with sync_playwright() as pw:
     def found(p):
         """Check resource links and private action state."""
         field(p).get_by_text("Flagged for private review").wait_for()
-        assert field(p).get_by_role("link").count() == 2
+        assert field(p).get_by_role("link").count() == (3 if case["thread"] else 2)
         assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
     shot(owner, "home")
@@ -174,7 +174,8 @@ with sync_playwright() as pw:
     shot(member, "restricted")
     if case["thread"]:
         target = base + "/agent?thread=" + case["thread"]
-        owner.goto(target)
+        field(owner).get_by_role("link", name="Open in Chat").click()
+        owner.wait_for_url(target)
         owner.get_by_role("button", name="Review offer").wait_for()
         assert owner.get_by_role("region", name="App notice").count() == 1
         shot(owner, "chat")

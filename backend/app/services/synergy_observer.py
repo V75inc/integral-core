@@ -376,10 +376,24 @@ class ObserverInterruption(Object):
     actor: str
     job: str
     proposal_id: str
+    message_id: str = ""
 
 
 def _identifier(cls, *parts: object):
     return f"o.{cls.__name__}." + uuid5(NAMESPACE_URL, json.dumps(parts)).hex
+
+
+def _interruption_key(g, anchor):
+    """One claim across Chat, Inbox and policy revisions."""
+    return _identifier(
+        ObserverInterruption,
+        g.workspace,
+        g.app,
+        g.purpose,
+        g.recipient,
+        anchor,
+        "initial",
+    )
 
 
 async def _advance(g, ctx, epoch, item, tx, qualified=None):
@@ -507,16 +521,8 @@ async def _advance(g, ctx, epoch, item, tx, qualified=None):
             )
         ):
             continue
-        key = _identifier(
-            ObserverInterruption,
-            g.workspace,
-            g.app,
-            g.purpose,
-            g.recipient,
-            a.id,
-            "initial",
-        )
-        _, created = await ObserverInterruption.create_if_absent(
+        key = _interruption_key(g, a.id)
+        claim, created = await ObserverInterruption.create_if_absent(
             id=key,
             recipient=g.recipient,
             workspace=g.workspace,
@@ -525,7 +531,8 @@ async def _advance(g, ctx, epoch, item, tx, qualified=None):
             proposal_id=proposal.id,
         )
         if created and g.destination == "native_chat":
-            await notices.deliver(g, item, key, proposal)
+            claim.message_id = await notices.deliver(g, item, key, proposal)
+            await claim.save()
             granted += 1
         elif created:
             await create_notification_once(
@@ -695,7 +702,7 @@ async def runtime(g):
     )
 
 
-async def view(g, anchor, user, expected=None):
+async def view(g, anchor, user, expected=None, *, include_chat=False):
     """Reuse the admitted read field, including current goal and source ACLs."""
     ctx = ReadTimeToolContext(
         user_id=user,
@@ -740,7 +747,7 @@ async def view(g, anchor, user, expected=None):
             or not await active(g)
         ):
             return None
-        return {
+        result = {
             "why": current[FIELDS[0]],
             "request": entry_path(anchor, g.needs),
             "offer": current[FIELDS[1]],
@@ -749,4 +756,13 @@ async def view(g, anchor, user, expected=None):
             "available": b.units,
             "action": effect.state if user == g.principal else "none",
         }
+        if include_chat and user == g.recipient and g.destination == "native_chat":
+            claim = await ObserverInterruption.get(_interruption_key(g, anchor))
+            if claim and claim.proposal_id == row.id:
+                thread = await notices.conversation_for(
+                    g, user, claim.message_id, row.id
+                )
+                if thread:
+                    result["conversation"] = thread
+        return result
     return None

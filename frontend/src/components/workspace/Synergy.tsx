@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowUpRight, Network, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, MessageCircle, Network, ShieldCheck } from 'lucide-react';
 import apiClient from '../../api/client';
 import { Surface, Text } from '../../ui';
 import { Button, Modal } from '../ui';
@@ -30,7 +30,7 @@ type Status = {
   reviewer: string; actionsAllowed?: boolean; inboxAllowed?: boolean; chatOffer?: {title:string;consent:string}|null; status: null | { last: number; sweeps: number; route: string };
 };
 type Field = {enabled: boolean; proposal?: null | {
-  request: string; offer: string; why: string; resource:string; requested: number; available: number; action: string;
+  request: string; offer: string; why: string; resource:string; requested: number; available: number; action: string; conversation?: string;
 }};
 
 function Hint({children}: {children: ReactNode}) {
@@ -144,10 +144,10 @@ const outcomes:Record<string,string>={flag:'Flagged for private review',approval
 
 export function SynergyField({id}:{id:string}) {
   const [data,setData]=useState<Field>();
-  const [failed,setFailed]=useState(false);
+  const [issue,setIssue]=useState<string>();
   const [seen,setSeen]=useState(false);
   useEffect(()=>{
-    let run=0, expiry=0, poll=0;
+    let run=0, expiry=0, poll=0, failures=0;
     let current:AbortController|undefined;
     const clear=()=>{run++;current?.abort();window.clearTimeout(expiry);window.clearTimeout(poll);setData(undefined);};
     const read=async()=>{
@@ -160,17 +160,33 @@ export function SynergyField({id}:{id:string}) {
         if(serial!==run)return;
         const remaining=10000-(performance.now()-started);
         if(remaining<=0)throw Error('stale');
-        setData(r.data);setFailed(false);setSeen(true);
+        failures=0;
+        setData(r.data);setIssue(undefined);setSeen(r.data.enabled);
         window.clearTimeout(expiry);
         if(r.data.enabled){
           expiry=window.setTimeout(()=>setData(undefined),remaining);
           poll=window.setTimeout(read,4000);
         }
       }catch(e){
-        if(serial===run){setData(undefined);setFailed((e as {response?:{status?:number}}).response?.status!==404);}
+        if(serial!==run)return;
+        // Clear the suggestion and recipient-only path immediately, even during recovery.
+        clear();
+        const status=(e as {response?:{status?:number}}).response?.status;
+        if(status===401 || status===403 || status===404){
+          setIssue(undefined);
+          setSeen(false);
+          return;
+        }
+        if((status===undefined || status>=500) && failures<3){
+          setIssue('Synergy is temporarily unavailable. Retrying…');
+          poll=window.setTimeout(read,2000*2**failures);
+          failures++;
+        }else{
+          setIssue('Synergy is unavailable. Reopen this workspace to retry.');
+        }
       }
     };
-    const reset=()=>{clear();void read();};
+    const reset=()=>{clear();failures=0;void read();};
     const signals=['workspace-feature-refresh','focus','offline','online','pageshow'];
     for(const s of signals)window.addEventListener(s,reset);
     document.addEventListener('visibilitychange',reset);
@@ -178,7 +194,7 @@ export function SynergyField({id}:{id:string}) {
     void read();
     return ()=>{clear();for(const s of signals)window.removeEventListener(s,reset);document.removeEventListener('visibilitychange',reset);window.removeEventListener('pagehide',clear);};
   },[id]);
-  if(failed && seen)return <div role="status"><Hint>Synergy is unavailable. Reopen this workspace to retry.</Hint></div>;
+  if(issue && seen)return <div role="status"><Hint>{issue}</Hint></div>;
   if(!data?.enabled)return null;
   const item=data.proposal;
   return <section aria-label="Synergy Field" className="space-y-3">
@@ -194,7 +210,18 @@ export function SynergyField({id}:{id:string}) {
           </div>
           <Link className="inline-flex gap-2 items-center min-h-11" to={item.offer}><Text variant="body" weight="medium">Loan · {item.available} available</Text><ArrowUpRight size={14}/></Link>
         </div>
-        <Hint>{item.why}</Hint>
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <Hint>{item.why}</Hint>
+          {item.conversation && (
+            <Link
+              to={`/agent?thread=${encodeURIComponent(item.conversation)}`}
+              className="inline-flex min-h-11 shrink-0 items-center gap-2 self-start rounded-md focus-visible:outline-offset-2 sm:self-center"
+            >
+              <MessageCircle size={16} aria-hidden="true" />
+              <Text variant="body" weight="medium">Open in Chat</Text>
+            </Link>
+          )}
+        </div>
         {outcomes[item.action] && <Text variant="label" weight="medium">{outcomes[item.action]}</Text>}
       </Surface>}
   </section>;

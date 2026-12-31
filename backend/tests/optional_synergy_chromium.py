@@ -12,6 +12,7 @@ route = f"{base}/api/workspaces/{case['workspace']}/features/synergy"
 
 
 def control(step):
+    """Synchronize the screen check with an isolated worker pass."""
     print(step, flush=True)
     return json.loads(sys.stdin.readline())
 
@@ -67,11 +68,43 @@ with sync_playwright() as pw:
     assert control("enabled") is True
     field = page.get_by_role("region", name="Synergy Field")
     field.get_by_text("Loan · 3 available").wait_for()
-    assert field.get_by_role("link").count() == 2
-    page.goto(f"{base}/agent?thread={case['thread']}")
+    assert field.get_by_role("link").count() == 3
+    jump = field.get_by_role("link", name="Open in Chat")
+    assert jump.get_attribute("href") == f"/agent?thread={case['thread']}"
+    page.set_viewport_size({"width": 390, "height": 844})
+    jump.scroll_into_view_if_needed()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert jump.bounding_box()["height"] >= 44
+    # A failed refresh evicts both evidence and the thread link. Recovery must
+    # read the current server projection without a manual reload or new notice.
+    page.route(route, lambda r: r.fulfill(status=503, json={}), times=1)
+    page.get_by_text("Synergy is temporarily unavailable. Retrying…").wait_for()
+    assert field.count() == 0 and jump.count() == 0
+    jump.wait_for()
+    jump.focus()
+    page.keyboard.press("Enter")
+    page.wait_for_url(f"{base}/agent?thread={case['thread']}")
     page.get_by_role("button", name="Review offer").wait_for()
     assert page.get_by_role("region", name="App notice").count() == 1
     page.get_by_role("button", name="Review offer").click()
     page.get_by_text("Private loan", exact=True).first.wait_for()
+    page.go_back()
+    page.get_by_role("button", name="Review offer").wait_for()
+    page.go_back()
+    jump.wait_for()
+    assert page.url == workspace
+    # Permission loss must clear evidence and stop polling rather than retry.
+    blocked = []
+
+    def denied(request):
+        """Count refreshes while the workspace grants are unavailable."""
+        blocked.append(True)
+        request.fulfill(status=403, json={})
+
+    page.route(route, denied)
+    field.wait_for(state="detached")
+    page.wait_for_timeout(4600)
+    assert blocked == [True]
+    assert field.count() == 0 and jump.count() == 0
     print("verified", flush=True)
     browser.close()

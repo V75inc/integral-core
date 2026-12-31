@@ -114,6 +114,14 @@ async def test_notice(
         assert not await f._inbox(c)
         (record,) = await n.AppNotice.find({})
         assert record.actor == g.actor != g.principal and record.reviewer == g.principal
+        field = fixture.route(g)
+        owner_view = (await c.get(field)).json()["proposal"]
+        assert owner_view["conversation"] == t.id
+        reader_view = await d.get(field)
+        assert reader_view.json()["proposal"]["available"] == 3
+        assert t.id not in reader_view.text and "conversation" not in reader_view.text
+        assert not await n.conversation_for(m.bound, g.principal, msg.id, "other")
+        assert not await n.conversation_for(m.bound, g.principal, "", record.proposal)
         url = path + "/app-notices/" + msg.id
         result = await c.get(url, headers=h)
         assert result.status_code == 200 and result.json()["notice"][
@@ -156,12 +164,14 @@ async def test_notice(
         assert await current_chat_payload(second_user.user_id, event) is None
         await m.restore()
         await f._run(g, 2)
+        assert (await c.get(field)).json()["proposal"]["conversation"] == t.id
         assert len(await chat_threads.list_messages(t)) == 1 and not await f._inbox(c)
         async with authorization_scope(g.workspace, authority_mutation=True):
             await (await p.get_user_node(g.actor)).connect(
                 await Entry.get(b), edge=EXCLUDED_FROM
             )
         assert (await c.get(url, headers=h)).json() == {"notice": None}
+        assert t.id not in (await c.get(field)).text
         await enable(c, g, chat=False)
         await f._run(g, 3)
         assert not await f._inbox(c) and len(await chat_threads.list_messages(t)) == 1
@@ -189,6 +199,7 @@ async def test_channel_off(authenticated_client, test_user, second_user, tmp_pat
         await f._run(g, 2)
         assert len(await chat_threads.list_messages(t)) == 1
         await enable(c, g, chat=False, inbox=True)
+        assert t.id not in (await c.get(fixture.route(g))).text
         await f._run(g, 3)
         assert len(await chat_threads.list_messages(t)) == 1 and not await f._inbox(c)
         assert len(await p.ObserverInterruption.find({})) == 1
@@ -216,5 +227,45 @@ async def test_denied_source(authenticated_client, test_user, second_user, tmp_p
         await f._run(g, 1)
         assert not await chat_threads.list_messages(t) and not await f._inbox(c)
         assert not await p.SynergyProposal.find({}) and not await n.AppNotice.find({})
+    finally:
+        features.detach(g.workspace, "synergy")
+
+
+@pytest.mark.asyncio
+async def test_changed_offer_has_no_stale_chat_link(
+    authenticated_client, test_user, second_user, tmp_path
+):
+    """A still-compatible correction must not inherit the old message authority."""
+    c = authenticated_client
+    m, goal = await fixture.provision(c, test_user, second_user)
+    t = await bind(m, tmp_path)
+    g = m.template
+    features.register(g.workspace, "synergy", m)
+    try:
+        await enable(c, g)
+        offer = await fixture.supply(c, m, goal)
+        await f._run(g, 1)
+        (msg,) = await chat_threads.list_messages(t)
+        field = fixture.route(g)
+        assert (await c.get(field)).json()["proposal"]["conversation"] == t.id
+        await f.request(
+            c,
+            "PUT",
+            "entries/" + offer,
+            custom_fields={
+                "dispatch": "D7",
+                "equipment_available": "barcode reader",
+                "units": 4,
+            },
+        )
+        assert (await c.get(field)).json()["proposal"] is None
+        await f._run(g, 2)
+        current = (await c.get(field)).json()["proposal"]
+        assert current["available"] == 4 and "conversation" not in current
+        url = f"/api/chat/threads/{t.id}/app-notices/{msg.id}"
+        headers = {"X-Integral-Scope": "ws:" + g.workspace}
+        assert (await c.get(url, headers=headers)).json() == {"notice": None}
+        assert len(await chat_threads.list_messages(t)) == 1
+        assert not await f._inbox(c)
     finally:
         features.detach(g.workspace, "synergy")
