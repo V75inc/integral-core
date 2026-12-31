@@ -8,10 +8,16 @@ case "${1:-3}" in
   *) echo "Use 3 or 4 as the offered quantity." >&2; exit 2 ;;
 esac
 live=''
+watch=''
 if [[ "${2:-}" == --live-public-terms ]]; then
   live=deepseek-public-terms
 elif [[ "${2:-}" == --live-discovery ]]; then
   live=purpose-deepseek
+elif [[ "${2:-}" == --live-sources ]]; then
+  live=watch-deepseek
+  watch=yes
+elif [[ "${2:-}" == --check-sources ]]; then
+  watch=yes
 elif [[ -n "${2:-}" ]]; then
   echo 'Unknown test option' >&2
   exit 2
@@ -50,7 +56,12 @@ export PGPASSWORD="$(cat "$pg/pw")"
 pg_ctl -D "$PGDATA" -l "$pg/server.log" -o "-c listen_addresses=127.0.0.1 -c unix_socket_directories='' -p $PGPORT -c jit=off" -w start
 trap 'pg_ctl -D "$PGDATA" -m fast -w stop; echo "Discard temporary cluster after review: $pg"' EXIT
 test "$(psql -XAt -d postgres -c 'SHOW data_directory')" = "$PGDATA"
-if [[ "$live" == purpose-deepseek ]]; then
+if [[ -n "$watch" && -z "$live" ]]; then
+  cases=(tests/contract/test_synergy_signed_optional_install.py tests/test_synergy_discovery.py
+    -k 'watch- or test_synergy_discovery')
+elif [[ -n "$watch" ]]; then
+  cases=(tests/contract/test_synergy_signed_optional_install.py -k watch-)
+elif [[ "$live" == purpose-deepseek ]]; then
   cases=(tests/contract/test_synergy_signed_optional_install.py -k discover-)
 elif [[ -n "$live" ]]; then
   cases=(tests/contract/test_synergy_signed_optional_install.py -k public-terms)
@@ -68,7 +79,7 @@ env -i SYNERGY_LIVE_SYNTHETIC="$live" PATH="$PATH" HOME="$HOME" PYTHONPATH="$PWD
   INTEGRAL_TEST_POSTGRES_DSN="postgresql://$PGUSER:$PGPASSWORD@$PGHOST:$PGPORT/postgres" \
   .venv/bin/python -m pytest -o addopts= -q -p no:cacheprovider --tb=short -rs -s \
   "${cases[@]}"
-if [[ -n "$live" ]]; then exit 0; fi
+if [[ -n "$live" || -n "$watch" ]]; then exit 0; fi
 test -s "$RUN/restricted.png"
 if [ "${SYNERGY_PROOF_CHAT:-0}" = 1 ]; then
   for file in chat chat-link denied withdrawn; do test -s "$RUN/$file.png"; done

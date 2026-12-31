@@ -148,8 +148,21 @@ async def reviewed_shared_context(payload, ctx):
         # In discovery, either record can play either role. Only the signed
         # discovery job may use this check, including for same-Track evidence.
         g = ticket[5]
-        source = await goal_sources(g, ctx.user_id)
         ids = (payload["request"], payload["offer"])
+        if g.policy.watch_sources:
+            # For this signed job common context is the authorized Track set.
+            # Do not invent REFERENCES edges or require a hand-linked pair.
+            from app.services.synergy_stream import read
+
+            if (
+                ctx.user_id != g.actor
+                or ctx.workspace_id != g.workspace
+                or payload["objective"] != g.objective
+            ):
+                return {"common": False}
+            records = await read(g, ids)
+            return {"common": len(records) == 2 and {e.id for e in records} == set(ids)}
+        source = await goal_sources(g, ctx.user_id)
         return {
             "common": len(set(ids)) == 2
             and all(

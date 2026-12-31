@@ -112,6 +112,8 @@ async def test_signed_optional_app_install_discovery_does_not_create_activation(
         "archives.v1",
         "discover-guyana",
         "discover-archive",
+        "watch-archive",
+        "watch-guyana",
     ],
 )
 async def test_real_optional_provider_chat_with_explicit_review(
@@ -138,6 +140,9 @@ async def test_real_optional_provider_chat_with_explicit_review(
     discovery = (
         purpose.removeprefix("discover-") if purpose.startswith("discover-") else None
     )
+    watching = purpose.startswith("watch-")
+    if watching:
+        discovery = purpose.removeprefix("watch-")
     if discovery:
         purpose = "discover.v1"
     configured = purpose if purpose in {"network.v1", "archives.v1"} else None
@@ -230,8 +235,10 @@ async def test_real_optional_provider_chat_with_explicit_review(
     g = fixture_m.template
     extra = []
     if discovery:
-        from tests.fixtures import synergy_discovery as stories
-
+        if watching:
+            from tests.fixtures import synergy_stream as stories
+        else:
+            from tests.fixtures import synergy_discovery as stories
         g, publish_new = await stories.prepare(
             c, fixture_m, goal, discovery, monkeypatch
         )
@@ -341,6 +348,12 @@ async def test_real_optional_provider_chat_with_explicit_review(
         "INTEGRAL_SYNERGY_SCOPE_PUBKEY",
         scope_signer.verify_key.encode(encoder=Base64Encoder).decode(),
     )
+    if watching:
+        from app.services.synergy_discovery import SOURCE_ENV
+
+        monkeypatch.setenv(
+            SOURCE_ENV, json.dumps([compute_bundle_payload(scope_bundle).hex()])
+        )
     try:
         await rehydrate_all_installed_bundles()
         from app.models.nodes import App, EntryType, Track
@@ -404,7 +417,8 @@ async def test_real_optional_provider_chat_with_explicit_review(
                 publish_new,
                 discovery,
                 monkeypatch,
-                os.getenv("SYNERGY_LIVE_SYNTHETIC") == "purpose-deepseek",
+                os.getenv("SYNERGY_LIVE_SYNTHETIC")
+                == ("watch-deepseek" if watching else "purpose-deepseek"),
             )
             return
         if guyana:

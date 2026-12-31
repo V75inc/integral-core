@@ -77,6 +77,50 @@ objective. The pinned anchors come first, followed by typed needs in Entry ID
 order, up to eight requests total. The public vocabulary option is incompatible
 with this scope. Track membership alone cannot activate discovery.
 
+### Watch selected sources continuously
+
+In **Workspace Settings → Synergy**, enable observation, describe the purpose,
+select one or both named Track and entry-type sources, and authorize DeepSeek
+to review current and future entries. Allow the Field and save. Chat and
+Inbox remain optional. This permission covers future edits. Changing the
+purpose or source selection requires new consent. Stop observation by
+disabling Synergy. Removing a host grant also stops authorized processing.
+
+This option requires its own signed installation. Follow the purpose setup
+below with `discovery` set to
+`{"mode":"sources","model":"deepseek-v4.1-flash","calls":8}`.
+Use a ceiling of 2, 4, 6 or 8 calls per UTC day. Independently approve the
+exact installation payload digest (`compute_bundle_payload(scope_bundle).hex()`)
+in the host's `INTEGRAL_SYNERGY_APPROVED_SOURCE_GRANTS` JSON array. Approve
+only Tracks cleared for ongoing disclosure to Ollama Cloud. An existing
+excerpt grant cannot authorize this mode. The installation still needs the
+signed objective, private recipient and scoped read authority.
+
+Each minute the existing worker sweeps selected sources oldest update first.
+It reads at most six entries per Track when both are selected or twelve
+from a single Track, then repeats completed sweeps. Entries need no manual
+link to the objective. Both the observer and the receiving owner must be
+able to see each source. Only active human originals with inherited visibility,
+nonempty text, a title of up to 130 characters and a body of up to 640
+characters qualify. To watch the ordinary **New Post** composer, sign each
+Track’s built-in **Post** type. Other entry types remain excluded.
+Attachments, derived records and the objective itself stay out of the packet.
+
+The model compares changes with recent eligible context in a rolling window
+of up to twelve distinct texts. It may find no useful connection. Links in
+the Field reflect the current reviewed window. This does not compare every
+record in a large history. Removing a source or changing its revision
+invalidates the dependent live explanation. Already delivered notices cannot
+be recalled. Synergy rechecks the evidence before each model call, on
+publication and when opening the result.
+
+A review reserves two calls even if the model abstains. Unchanged input
+does not spend a new review. At the daily ceiling, progress waits for the
+next UTC day without a settings change. A definite provider failure can
+retry once after two minutes if budget remains. A lost response cannot
+authorize publication or automatic resubmission of that same packet.
+The worker can move on to later input after the uncertainty window.
+
 ### Discover connections from a purpose
 
 The optional private Synergy App can run with a plain-language purpose and no

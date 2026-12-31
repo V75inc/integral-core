@@ -6,6 +6,11 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Let owners authorize selected Synergy sources once for ongoing DeepSeek
+  discovery. The worker checks for new or edited entries without a prompt,
+  rechecks access on each review and resumes after the daily review limit.
+  Existing approvals for individual excerpts keep their original scope.
+
 - Let a workspace owner give Synergy a purpose in ordinary language. The
   optional DeepSeek mode discovers connections in approved text without
   domain matching rules, checks supporting excerpts and returns private

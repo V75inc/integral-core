@@ -100,3 +100,30 @@ async def test_authority_expires_between_passes(monkeypatch):
     monkeypatch.setattr(d.provider, "_complete", complete)
     assert await d.infer(grant, RECORDS) == ("stale", [], False, 1, 1)
     complete.assert_awaited_once()
+
+
+def test_bad_neighbor_cannot_be_published_or_block_a_valid_lead():
+    """Check candidates separately and always require grounding and full review."""
+    bad = {**PAIR, "reason": "x" * 281}
+    result = Output.model_validate_json(json.dumps({"links": [bad, PAIR]}))
+    assert len(result.links) == len(grounded(result, RECORDS)) == 1
+    assert result.links[0].title == PAIR["title"]
+    for links in ([bad], [bad, bad], [bad, PAIR, PAIR, PAIR, PAIR]):
+        with pytest.raises(ValueError):
+            Output.model_validate_json(json.dumps({"links": links}))
+
+
+def test_watch_scope_authorizes_one_signed_installation(monkeypatch):
+    """Host clearance for one installation does not open another or a fixed excerpt."""
+    scope = d.SourceDiscovery(mode="sources", calls=8, model=d.provider.MODEL)
+    excerpt = Excerpt("42", "1", "Track", "", "An ordinary post with no title.")
+    assert excerpt.allowed(scope)
+    assert not Excerpt("42", "2", "Track", "", "  ").allowed(scope)
+    assert not Excerpt("42", "3", "Track", "Update", "x" * 641).allowed(scope)
+    monkeypatch.delenv(d.SOURCE_ENV, raising=False)
+    monkeypatch.setenv(d.ENV, json.dumps([excerpt.digest()]))
+    assert not d.permitted(scope, "a" * 64)
+    monkeypatch.setenv(d.SOURCE_ENV, json.dumps(["a" * 64]))
+    assert d.permitted(scope, "a" * 64)
+    assert not d.permitted(scope, "b" * 64)
+    assert not d.permitted(scope)

@@ -293,6 +293,7 @@ class Policy(BaseModel):
     purpose: PurposeId = DEFAULT
     intent: str = Field(default="", max_length=280)
     cloud_review: bool = False
+    watch_sources: bool = False
     identity: Literal["scoped-reviewer"] = "scoped-reviewer"
     needs: bool = False
     offers: bool = False
@@ -309,8 +310,15 @@ class Policy(BaseModel):
     @model_validator(mode="after")
     def limits(self):
         """Fail closed before registering any recurring work."""
-        if self.enabled and not (self.needs and self.offers and self.suggest):
-            raise ValueError("Both sources and suggestion permission are required")
+        if self.enabled and not (
+            self.suggest
+            and (
+                (self.needs or self.offers)
+                if self.watch_sources
+                else (self.needs and self.offers)
+            )
+        ):
+            raise ValueError("Select the required sources and allow suggestions")
         if (self.chat and not self.enabled) or self.external:
             raise ValueError("Unavailable delivery capability")
         if self.execute and self.operation == "none":

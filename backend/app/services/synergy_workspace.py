@@ -183,7 +183,12 @@ class Workspace:
                 and receipt.installed == g.app
                 and receipt.binding == self.scope()
                 and receipt.reviewed_policy is not None
-                and {"intent": "", "cloud_review": False, **receipt.reviewed_policy}
+                and {
+                    "intent": "",
+                    "cloud_review": False,
+                    "watch_sources": False,
+                    **receipt.reviewed_policy,
+                }
                 == g.policy.model_dump()
                 and receipt.reviewer == g.principal == g.recipient
                 and receipt.actor == g.actor
@@ -404,7 +409,7 @@ class Workspace:
                         "discovery": {
                             "model": g.discovery.model,
                             "calls": g.discovery.calls,
-                            "excerpts": len(g.discovery.excerpts),
+                            **(await synergy_discovery.settings(g, user)),
                         }
                     }
                     if g.discovery

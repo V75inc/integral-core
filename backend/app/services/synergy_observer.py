@@ -22,7 +22,7 @@ from app.modules.synergy import (
     fits,
     observe_input,
 )
-from app.modules.synergy_discovery import Discovery
+from app.modules.synergy_discovery import Discovery, SourceDiscovery
 from app.modules.synergy_presets import LINKED_PRESETS
 from app.services import native_app_notices as notices
 from app.services import synergy_vocabulary as vocab
@@ -94,7 +94,7 @@ class Grant:
     anchors: tuple[str, ...] = ()
     linked_requests: bool = False
     relation: Purpose | None = None
-    discovery: Discovery | None = None
+    discovery: Discovery | SourceDiscovery | None = None
     aliases: tuple[tuple[str, str], ...] = ()
     vocabulary_model: str = ""
     notice: notices.Authority | None = None
@@ -145,6 +145,8 @@ _grants: dict[tuple[str, str], Grant] = {}
 def install(grant: Grant):
     """Called during trusted workspace registration in each Core host process."""
     policy = grant.policy
+    if policy and policy.watch_sources != isinstance(grant.discovery, SourceDiscovery):
+        raise ValueError("Mismatched source authorization")
     if grant.discovery:
         from app.services.synergy_discovery import authorized
 
@@ -411,6 +413,9 @@ class ObserverPosition(Object):
     cursor: str = ""
     sweep: int = 0
     discovery_status: str = ""
+    watch_ids: list[str] = []
+    watch_pages: dict[str, str] = {}
+    watch_snapshot: str = ""
 
 
 class ObserverDisposition(Object):

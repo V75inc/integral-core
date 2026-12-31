@@ -2,6 +2,36 @@
 
 The scenario uses fictional entries and people. Its purpose is to test whether a team can spot an opportunity, change the plan and record what actually happened. It makes no claim about conditions in Guyana.
 
+## Test ongoing observation
+
+Use the local prerequisites below and run
+`bash scripts/synergy-local-check.sh 3 --check-sources`. The two signed
+PostgreSQL scenarios use real permissions, worker steps, Insights, Field
+projection and native Chat. Only inference is deterministic. Each starts
+with an incomplete record set. Insert matching text under an unauthorized
+type, then add a previously unknown authorized entry without a reference.
+Expect one private suggestion and one interruption, no Inbox duplicate and
+no second alert on replay. One owner narrows the grant to Journal. A matching Update must stay
+out of that review. Both tests cover correction, withdrawal and resumption
+after daily exhaustion with the original settings version. The Guyana test
+also moves the retry clock past a temporary failure. The archive test
+resumes beyond a full page of ineligible entries after rehydration.
+
+With [separate source authorization](../platform/app-settings-ui.md#watch-selected-sources-continuously)
+and the configured Ollama Cloud route, `bash scripts/synergy-local-check.sh 3 --live-sources`
+runs the two fictional arrival, replay and withdrawal cases with real
+DeepSeek. It skips the deterministic budget and correction scenarios.
+For a manual check with a disposable authorized installation, open
+**Workspace Settings → Synergy**. Save the purpose and consent once for
+**Journal · Post** and **Update · Post**. Use **Feed → New Post**, choose
+one of those Tracks and keep **Post** as the entry type. Publish one short
+fictional entry that complements an older record. Close the browser before
+the next worker cycle. Reopen **Feed → Hybrid** to inspect the original
+excerpts if a useful connection was found. Compare the settings version and
+notice count before and after another idle sweep. Change one input to a
+withdrawal. The earlier explanation must become inaccessible even before
+the next model call. No provider key belongs in a fixture or browser.
+
 ## Run the purpose-only comparison
 
 Start with the locked Core backend and frontend dependencies and local

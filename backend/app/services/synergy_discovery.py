@@ -14,16 +14,19 @@ from app.modules.synergy_discovery import (
     Audit,
     Excerpt,
     Output,
+    SourceDiscovery,
     grounded,
     packet,
 )
 from app.services import native_app_notices as notices
+from app.services import synergy_stream as stream
 from app.services import synergy_vocabulary as provider
 from app.services.notification_paths import entry_path
 from app.services.synergy_decisions import fresh
 from app.services.workspace_insights import ROUTE, goal_sources, insights
 
 ENV = "INTEGRAL_SYNERGY_APPROVED_EXCERPTS"
+SOURCE_ENV = "INTEGRAL_SYNERGY_APPROVED_SOURCE_GRANTS"
 
 
 class DiscoveryRun(Object):
@@ -45,6 +48,10 @@ class DiscoveryRun(Object):
     candidates: int = 0
     links: list[dict]
     version: str = VERSION
+    inputs: list[str] = []
+    pages: dict[str, str] = {}
+    claimed: float = 0
+    attempts: int = 1
 
 
 class CallSlot(Object):
@@ -67,9 +74,40 @@ def labels():
     }
 
 
-def permitted(scope):
-    """Require independent host clearance for exact public excerpt digests."""
+async def settings(g, user):
+    """Name the exact Track and type only when permitted by the regular policy."""
+    if not isinstance(g.discovery, SourceDiscovery):
+        return {"excerpts": len(g.discovery.excerpts)}
+    from app.models.nodes import EntryType, Track
+    from app.services.permissions import can_view_track
+
+    sources = []
+    for tid, kind in ((g.needs, g.need_type), (g.offers, g.offer_type)):
+        if not await can_view_track(user, tid):
+            sources.append(None)
+            continue
+        track = await fresh(Track, tid)
+        typ = await fresh(EntryType, kind)
+        sources.append(
+            {"track": track.title, "type": typ.name}
+            if track and typ and typ.track_id == tid
+            else None
+        )
+    return {"sources": sources}
+
+
+def permitted(scope, grant=None):
+    """Require independent host clearance for this exact scope or excerpt set."""
     try:
+        if isinstance(scope, SourceDiscovery):
+            allowed = json.loads(os.environ.get(SOURCE_ENV, "null"))
+            return bool(
+                grant
+                and scope.model == provider.MODEL
+                and isinstance(allowed, list)
+                and grant in allowed
+                and all(isinstance(item, str) and len(item) == 64 for item in allowed)
+            )
         data = json.loads(os.environ.get(ENV, "null"))
         if not scope or scope.model != provider.MODEL or not isinstance(data, list):
             return False
@@ -104,7 +142,8 @@ def authorized(g, policy):
         and 5 <= len(policy.intent.strip()) <= 280
         and policy.intent.isprintable()
         and policy.intent == policy.intent.strip()
-        and permitted(g.discovery)
+        and policy.watch_sources == isinstance(g.discovery, SourceDiscovery)
+        and permitted(g.discovery, g.notice.digest)
     )
 
 
@@ -113,7 +152,10 @@ def compatible(g, policy):
     if g.discovery:
         return not policy.enabled or authorized(g, policy)
     return not (
-        policy.intent or policy.cloud_review or (policy.spare and not g.spec.unit)
+        policy.watch_sources
+        or policy.intent
+        or policy.cloud_review
+        or (policy.spare and not g.spec.unit)
     )
 
 
@@ -126,6 +168,13 @@ def excerpt(row):
         row.title or "",
         row.body or "",
     )
+
+
+async def recheck(g, records):
+    """Never substitute a different row for a member of a claimed batch."""
+    if isinstance(getattr(g, "discovery", None), SourceDiscovery):
+        return await stream.read(g, [r.id for r in records])
+    return await sources(g)
 
 
 async def sources(g):
@@ -176,7 +225,11 @@ async def infer(g, records):
 
     completions = count = 0
     try:
-        if not await p.active(g) or records != await sources(g) or len(records) < 2:
+        if (
+            not await p.active(g)
+            or records != await recheck(g, records)
+            or len(records) < 2
+        ):
             return "stale", [], False, 0, 0
         output = await provider._complete(
             PROMPT, packet(g.policy.intent, records), Output, 1250
@@ -186,7 +239,7 @@ async def infer(g, records):
         selected = grounded(output, records)
         if not selected:
             return ("ungrounded" if count else "no_match"), [], True, 1, count
-        if await p.active(g) != g.epoch or records != await sources(g):
+        if await p.active(g) != g.epoch or records != await recheck(g, records):
             return "stale", [], False, 1, count
         # Repeat the purpose against each full pair. Do not ask the reviewer
         # to resolve numeric references against a second list.
@@ -237,7 +290,29 @@ async def advance(g, ctx, item, tx, result):
         p.ObserverPosition, g.workspace, g.app, g.epoch, g.needs, g.offers
     )
     position, _ = await p.ObserverPosition.create_if_absent(id=pos_id)
-    records = await sources(g)
+    watching = g.policy.watch_sources
+    pages = {}
+    if watching and result:
+        held = await fresh(DiscoveryRun, result[0])
+        if (
+            not held
+            or held.job != job
+            or held.epoch != g.epoch
+            or held.workspace != g.workspace
+            or held.installation != g.app
+        ):
+            raise PermissionError("Invalid source claim")
+        records = await stream.read(g, held.inputs)
+        pages = held.pages
+    elif watching:
+        records, pages, changed = await stream.plan(g, position)
+        if not changed:
+            position.watch_pages = pages
+            return await p._publish(
+                g, ctx, g.epoch, item, [], position, log_id, len(records), ""
+            )
+    else:
+        records = await sources(g)
     key = run_id(g, records)
     run = await fresh(DiscoveryRun, key)
     eligible = []
@@ -257,7 +332,9 @@ async def advance(g, ctx, item, tx, result):
         for eid in sorted([g.objective, *[r.id for r in records]]):
             if await tx.lock_record("node", eid, shared=True) is None:
                 state, links = "stale", []
-        if links and (records != await sources(g) or await p.active(g) != g.epoch):
+        if links and (
+            records != await recheck(g, records) or await p.active(g) != g.epoch
+        ):
             state, links = "stale", []
         for link in links:
             a, b = records[link["first"]], records[link["second"]]
@@ -273,7 +350,12 @@ async def advance(g, ctx, item, tx, result):
         current.verified = verified
         current.links = links
         await current.save()
-    elif run:
+    elif run and not (
+        watching
+        and run.state == "unavailable"
+        and run.attempts < 2
+        and time.time() - run.claimed >= 120
+    ):
         state = run.state
     elif len(records) >= 2:
         # Preflight checks objective access, not a candidate relationship.
@@ -282,13 +364,25 @@ async def advance(g, ctx, item, tx, result):
         # Reserve both possible calls before any disclosure. Never recycle a slot,
         # even when no candidate requires review or the provider fails.
         for slot in range(g.discovery.calls // 2):
-            budget = p._identifier(CallSlot, g.workspace, g.app, g.notice.digest, slot)
+            cap = [g.notice.digest, stream.day()] if watching else g.notice.digest
+            budget = p._identifier(CallSlot, g.workspace, g.app, cap, slot)
             _, claimed = await CallSlot.create_if_absent(
                 id=budget, run=key, admitted=time.time()
             )
             if claimed:
+                if run:
+                    run.attempts += 1
+                    run.job = job
+                    run.state = "pending"
+                    run.claimed = time.time()
+                    run.pages = pages
+                    await run.save()
+                    return key, records
                 await DiscoveryRun.create(
                     id=key,
+                    inputs=[r.id for r in records] if watching else [],
+                    pages=pages,
+                    claimed=time.time(),
                     workspace=g.workspace,
                     installation=g.app,
                     epoch=g.epoch,
@@ -301,7 +395,15 @@ async def advance(g, ctx, item, tx, result):
                     links=[],
                 )
                 return key, records
-        state = "budget"
+        state = "daily_limit" if watching else "budget"
+    if watching:
+        if (
+            state in ("suggested", "no_match", "waiting", "ungrounded")
+            or (state == "unavailable" and run and run.attempts >= 2)
+            or (state == "pending" and run and time.time() - run.claimed >= 120)
+        ):
+            # A lost response cannot authorize a match or another charge. Keep scanning.
+            await stream.settle(g, position, records, pages, key)
     position.last_route = ROUTE if len(records) >= 2 else ""
     position.discovery_status = state
     if not await p.active(g):
@@ -320,6 +422,26 @@ async def advance(g, ctx, item, tx, result):
     )
 
 
+async def same_pair(g, notice_ref, ref, data):
+    """Keep the original message tied to the exact pair and revisions, even across batches."""
+    if notice_ref == ref:
+        return True
+    if not g.policy.watch_sources:
+        return False
+    from app.services import synergy_observer as p
+
+    original = await fresh(p.SynergyProposal, notice_ref)
+    if not original or original.state != "suggested":
+        return False
+    # A different packet may reaffirm the same two sources. Do not redirect an old
+    # notice to a different record, revision, activation, direction or purpose.
+    return all(
+        getattr(original, key, None) == value
+        for key, value in data.items()
+        if key != "snapshot"
+    )
+
+
 async def landscape(g, user, expected=None):
     """A generated explanation depends on the entire packet, never on one link alone."""
     from app.services import synergy_observer as p
@@ -327,9 +449,22 @@ async def landscape(g, user, expected=None):
     denied = None if expected else {}
     if user != g.principal or await p.active(g) != g.epoch:
         return denied
-    records = await sources(g)
+    if g.policy.watch_sources:
+        pos = await fresh(
+            p.ObserverPosition,
+            p._identifier(
+                p.ObserverPosition, g.workspace, g.app, g.epoch, g.needs, g.offers
+            ),
+        )
+        records = await stream.read(g, pos.watch_ids) if pos else ()
+    else:
+        records = await sources(g)
     key = run_id(g, records)
-    run = await fresh(DiscoveryRun, key)
+    run = (
+        await fresh(DiscoveryRun, key)
+        if not g.policy.watch_sources or (pos and pos.watch_snapshot == key)
+        else None
+    )
     result = {
         "goal": {
             "title": g.policy.intent,
@@ -345,8 +480,14 @@ async def landscape(g, user, expected=None):
     if not run or run.epoch != g.epoch or run.actor != g.actor or run.snapshot != key:
         if not expected and not run:
             progress = await p.runtime(g)
-            if progress and progress.get("discovery") == "budget":
-                result["goal"]["discovery"] = result["discovery"] = "budget"
+            if progress and progress.get("discovery") in (
+                "budget",
+                "daily_limit",
+                "unavailable",
+            ):
+                result["goal"]["discovery"] = result["discovery"] = progress[
+                    "discovery"
+                ]
         return None if expected else result
     result["goal"]["discovery"] = result["discovery"] = run.state
     if (
@@ -361,7 +502,7 @@ async def landscape(g, user, expected=None):
         a, b = records[link["first"]], records[link["second"]]
         data = p.receipt(g, g.epoch, a, b, snapshot=key)
         ref = p._identifier(p.SynergyProposal, data)
-        if expected and ref != expected:
+        if expected and not await same_pair(g, expected, ref, data):
             continue
         row = await fresh(p.SynergyProposal, ref)
         effect = await fresh(p.ReviewReceipt, p._identifier(p.ReviewReceipt, ref))
@@ -385,8 +526,8 @@ async def landscape(g, user, expected=None):
             "request": entry_path(a.id, a.track),
             "sourceTrack": a.track,
             "offer": entry_path(b.id, b.track),
-            "requestTitle": a.title,
-            "offerTitle": b.title,
+            "requestTitle": a.title.strip() or "Untitled entry",
+            "offerTitle": b.title.strip() or "Untitled entry",
             "resource": link["title"],
             "requested": None,
             "available": None,
@@ -398,12 +539,18 @@ async def landscape(g, user, expected=None):
             claim = await fresh(
                 p.ObserverInterruption, p._interruption_key(g, sorted([a.id, b.id]))
             )
-            if claim and claim.proposal_id == ref and claim.message_id:
-                thread = await notices.conversation_for(g, user, claim.message_id, ref)
+            if (
+                claim
+                and claim.message_id
+                and await same_pair(g, claim.proposal_id, ref, data)
+            ):
+                thread = await notices.conversation_for(
+                    g, user, claim.message_id, claim.proposal_id
+                )
                 if thread:
                     item.update(conversation=thread, message=claim.message_id)
         items.append(item)
-    if await p.active(g) != g.epoch or records != await sources(g):
+    if await p.active(g) != g.epoch or records != await recheck(g, records):
         return denied
     if expected:
         return items[0] if items else None

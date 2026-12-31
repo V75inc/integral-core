@@ -13,7 +13,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.modules.synergy import PURPOSES, Purpose, PurposeId
-from app.modules.synergy_discovery import Discovery
+from app.modules.synergy_discovery import Discovery, SourceDiscovery
 from app.modules.synergy_presets import DEFAULT, LINKED_PRESETS
 from app.services.workspace_feature_admission import ProviderAdmission, ReviewedProvider
 
@@ -37,7 +37,7 @@ class Scope(BaseModel):
     objective: str
     objective_revision: str
     anchor: str | None = Field(default=None, min_length=1, max_length=128)
-    discovery: Discovery | None = None
+    discovery: Discovery | SourceDiscovery | None = None
     purpose: PurposeId = DEFAULT
     relation: Purpose | None = None
     linked_requests: bool = False
@@ -212,7 +212,7 @@ async def factory(admission: ProviderAdmission):
         if g.discovery:
             from app.services.synergy_discovery import permitted
 
-            if not permitted(g.discovery):
+            if not permitted(g.discovery, g.notice.digest):
                 return False
         if g.vocabulary_model and not vocab.permitted(g.aliases):
             return False

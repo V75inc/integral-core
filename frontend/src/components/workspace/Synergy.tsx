@@ -20,7 +20,7 @@ export function useSynergySettingsAvailable(id: string, open: boolean) {
   return open && admittedId === id;
 }
 type Policy = {
-  intent?:string; cloud_review?:boolean;
+  intent?:string; cloud_review?:boolean; watch_sources?:boolean;
   enabled: boolean; purpose: string; identity: string; needs: boolean; offers: boolean;
   suggest: boolean; spare: number; inbox: boolean; chat: boolean; first: string;
   operation: string; execute: boolean; dry_run: boolean; external: boolean;
@@ -30,7 +30,7 @@ type PurposeLabels = {
   unit:string|null; question:string; notation?:'plain'|'plural'|'suffix';
 };
 type Status = {
-  discovery?:{model:string;calls:number;excerpts:number};
+  discovery?:{model:string;calls:number;excerpts?:number;sources?:({track:string;type:string}|null)[]};
   labels?:PurposeLabels;
   version: string; policy: Policy; owner: boolean; running: boolean; expires: number;
   linkedRequests?:boolean; vocabularyModel?: string; operations?: string[]; reviewer: string; actionsAllowed?: boolean; inboxAllowed?: boolean; chatOffer?: {title:string;consent:string}|null; status: null | { last: number; sweeps: number; route: string; discovery?:string };
@@ -48,12 +48,13 @@ type Field = {goal?:Goal;gaps?:Gap[];enabled: boolean; proposal?: null | Suggest
 
 const states:Record<string,string>={
   waiting:'Waiting for eligible sources.',
-  pending:'Review pending. An interrupted review needs a new authorization.',
+  pending:'Review pending. Only completed reviews can suggest connections.',
   suggested:'Review the suggested connections in the Field.',
   no_match:'No clear connection for this purpose in the approved entries.',
   ungrounded:'DeepSeek could not verify the supporting text. No suggestions were shown.',
-  unavailable:'The DeepSeek review did not complete. Check the provider before saving again.',
+  unavailable:'DeepSeek could not complete this review. No new connection was published.',
   stale:'The sources changed during review. Waiting for the next check.',
+  daily_limit:'Daily review limit reached. New entries will be checked after midnight UTC.',
   budget:'This workspace has reached its approved review limit.',
 };
 export function discoveryStatus(state:string) {
@@ -94,7 +95,7 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
     if(!snapshot||!draft||busy)return;
     setError('');setBusy(true);
     try {
-      const {data}=await apiClient.put<Status>(endpoint(id),{version:snapshot.version,policy:snapshot.discovery?{...draft,intent:draft.intent?.trim()}:draft,...(draft.chat?{consent:snapshot.chatOffer?.consent}:{})});
+      const {data}=await apiClient.put<Status>(endpoint(id),{version:snapshot.version,policy:snapshot.discovery?{...draft,intent:draft.intent?.trim(),watch_sources:Boolean(snapshot.discovery.sources && draft.enabled && draft.cloud_review)}:draft,...(draft.chat?{consent:snapshot.chatOffer?.consent}:{})});
       setSnapshot(data);setDraft(data.policy);
       setSaved(data.running?'Saved. Observation enabled.':data.policy.enabled?'Saved. Observation is paused.':'Saved. Observation is off.');
       window.dispatchEvent(new Event('workspace-feature-refresh'));
@@ -102,9 +103,14 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
     finally{setBusy(false);}
   }
   const labels = snapshot?.labels;
+  const sources=snapshot?.discovery?.sources;
   const purpose=(draft?.intent ?? '').trim();
   const missing=!draft?.enabled ? '' :
     snapshot?.discovery && (purpose.length<5 || /[\r\n]/.test(purpose)) ? 'Enter a purpose in one paragraph.' :
+    sources && !(draft.needs || draft.offers) ? 'Select a source to watch.' :
+    sources && !draft.cloud_review ? 'Confirm review of the selected sources.' :
+    sources && !draft.suggest ? 'Allow suggestions in the Field.' :
+    sources ? '' :
     snapshot?.discovery && !draft.cloud_review ? 'Allow the DeepSeek review to continue.' :
     !(draft.needs && draft.offers && draft.suggest) ? 'Select both sources and allow suggestions.' : '';
 
@@ -137,15 +143,26 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
             aria-describedby="synergy-scope" value={draft.intent ?? ''}
             placeholder="What should these connections help you accomplish?"
             onChange={e=>edit({intent:e.target.value,cloud_review:false})}/>
+          {sources ? <div id="synergy-scope"><Hint>Describe what you want to achieve. Leave private details out of the purpose.</Hint></div> : <>
           <div id="synergy-scope"><Hint>Use a short paragraph without private information. Ollama Cloud receives this purpose and up to {snapshot.discovery.excerpts} approved excerpts. Each review uses up to two calls, with a limit of {snapshot.discovery.calls} calls for this installation.</Hint></div>
           <Toggle checked={!!draft.cloud_review} disabled={!snapshot.owner || busy || !draft.enabled || purpose.length<5}
             onChange={cloud_review=>edit({cloud_review})}>Allow DeepSeek to review this purpose and approved excerpts</Toggle>
+          </>}
         </section>}
         <section>
           <Text variant="heading-sm">What should Synergy watch?</Text>
           <Hint>{snapshot.reviewer} · Review expires {new Date(snapshot.expires*1000).toLocaleString()}.</Hint>
           {snapshot.linkedRequests && <Hint>Each check covers up to 8 {labels?.pluralLeft ?? 'sources'} among 25 entries linked to the approved goal.</Hint>}
-          {snapshot.discovery ? <Toggle checked={draft.needs && draft.offers} onChange={value=>edit({needs:value,offers:value})}>Read both approved sources</Toggle> :
+          {sources && snapshot.discovery ? <>
+            {sources.map((source,i)=><Toggle key={i} checked={i?draft.offers:draft.needs}
+              disabled={!source || !snapshot.owner || busy}
+              onChange={value=>edit({...(i?{offers:value}:{needs:value}),cloud_review:false})}>
+              {source ? source.track+(source.type===source.track?'':' · '+source.type) : 'Source unavailable'}
+            </Toggle>)}
+            <Hint>Synergy checks every minute for new or edited human entries. Ollama Cloud receives your purpose and up to 12 entries per review. Titles over 130 characters, bodies over 640 characters and attachments are excluded. Up to {Math.floor(snapshot.discovery.calls/2)} reviews per day.</Hint>
+            <Toggle checked={!!draft.cloud_review} disabled={busy || !draft.enabled || !snapshot.owner || purpose.length<5 || !(draft.needs || draft.offers)}
+              onChange={cloud_review=>edit({cloud_review})}>Allow DeepSeek to review current and future entries in the selected sources</Toggle>
+          </> : snapshot.discovery ? <Toggle checked={draft.needs && draft.offers} onChange={value=>edit({needs:value,offers:value})}>Read both approved sources</Toggle> :
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
             <Toggle checked={draft.needs} onChange={needs=>edit({needs})}>Read {labels?.pluralLeft ?? 'requests'}</Toggle>
             <Toggle checked={draft.offers} onChange={offers=>edit({offers})}>Read {labels?.pluralRight ?? 'offers'}</Toggle>
