@@ -92,3 +92,45 @@ async def test_optional_review_matches_current_durable_policy_and_consent(monkey
         sw.Workspace(
             replace(g, operations=("publish",)), object(), "entry", admission=identity
         )
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"private_operations": ["send"]},
+        {"private_operations": ["reserve", "reserve"]},
+        {"additional_requests": ["first"]},
+        {"additional_requests": ["a", "b", "c", "d"]},
+        {"aliases": {"a": "b", "b": "a"}},
+        {"aliases": {"a": " a"}},
+        {"purpose": "unknown"},
+        {"external": True},
+    ],
+)
+def test_invalid_signed_plan(changes):
+    """Reject unsafe or ambiguous customizations before starting any observer."""
+    from app.services.synergy_provider import Scope
+
+    plan = dict(
+        workspace="w",
+        app="a",
+        owner="owner",
+        actor="actor",
+        actor_revision="1",
+        artifact="signed",
+        definition="v1",
+        needs="n",
+        offers="o",
+        need_type="nt",
+        offer_type="ot",
+        objective="obj",
+        objective_revision="1",
+        anchor="first",
+        chat_thread="t",
+        chat_title="Private",
+        expires=time.time() + 100,
+    )
+    valid = Scope.model_validate(plan)
+    assert valid.private_operations == [] and valid.additional_requests == []
+    with pytest.raises(ValueError):
+        Scope.model_validate({**plan, **changes})

@@ -39,12 +39,21 @@ async def request(client, method, url, **data):
     return r.json()
 
 
-async def setup(c, owner, *, installation=None):
+async def setup(c, owner, *, installation=None, purpose="operations.v1"):
     """Create the two private Tracks and bind local-only App metadata."""
     if installation is None:
-        ws = (await request(c, "POST", "workspaces", name="Private operations"))[
-            "workspace"
-        ]["id"]
+        ws = (
+            await request(
+                c,
+                "POST",
+                "workspaces",
+                name=(
+                    "Private operations"
+                    if purpose == "operations.v1"
+                    else "Community workshops"
+                ),
+            )
+        )["workspace"]["id"]
         aid = (
             await request(
                 c,
@@ -87,8 +96,12 @@ async def setup(c, owner, *, installation=None):
         )["entry_type"]["id"]
         return tid, et
 
-    n, nt = await track("Request", ["dispatch", "equipment_needed", "units", *p.FIELDS])
-    o, ot = await track("Loan", ["dispatch", "equipment_available", "units"])
+    spec = p.PURPOSES[purpose]
+    n, nt = await track("Request", [spec.goal, spec.needs, "units", *p.FIELDS])
+    o, ot = await track(
+        "Offer" if purpose != "operations.v1" else "Loan",
+        [spec.goal, spec.offers, "units"],
+    )
     app = await App.get(aid)
     if installation is None:
         slug = app.source_operational_model_slug = app.installed_package_slug = (
@@ -102,7 +115,7 @@ async def setup(c, owner, *, installation=None):
         aid,
         slug,
         owner.user_id,
-        "operations.v1",
+        purpose,
         n,
         o,
         nt,
@@ -124,12 +137,19 @@ async def settings(c, g, on):
     )
 
 
-async def seed(c, g, need=False, dispatch="D7", units=3):
+async def seed(c, g, need=False, dispatch="D7", units=3, resource=None):
     """Commit an ordinary Entry with structured resource fields."""
+    spec = p.PURPOSES[g.purpose]
+    if resource is None:
+        resource = {
+            "operations.v1": "barcode reader",
+            "workshop.v1": "HTML mentor" if need else "HTML tutor",
+            "resources.v1": "accessible venue",
+        }[g.purpose]
     t, typ, k = (
-        (g.needs, g.need_type, "equipment_needed")
+        (g.needs, g.need_type, spec.needs)
         if need
-        else (g.offers, g.offer_type, "equipment_available")
+        else (g.offers, g.offer_type, spec.offers)
     )
     row = await request(
         c,
@@ -137,8 +157,12 @@ async def seed(c, g, need=False, dispatch="D7", units=3):
         "entries",
         track_id=t,
         type_id=typ,
-        title="Dispatch request" if need else "Private loan",
-        custom_fields={"dispatch": dispatch, k: "barcode reader", "units": units},
+        title=(
+            ("Request" if need else "Private offer")
+            if g.purpose != "operations.v1"
+            else ("Dispatch request" if need else "Private loan")
+        ),
+        custom_fields={spec.goal: dispatch, k: resource, "units": units},
     )
     return row["entry"]["id"]
 
@@ -235,8 +259,8 @@ async def unattended(c, g, a):
         await worker
 
 
-async def _arm(c, owner, reader):
-    g = await setup(c, owner)
+async def _arm(c, owner, reader, *, purpose="operations.v1"):
+    g = await setup(c, owner, purpose=purpose)
     a = await seed(c, g, True, units=2)
     await reader.connect(
         await Workspace.get(g.workspace), edge=IS_MEMBER_OF, role="member"

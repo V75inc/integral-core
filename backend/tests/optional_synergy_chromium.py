@@ -51,12 +51,18 @@ with sync_playwright() as pw:
     page.get_by_role("button", name="Settings", exact=True).first.click()
     page.get_by_role("button", name="Synergy", exact=True).first.click()
     enable = page.get_by_role("checkbox", name="Enable Synergy", exact=True)
-    assert not enable.is_checked()
-    assert page.get_by_label("Operation", exact=True).count() == 0
-    enable.check()
+    workshop = case["purpose"] == "workshop.v1"
+    if workshop:
+        assert enable.is_checked()
+        assert page.get_by_role("checkbox", name="Allow this operation").is_checked()
+        page.get_by_role("checkbox", name="Dry run only").uncheck()
+    else:
+        assert not enable.is_checked()
+        assert page.get_by_label("Operation", exact=True).count() == 0
+        enable.check()
     for name in (
         "Read requests",
-        "Read loans",
+        "Read offers" if workshop else "Read loans",
         "Show permitted suggestions in the Field",
         "Notify me in Inbox",
         "Chat · Dispatch review",
@@ -67,6 +73,24 @@ with sync_playwright() as pw:
     page.keyboard.press("Escape")
     assert control("enabled") is True
     field = page.get_by_role("region", name="Synergy Field")
+    if workshop:
+        page.set_viewport_size({"width": 390, "height": 844})
+        hold = field.get_by_role("button", name="Hold offer")
+        hold.first.wait_for()
+        assert hold.count() == 2
+        assert field.get_by_text("Offer · 3 h available").count() == 2
+        assert field.get_by_text("Request · HTML mentor · 2 h").count() == 1
+        assert field.get_by_role("link", name="Open in Chat").count() == 2
+        hold.first.focus()
+        page.keyboard.press("Enter")
+        field.get_by_role("button", name="Release hold").wait_for()
+        assert hold.count() == 1
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.reload()
+        field.get_by_role("button", name="Release hold").wait_for()
+        print("verified", flush=True)
+        browser.close()
+        sys.exit(0)
     field.get_by_text("Loan · 3 available").wait_for()
     assert field.get_by_role("link").count() == 3
     jump = field.get_by_role("link", name="Open in Chat")

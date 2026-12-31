@@ -80,6 +80,8 @@ class Grant:
     profile_version: str = ""
     policy: Policy | None = None
     operations: tuple[str, ...] = ()
+    anchors: tuple[str, ...] = ()
+    aliases: tuple[tuple[str, str], ...] = ()
     notice: notices.Authority | None = None
     qualify: Callable[..., Awaitable[frozenset]] | None = None
     objective: str = ""
@@ -123,7 +125,8 @@ def install(grant: Grant):
     """Called during trusted workspace registration in each Core host process."""
     policy = grant.policy
     if (
-        not policy
+        len(grant.anchors) > 4
+        or not policy
         or not policy.enabled
         or policy.purpose != grant.purpose
         or not grant.objective
@@ -163,6 +166,8 @@ def _register(grant):
                 "qualify",
                 "authority_check",
                 "operations",
+                "anchors",
+                "aliases",
                 "objective",
                 "objective_revision",
             )
@@ -303,7 +308,7 @@ def fact(g, entry, role):
         f"{entry.record_revision}@{entry.updated_at}",
         role,
         goal,
-        resource,
+        dict(g.aliases).get(resource, resource),
         units,
     )
 
@@ -343,7 +348,7 @@ def receipt(g, epoch, a, b):
 
 
 class ObserverPosition(Object):
-    """Private scan state. One open request per fixture, multiple pages of offers."""
+    """Private scan state. One bounded set of reviewed requests, multiple pages of offers."""
 
     last: float = 0
     last_route: str = ""
@@ -410,15 +415,20 @@ async def _advance(g, ctx, epoch, item, tx, qualified=None):
             read_only=True,
         )
     async with isolated_for_scan():
-        needs, more = await fetch_accessible_entries_page(
-            ctx.user_id,
-            workspace_id=g.workspace,
-            track_id=g.needs,
-            limit=2,
-            include_total=False,
-        )
-        if len(needs) != 1 or more.get("has_more"):
-            raise ValueError("Fixture requires one need")
+        if g.anchors:
+            # A Track grant never authorizes an unreviewed request.
+            requests = [await read(g, ctx, key, "need") for key in g.anchors]
+        else:
+            needs, more = await fetch_accessible_entries_page(
+                ctx.user_id,
+                workspace_id=g.workspace,
+                track_id=g.needs,
+                limit=2,
+                include_total=False,
+            )
+            if len(needs) != 1 or more.get("has_more"):
+                raise ValueError("Explicit request scope required")
+            requests = [fact(g, needs[0], "need")]
         if not position.cursor:
             latest, _ = await fetch_accessible_entries_page(
                 ctx.user_id,
@@ -438,7 +448,7 @@ async def _advance(g, ctx, epoch, item, tx, qualified=None):
             filters=[{"field": "created_at", "op": "lte", "value": position.through}],
             cursor=position.cursor or None,
             order_by=[("created_at", 1)],
-            limit=WINDOW,
+            limit=max(1, WINDOW // len(requests)),
             include_total=False,
         )
     if meta.get("has_more") and not meta.get("next_cursor"):
@@ -447,10 +457,9 @@ async def _advance(g, ctx, epoch, item, tx, qualified=None):
         raise ValueError("Offer outside bounded sweep")
     if len(offers) > WINDOW:
         raise ValueError("Unbounded page")
-    a = fact(g, needs[0], "need")
     matched = granted = 0
-    for candidate in offers:
-        b = fact(g, candidate, "offer")
+    pairs = ((a, fact(g, offer, "offer")) for a in requests if a for offer in offers)
+    for a, b in pairs:
         if not fits(a, b, g.policy.spare if g.policy else 0):
             continue
         if g.qualify and (not qualified or (a, b) not in qualified):
@@ -631,7 +640,7 @@ async def project(payload, ctx):
     if not epoch:
         return EMPTY.copy()
     a = await read(g, ctx, eid, "need")
-    if not a:
+    if not a or (g.anchors and eid not in g.anchors):
         return EMPTY.copy()
     rows = SynergyProposal.find_iter(
         {
@@ -739,7 +748,9 @@ async def view(g, anchor, user, expected=None, *, include_chat=False):
         b = await read(g, ctx, row.related_id, "offer")
         if not b or b.revision != row.related_revision:
             continue
-        effect = await ReviewReceipt.get(_identifier(ReviewReceipt, row.id))
+        key = _identifier(ReviewReceipt, row.id)
+        await get_default_context()._evict_from_cache(key)
+        effect = await ReviewReceipt.get(key)
         if (
             not effect
             or effect.actor != g.actor
@@ -748,6 +759,7 @@ async def view(g, anchor, user, expected=None, *, include_chat=False):
         ):
             return None
         result = {
+            "purpose": g.purpose,
             "why": current[FIELDS[0]],
             "request": entry_path(anchor, g.needs),
             "offer": current[FIELDS[1]],
@@ -756,6 +768,12 @@ async def view(g, anchor, user, expected=None, *, include_chat=False):
             "available": b.units,
             "action": effect.state if user == g.principal else "none",
         }
+        if (
+            g.authority_check
+            and user == g.principal
+            and effect.state in {"flag", "approval_required", "held"}
+        ):
+            result["reference"] = row.id
         if include_chat and user == g.recipient and g.destination == "native_chat":
             claim = await ObserverInterruption.get(_interruption_key(g, anchor))
             if claim and claim.proposal_id == row.id:

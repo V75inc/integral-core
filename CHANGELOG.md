@@ -6,6 +6,11 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Add optional Synergy workspace matching for equipment, workshop skills and
+  shared resources. Owners can approve revision-bound private holds, dismiss
+  automatic flags and open the original authorized Chat notice from the Field.
+  Installation alone grants no read, delivery or execution rights.
+
 - Label image descriptions in Web Chat and display the caption supplied with an illustration. Visitors can open an explicit illustration link from the reply.
 
 - Signed Apps can install workspace-specific agent profile drafts. Administrators review the packaged persona, audience and requested capabilities before publication and grants. [App profile templates](docs/backend/profile-review-policy.md#installing-an-app-supplied-profile)

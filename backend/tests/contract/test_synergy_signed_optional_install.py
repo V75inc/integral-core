@@ -99,8 +99,15 @@ async def test_signed_optional_app_install_discovery_does_not_create_activation(
     assert await new_process.setup(ws, app, "synergy") is None
 
 
+@pytest.mark.parametrize("purpose", ["operations.v1", "workshop.v1", "resources.v1"])
 async def test_real_optional_provider_chat_with_explicit_review(
-    authenticated_client, test_user, second_user, tmp_path, monkeypatch
+    authenticated_client,
+    test_user,
+    second_user,
+    second_user_client,
+    tmp_path,
+    monkeypatch,
+    purpose,
 ):
     import json
 
@@ -171,9 +178,27 @@ async def test_real_optional_provider_chat_with_explicit_review(
     assert (await c.get(url)).status_code == 404
     assert await enqueue_due_app_schedules() == 0
     fixture_m, goal = await fixture.provision(
-        c, test_user, second_user, installation=(ws, app, slug)
+        c, test_user, second_user, installation=(ws, app, slug), purpose=purpose
     )
     g = fixture_m.template
+    extra = []
+    if purpose != "operations.v1":
+        from app.models.edges import COLLABORATES_ON, IS_MEMBER_OF
+        from app.models.nodes import Track
+        from app.models.nodes import Workspace as WorkspaceNode
+
+        await second_user.connect(
+            await WorkspaceNode.get(ws), edge=IS_MEMBER_OF, role="member"
+        )
+        for track_id in (g.needs, g.offers):
+            await second_user.connect(
+                await Track.get(track_id), edge=COLLABORATES_ON, role="viewer"
+            )
+        other = await f.seed(c, g, need=True, units=1)
+        await attach(other, goal)
+        extra.append(other)
+        unapproved = await f.seed(c, g, need=True, units=2)
+        await attach(unapproved, goal)
     thread = await chat_threads.create_thread(
         user_id=g.principal,
         workspace_id=ws,
@@ -204,6 +229,13 @@ async def test_real_optional_provider_chat_with_explicit_review(
         inbox=True,
         expires=g.expires,
     )
+    if extra:
+        scope.update(
+            purpose=purpose,
+            additional_requests=extra,
+            private_operations=["reserve" if purpose == "workshop.v1" else "flag"],
+            aliases={"HTML tutor": "HTML mentor"} if purpose == "workshop.v1" else {},
+        )
     notice = dict(
         operation="deliver_proposal_notice_v1",
         workspace=ws,
@@ -286,6 +318,11 @@ async def test_real_optional_provider_chat_with_explicit_review(
             await reviewed_shared_context(
                 {"request": fixture_m.anchor, "offer": goal, "objective": goal}, ctx
             )
+        if extra:
+            await check_actions(
+                c, second_user_client, fixture_m, goal, thread, unapproved, monkeypatch
+            )
+            return
         if os.getenv("OPTIONAL_SYNERGY_CHROMIUM"):
             async with _browser(ws, thread.id, monkeypatch) as browser:
                 assert (await browser.stdout.readline()).strip() == b"enabled"
@@ -348,7 +385,7 @@ async def test_real_optional_provider_chat_with_explicit_review(
 
 
 @asynccontextmanager
-async def _browser(ws, thread, monkeypatch):
+async def _browser(ws, thread, monkeypatch, purpose="operations.v1"):
     import asyncio
     import json
     import socket
@@ -423,6 +460,7 @@ async def _browser(ws, thread, monkeypatch):
                             {
                                 "url": origin,
                                 "workspace": ws,
+                                "purpose": purpose,
                                 "thread": thread,
                                 "chromium": os.environ["OPTIONAL_SYNERGY_CHROMIUM"],
                                 "email": conftest._DEFAULT_TEST_EMAIL,
@@ -443,3 +481,112 @@ async def _browser(ws, thread, monkeypatch):
                 await vite.wait()
             web.should_exit = True
             await asyncio.wait_for(run, timeout=10)
+
+
+async def check_actions(c, d, m, goal, thread, unapproved, monkeypatch):
+    """Check signed authority, exact human decisions and two private requests."""
+    import asyncio
+
+    from app.services import chat_threads
+    from app.services.synergy_decisions import ReviewDecision
+    from tests import test_workspace_feature as fixture
+    from tests import test_workspace_observer as f
+    from tests.test_native_notice import enable
+    from tests.test_synergy_insights import attach
+
+    g = m.template
+    route = fixture.route(g)
+    workshop = g.purpose == "workshop.v1"
+    op = "reserve" if workshop else "flag"
+    before = (await c.get(route + "?edit=true")).json()
+    assert before["operations"] == [op]
+    assert before["policy"]["purpose"] == g.purpose
+    invalid = dict(
+        before["policy"],
+        enabled=True,
+        needs=True,
+        offers=True,
+        suggest=True,
+        execute=True,
+        dry_run=False,
+        operation="flag" if workshop else "reserve",
+    )
+    assert (
+        await c.put(route, json={"version": before["version"], "policy": invalid})
+    ).status_code == 400
+    await enable(
+        c, g, operation=op, execute=True, dry_run=True, chat=False, inbox=False
+    )
+    wrong = await f.seed(
+        c, g, resource="HTML learner" if workshop else "venue brochure"
+    )
+    await attach(wrong, goal)
+    offer = await fixture.supply(c, m, goal)
+    await f._run(g, 1)
+    assert (await c.get(route)).json()["proposal"]["action"] == "preview"
+    assert not await ReviewDecision.find({}) and not await chat_threads.list_messages(
+        thread
+    )
+    browser_approved = workshop and bool(os.getenv("OPTIONAL_SYNERGY_CHROMIUM"))
+    if browser_approved:
+        async with _browser(g.workspace, thread.id, monkeypatch, g.purpose) as browser:
+            assert (await browser.stdout.readline()).strip() == b"enabled"
+            await f._run(g, 2)
+            browser.stdin.write(b"true\n")
+            await browser.stdin.drain()
+            assert (await browser.stdout.readline()).strip() == b"verified"
+            assert await browser.wait() == 0
+    else:
+        await enable(c, g, operation=op, execute=True, dry_run=False)
+        await f._run(g, 2)
+    assert len(await chat_threads.list_messages(thread)) == 2
+    assert not await f._inbox(c)
+    assert all(
+        x.anchor_id != unapproved and x.related_id == offer for x in await f.receipts(g)
+    )
+    fields = (await c.get(route)).json()
+    first = fields["proposal"]
+    (second,) = fields["others"]
+    assert first["requested"] == 2 and second["requested"] == 1
+    expected = "approval_required" if workshop else "flag"
+    assert first["action"] == ("held" if browser_approved else expected)
+    assert second["action"] == expected
+    other = (await d.get(route)).json()
+    assert "reference" not in str(other) and thread.id not in str(other)
+    assert other["proposal"]["action"] == "none"
+
+    def command(item, choice):
+        return {"reference": item["reference"], "decision": choice}
+
+    choice = "hold" if workshop else "dismiss"
+    assert (await d.put(route, json=command(first, choice))).status_code == 403
+    assert (await c.put(route, json=command(first, "send"))).status_code == 400
+    results = await asyncio.gather(
+        *(c.put(route, json=command(first, choice)) for _ in range(2))
+    )
+    assert [r.status_code for r in results] == [200, 200]
+    assert len(await ReviewDecision.find({})) == 1
+    await rehydrate_all_installed_bundles()
+    await f._run(g, 3)
+    assert len(await chat_threads.list_messages(thread)) == 2
+    assert (await c.get(route)).json()["proposal"]["action"] == (
+        "held" if workshop else "dismissed"
+    )
+    if workshop:
+        assert (await c.put(route, json=command(second, "hold"))).status_code == 409
+        assert (await c.put(route, json=command(first, "release"))).json() == {
+            "state": "released"
+        }
+        assert (await c.put(route, json=command(first, "hold"))).json() == {
+            "state": "released"
+        }
+        assert (await c.put(route, json=command(second, "decline"))).json() == {
+            "state": "declined"
+        }
+    await c.delete("/api/entries/" + offer)
+    assert (await c.get(route)).json()["proposal"] is None
+    assert (await c.put(route, json=command(first, choice))).status_code == 409
+    await fixture.save(
+        c, g, enabled=False, execute=False, dry_run=True, chat=False, inbox=False
+    )
+    assert (await c.put(route, json=command(first, choice))).status_code == 403

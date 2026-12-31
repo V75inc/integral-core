@@ -16,6 +16,7 @@ from app.api.errors import (
 from app.models.nodes import App
 from app.modules.synergy import Policy, choose_channel
 from app.services import native_app_notices as notices
+from app.services import synergy_decisions
 from app.services import workspace_feature_lifecycle as feature_lifecycle
 from app.services.app_lifecycle import update_app_settings
 from app.services.authorization_scope import authorization_scope
@@ -66,15 +67,20 @@ class Workspace:
         admission: ProviderAdmission | None = None,
         reviewed_inputs=None,
         inbox_allowed=True,
+        signed_operations=(),
     ):
         if admission is not None and (
             (admission.workspace, admission.app, admission.provider.package)
             != (g.workspace, g.app, g.slug)
-            or g.operations
-        ):
-            raise ValueError(
-                "Optional observer requires exact install and no tool authority"
+            or g.operations != signed_operations
+            or any(op not in {"flag", "reserve"} for op in signed_operations)
+            or (
+                signed_operations
+                and (not reviewed_inputs or not g.notice or not g.anchors)
             )
+        ):
+            raise ValueError("Unreviewed installation or operation")
+        self.signed_operations = signed_operations
         self.admission = admission
         self.reviewed_inputs = reviewed_inputs
         self.inbox_allowed = inbox_allowed
@@ -143,7 +149,11 @@ class Workspace:
 
     async def _current_optional_review(self, g):
         """Re-read the exact durable activation inside the caller's authority scope."""
-        if self.admission is None or not g.policy or g.operations:
+        if (
+            self.admission is None
+            or not g.policy
+            or g.operations != self.signed_operations
+        ):
             return False
         rid = self.observer._identifier(Activation, g.workspace, g.app, g.epoch)
 
@@ -158,6 +168,10 @@ class Workspace:
                 or Policy.model_validate(app.settings["policy"]) != g.policy
                 or await can_access_workspace(g.principal, g.workspace) != "owner"
                 or not await valid_actor(g)
+                or (
+                    g.policy.execute
+                    and g.policy.operation not in self.signed_operations
+                )
             ):
                 return False
             await get_default_context()._evict_from_cache(rid)
@@ -240,6 +254,8 @@ class Workspace:
         """Admit only an exact policy version. An administrator can stop a stale binding."""
         g = self.template
         async with self.lock:
+            if update is not None and "decision" in update:
+                return await synergy_decisions.decide(self, user, update)
             app = await self._app()
             if update is not None:
                 if set(update) not in (
@@ -293,7 +309,10 @@ class Workspace:
                                 self.reviewed_inputs is not None
                                 and not await self.reviewed_inputs()
                             )
-                            or policy.execute
+                            or (
+                                policy.execute
+                                and policy.operation not in self.signed_operations
+                            )
                             or not (owner := await get_user_node(user))
                             or app.owner_user_id != owner.id
                             or await can_access_workspace(user, g.workspace) != "owner"
@@ -347,9 +366,17 @@ class Workspace:
                             ),
                         )
                 await self.restore()
-            policy = Policy.model_validate((app.settings or {}).get("policy", {}))
+            policy = Policy.model_validate(
+                (app.settings or {}).get("policy") or {"purpose": g.purpose}
+            )
             running = bool(self.bound and await self.observer.active(self.bound))
             status = await self.observer.runtime(self.bound) if running else None
+            profile = await profile_management.record(g.workspace)
+            published = (
+                (profile.profiles.get("staff", {}).get("published") or {})
+                if profile
+                else {}
+            )
             return {
                 "policy": policy.model_dump(),
                 "version": app.updated_at,
@@ -361,8 +388,9 @@ class Workspace:
                 ),
                 "running": running,
                 "status": status,
-                "reviewer": "Dispatch reviewer",
+                "reviewer": published.get("name") or "Scoped reviewer",
                 "actionsAllowed": bool(g.operations),
+                "operations": list(g.operations),
                 "inboxAllowed": self.inbox_allowed,
                 "expires": int(g.expires),
             }
@@ -372,15 +400,23 @@ class Workspace:
         g = self.bound
         if not g or not await self.observer.active(g):
             return {"enabled": False}
+        items = []
+        for anchor in g.anchors or (self.anchor,):
+            item = await self.observer.view(g, anchor, user, include_chat=True)
+            if item:
+                items.append(item)
         return {
             "enabled": True,
-            "proposal": await self.observer.view(
-                g, self.anchor, user, include_chat=True
-            ),
+            "proposal": items[0] if items else None,
+            **({"others": items[1:]} if len(items) > 1 else {}),
         }
 
     async def review(self, g, proposal):
         """A historical reference may never switch to a different suggestion."""
         if self.bound != g or not await self.observer.active(g):
             return None
-        return await self.observer.view(g, self.anchor, g.recipient, expected=proposal)
+        for anchor in g.anchors or (self.anchor,):
+            item = await self.observer.view(g, anchor, g.recipient, expected=proposal)
+            if item:
+                return item
+        return None

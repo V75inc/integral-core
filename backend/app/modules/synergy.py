@@ -23,6 +23,12 @@ PURPOSES = {
         "equipment_available",
         "Check the matching equipment and available quantity with the stock team before reserving anything.",
     ),
+    "resources.v1": Purpose(
+        "goal",
+        "resource_requested",
+        "resource_offered",
+        "Check availability and agree a next step with the people involved.",
+    ),
     "workshop.v1": Purpose(
         "initiative",
         "skill_needed",
@@ -72,7 +78,7 @@ class Policy(BaseModel):
 
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
     enabled: bool = False
-    purpose: Literal["operations.v1", "workshop.v1"] = "operations.v1"
+    purpose: Literal["operations.v1", "workshop.v1", "resources.v1"] = "operations.v1"
     identity: Literal["scoped-reviewer"] = "scoped-reviewer"
     needs: bool = False
     offers: bool = False

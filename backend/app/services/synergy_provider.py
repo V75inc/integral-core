@@ -8,8 +8,9 @@ import json
 import os
 import time
 from pathlib import Path
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.services.workspace_feature_admission import ProviderAdmission, ReviewedProvider
 
@@ -32,11 +33,38 @@ class Scope(BaseModel):
     offer_type: str
     objective: str
     objective_revision: str
-    anchor: str
+    anchor: str = Field(min_length=1, max_length=128)
+    purpose: Literal["operations.v1", "workshop.v1", "resources.v1"] = "operations.v1"
+    additional_requests: list[str] = Field(default_factory=list, max_length=3)
+    private_operations: list[Literal["flag", "reserve"]] = Field(
+        default_factory=list, max_length=2
+    )
+    aliases: dict[str, str] = Field(default_factory=dict, max_length=32)
     chat_thread: str
     chat_title: str
     inbox: bool = False
     expires: float = Field(allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def bounded_review(self):
+        """A signed plan may narrow matching to explicit names, never grant a wildcard."""
+        ids = [self.anchor, *self.additional_requests]
+        if (
+            len(set(ids)) != len(ids)
+            or any(not key or len(key) > 128 or key == self.objective for key in ids)
+            or len(set(self.private_operations)) != len(self.private_operations)
+        ):
+            raise ValueError("Repeated or invalid scope")
+        for alias, canonical in self.aliases.items():
+            if canonical in self.aliases or any(
+                not term
+                or term.strip() != term
+                or not term.isprintable()
+                or len(term) > 64
+                for term in (alias, canonical)
+            ):
+                raise ValueError("Invalid or chained resource alias")
+        return self
 
 
 def read_scope(admission: ProviderAdmission):
@@ -111,7 +139,10 @@ async def factory(admission: ProviderAdmission):
         app=scope.app,
         slug=PROVIDER.package,
         principal=scope.owner,
-        purpose="operations.v1",
+        purpose=scope.purpose,
+        anchors=(scope.anchor, *scope.additional_requests),
+        aliases=tuple(sorted(scope.aliases.items())),
+        operations=tuple(scope.private_operations),
         needs=scope.needs,
         offers=scope.offers,
         need_type=scope.need_type,
@@ -158,10 +189,14 @@ async def factory(admission: ProviderAdmission):
             scope="app:" + g.app,
             read_only=True,
         )
-        return bool(
-            await observer.read(g, context, scope.anchor, "need")
-            and await observer.current_goal(g, context)
-        )
+        # An anchor can be withdrawn without taking unrelated requests down.
+        # Every individual read, action and notification checks its own inputs.
+        if not await observer.current_goal(g, context):
+            return False
+        for key in g.anchors:
+            if await observer.read(g, context, key, "need"):
+                return True
+        return False
 
     if not await reviewed_inputs():
         return None
@@ -172,4 +207,5 @@ async def factory(admission: ProviderAdmission):
         admission=admission,
         reviewed_inputs=reviewed_inputs,
         inbox_allowed=scope.inbox,
+        signed_operations=tuple(scope.private_operations),
     )

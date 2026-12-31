@@ -21,17 +21,21 @@ from tests.workspace_observer import effect_barriers  # noqa: F401
 pytestmark = pytest.mark.usefixtures("effect_barriers")
 
 
-async def provision(c, owner, member, *, installation=None):
+async def provision(c, owner, member, *, installation=None, purpose="operations.v1"):
     """Synthetic trusted installation with a named read-only reviewer and two private Tracks."""
     if installation is None:
-        g, a = await f._arm(c, owner, member)
+        g, a = await f._arm(c, owner, member, purpose=purpose)
         f._drop(g)
         await f.settings(c, g, False)
     else:
-        g = await f.setup(c, owner, installation=installation)
+        g = await f.setup(c, owner, installation=installation, purpose=purpose)
         a = await f.seed(c, g, True, units=2)
     headers = {"X-Integral-Scope": "ws:" + g.workspace}
-    published = await publish_staff(c, headers, "Dispatch reviewer")
+    published = await publish_staff(
+        c,
+        headers,
+        "Dispatch reviewer" if purpose == "operations.v1" else "Community reviewer",
+    )
     cfg = await profile_management.record(g.workspace)
     actor = cfg.profiles["staff"]["service_principal_id"]
     g = replace(
@@ -175,3 +179,47 @@ async def test_module(authenticated_client, test_user, second_user, second_user_
         print("off=0, flag, replay, excluded, reserve pending, disable fence, off=0")
     finally:
         features.detach(g.workspace, "synergy")
+
+
+@pytest.mark.asyncio
+async def test_two_active_purposes(authenticated_client, test_user, second_user):
+    """One scheduler must not mix the same owner's unrelated simultaneous purposes."""
+    from datetime import datetime, timedelta, timezone
+
+    c = authenticated_client
+    business, dispatch = await provision(c, test_user, second_user)
+    workshop, initiative = await provision(
+        c, test_user, second_user, purpose="workshop.v1"
+    )
+    workshop.template = replace(
+        workshop.template, aliases=(("HTML tutor", "HTML mentor"),)
+    )
+    modules = (business, workshop)
+    try:
+        for module in modules:
+            g = module.template
+            features.register(g.workspace, "synergy", module)
+            await save(c, g, enabled=True, needs=True, offers=True, suggest=True)
+        loan = await supply(c, business, dispatch)
+        tutor = await supply(c, workshop, initiative)
+        at = datetime.now(timezone.utc) + timedelta(minutes=2)
+        assert await app_schedules.enqueue_due_app_schedules(now=at) == 2
+        await f._worker()
+        await f._worker()
+        for module, expected, excluded in (
+            (business, loan, tutor),
+            (workshop, tutor, loan),
+        ):
+            result = await c.get(route(module.template))
+            assert result.status_code == 200
+            current = result.json()["proposal"]
+            assert current["purpose"] == module.template.purpose
+            assert expected in current["offer"] and excluded not in result.text
+        await save(c, business.template, enabled=False)
+        assert (await c.get(route(business.template))).json() == {"enabled": False}
+        assert (
+            tutor in (await c.get(route(workshop.template))).json()["proposal"]["offer"]
+        )
+    finally:
+        for module in modules:
+            features.detach(module.template.workspace, "synergy")
