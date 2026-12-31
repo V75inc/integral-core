@@ -1,5 +1,6 @@
 .sf-feed-page {
-  --feed-offset: calc(var(--system-bar-h, 0px) + var(--app-topbar-height, 64px));
+  /* Layout reserves the absolute TopBar at rest. Only the system bar stays onscreen. */
+  --feed-offset: var(--system-bar-h, 0px);
   padding-top: 0;
   container-type:inline-size;
 }
@@ -31,7 +32,9 @@
 [data-layout=hybrid] .sf-companion {
   position:sticky; top:calc(var(--feed-offset) + 124px);
   max-height:calc(100dvh - var(--feed-offset) - 136px); overflow:auto;
-  scrollbar-width:thin; padding:0 0 16px;
+  scrollbar-width:thin;
+  scrollbar-color:color-mix(in srgb,var(--text-muted) 55%,transparent) transparent;
+  padding:0 0 16px;
 }
 .sf-companion .sf-shell { --field-inset: 14px; position:relative; }
 .sf-companion h2 {font-size:22px; font-weight:600; letter-spacing:-.025em; line-height:44px;}
@@ -98,3 +101,5 @@
   .sf-feed-page .page-meta { margin-top:3px; }
   .sf-companion .sf-shell { --field-inset:5px; }
 }
+.sf-reset,.sf-basis summary {display:inline-flex;align-items:center;min-height:44px;color:var(--link);cursor:pointer;}
+.sf-basis,.sf-reset {font-size:14px;line-height:1.55;}

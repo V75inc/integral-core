@@ -26,13 +26,16 @@ type Policy = {
 };
 type Status = {
   version: string; policy: Policy; owner: boolean; running: boolean; expires: number;
-  vocabularyModel?: string; operations?: string[]; reviewer: string; actionsAllowed?: boolean; inboxAllowed?: boolean; chatOffer?: {title:string;consent:string}|null; status: null | { last: number; sweeps: number; route: string };
+  linkedRequests?:boolean; vocabularyModel?: string; operations?: string[]; reviewer: string; actionsAllowed?: boolean; inboxAllowed?: boolean; chatOffer?: {title:string;consent:string}|null; status: null | { last: number; sweeps: number; route: string };
 };
 export type Suggestion = {
-  purpose: string; reference?: string;
+  purpose: string; reference?: string; requestTitle?:string;offerTitle?:string;message?:string;
+  progress?:import('./FollowThrough').Progress;
   request: string; offer: string; why: string; resource:string; requested: number; available: number; action: string; conversation?: string;
 };
-type Field = {enabled: boolean; proposal?: null | Suggestion; others?: Suggestion[]};
+export type Goal = {title:string;path:string};
+export type Gap = Pick<Suggestion,'request'|'requestTitle'|'requested'|'resource'>;
+type Field = {goal?:Goal;gaps?:Gap[];enabled: boolean; proposal?: null | Suggestion; others?: Suggestion[]};
 
 function Hint({children}: {children: ReactNode}) {
   return <Text as="p" variant="body-sm" tone="muted">{children}</Text>;
@@ -95,12 +98,13 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
             : <Hint>Check new records every minute. Suggestions stay in this workspace. A private hold needs your approval.</Hint>}
           <Toggle checked={draft.enabled} disabled={!snapshot.owner && !snapshot.policy.enabled}
             onChange={enabled=>edit({enabled,...(!enabled?{execute:false,dry_run:true,inbox:false,chat:false}:{})})}>Enable Synergy</Toggle>
-          {snapshot.status && <Hint>Last completed check · {new Date(snapshot.status.last*1000).toLocaleTimeString()} · {snapshot.status.sweeps} {snapshot.status.sweeps===1?'sweep':'sweeps'}</Hint>}
+          {snapshot.status && <Hint>Last completed check · {new Date(snapshot.status.last*1000).toLocaleTimeString()} · {snapshot.status.sweeps} {snapshot.status.sweeps===1?'scan':'scans'}</Hint>}
           {!snapshot.owner && <Hint>The workspace owner must authorize this source pair. An admin can stop it.</Hint>}
         </Surface>
         <section>
-          <Text variant="heading-sm">Purpose and access</Text>
-          <Hint>{snapshot.reviewer} · Choose which Tracks this profile may read. Review expires {new Date(snapshot.expires*1000).toLocaleTimeString()}.</Hint>
+          <Text variant="heading-sm">What should Synergy watch?</Text>
+          <Hint>{snapshot.reviewer} · Review expires {new Date(snapshot.expires*1000).toLocaleString()}.</Hint>
+          {snapshot.linkedRequests && <Hint>Follow requests and offers linked to the approved goal. Each check covers up to 8 needs among 25 linked entries.</Hint>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
             <Toggle checked={draft.needs} onChange={needs=>edit({needs})}>Read requests</Toggle>
             <Toggle checked={draft.offers} onChange={offers=>edit({offers})}>{equipment ? 'Read loans' : 'Read offers'}</Toggle>
@@ -110,19 +114,19 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
             options={[{value:'0',label:'Cover the requested quantity'},{value:'1',label:'Keep at least one spare'},{value:'2',label:'Keep at least two spare'}]}/>
         </section>
         <section>
-          <Text variant="heading-sm">Insight channels</Text>
+          <Text variant="heading-sm">Where should I hear about it?</Text>
           <Hint>One alert per opportunity. The first enabled channel with permission takes priority.</Hint>
           {snapshot.chatOffer ? <>
-            <Toggle checked={draft.chat} disabled={!draft.enabled} onChange={chat=>edit({chat})}>Chat · {snapshot.chatOffer.title}</Toggle>
+            <Toggle checked={draft.chat} disabled={!draft.enabled||!snapshot.owner} onChange={chat=>edit({chat})}>Chat · {snapshot.chatOffer.title}</Toggle>
             <Hint>I agree to receive notices here. The fact a notice arrived stays in my chat history even after evidence expires.</Hint>
           </> : <Toggle checked={false}>Chat · Verified sender required</Toggle>}
-          <Toggle checked={draft.inbox} disabled={snapshot.inboxAllowed === false} onChange={inbox=>edit({inbox})}>Notify me in Inbox</Toggle>
+          <Toggle checked={draft.inbox} disabled={!draft.enabled||snapshot.inboxAllowed === false} onChange={inbox=>edit({inbox})}>Notify me in Inbox</Toggle>
           <Hint>Inbox keeps a neutral notice even if access changes. Evidence is checked again when opened.</Hint>
-          <AppSelect variant="field" aria-label="Preferred order" value={draft.first} onValueChange={first=>edit({first})}
-            options={[{value:'chat',label:'Chat first, then Inbox'},{value:'inbox',label:'Inbox first, then Chat'}]}/>
+          {draft.chat && snapshot.chatOffer && draft.inbox && snapshot.inboxAllowed !== false && <AppSelect variant="field" aria-label="Preferred order" value={draft.first} onValueChange={first=>edit({first})}
+            options={[{value:'chat',label:'Chat first, then Inbox'},{value:'inbox',label:'Inbox first, then Chat'}]}/>}
         </section>
         {snapshot.actionsAllowed !== false && <section className="space-y-1">
-          <Text variant="heading-sm">Actions</Text>
+          <Text variant="heading-sm">What may Synergy do?</Text>
           <Hint>Grant one scoped operation separately. External delivery is unavailable.</Hint>
           <AppSelect variant="field" aria-label="Operation" value={draft.operation} onValueChange={operation=>edit({operation,execute:false,dry_run:true})}
             options={[{value:'none',label:'Suggest only'},{value:'flag',label:'Flag for private review'},{value:'reserve',label:'Request a reservation review'}].filter(o=>o.value==='none'||snapshot.operations?.includes(o.value))}/>
@@ -232,12 +236,14 @@ export function useSynergyField(id:string, viewerScope = id) {
       }
     };
     const reset=()=>{clear();failures=0;setIssue(undefined);void read();};
+    function refresh(){window.clearTimeout(poll);void read()}
+    window.addEventListener('synergy-progress',refresh);
     const signals=['workspace-feature-refresh','focus','offline','online','pageshow'];
     for(const s of signals)window.addEventListener(s,reset);
     document.addEventListener('visibilitychange',reset);
     window.addEventListener('pagehide',clear);
     void read();
-    return ()=>{clear();for(const s of signals)window.removeEventListener(s,reset);document.removeEventListener('visibilitychange',reset);window.removeEventListener('pagehide',clear);};
+    return ()=>{clear();window.removeEventListener('synergy-progress',refresh);for(const s of signals)window.removeEventListener(s,reset);document.removeEventListener('visibilitychange',reset);window.removeEventListener('pagehide',clear);};
   },[id,scope,reload]);
   return {data,issue,reload:()=>retry(n=>n+1)};
 }

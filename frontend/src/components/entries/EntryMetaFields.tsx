@@ -558,7 +558,7 @@ export function EntryMetaFields({
         ) : null}
         <div className={`min-w-0 [overflow-wrap:anywhere] ${fullBleed ? 'sm:col-span-2' : ''}`.trim()}>
           <div className="flex items-center gap-1 text-[13px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
-            {row.field.name}
+            {row.field.name.replace(/_/g, ' ')}
             {explicitEditable && !explicitEditing ? (
               <IconButton
                 label={`Edit ${row.field.name}`}

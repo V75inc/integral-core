@@ -115,6 +115,9 @@ with sync_playwright() as pw:
         sys.exit(0)
     field.get_by_text("Loan · 3 available").wait_for()
     if catalog:
+        rationale = field.locator("summary").filter(has_text="Why this suggestion?")
+        rationale.focus()
+        page.keyboard.press("Enter")
         field.get_by_text("DeepSeek suggested", exact=False).wait_for()
         assert "barcode scanner" in field.inner_text()
         assert "reader stand" not in field.inner_text()

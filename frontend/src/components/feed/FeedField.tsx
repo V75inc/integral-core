@@ -1,10 +1,10 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Columns, Network, Rows } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import type { App, Entry } from '../../types';
 import { hasSynergyField, pairKey } from '../workspace/fieldHome';
-import { useSynergyField, type Suggestion } from '../workspace/Synergy';
-import { Explorer, type Focus } from '../workspace/SynergyField';
+import { useSynergyField, type Suggestion, type Gap } from '../workspace/Synergy';
+import { Explorer, returningToList, type Focus } from '../workspace/SynergyField';
 import { useReadingRail } from './useReadingRail';
 import './FeedField.css';
 
@@ -48,7 +48,10 @@ export function useFeedField(root: HTMLDivElement | null, apps: App[], workspace
   const desired = useMemo(() => preference?.key === key ? preference.mode : readMode(key), [key, preference]);
   const mode: Mode = !enabled || (desired === 'hybrid' && !wide) ? 'feed' : desired;
   const [selection, setSelection] = useState<{ key: string; focus: Focus }>();
-  const [list, setList] = useState(false);
+  const location=useLocation();
+  const [list, setList] = useState(()=>returningToList(location.key));
+  const [cluster,setCluster]=useState<string>();
+  const [overview,setOverview]=useState(false);
   const previous = useRef<{ key: string; id: string; y: number } | undefined>(undefined);
   const hybrid = mode === 'hybrid';
 
@@ -59,14 +62,29 @@ export function useFeedField(root: HTMLDivElement | null, apps: App[], workspace
     const ids = new Set(entries.map(e => e.id));
     return suggestions.filter(s => ids.has(entryId(s.request) || '') || ids.has(entryId(s.offer) || ''));
   }, [data, enabled, entries, filtered]);
-  const links = useMemo(() => targets(items), [items]);
-  const focus = selection?.key === key && items.some(item => pairKey(item) === selection.focus.pair)
+  const gaps=(data?.gaps??[]).filter(row=>!filtered || entries.some(e=>e.id===entryId(row.request)));
+  const links=targets(items);
+  for(const row of gaps){
+    const id=entryId(row.request);
+    if(id)links.set(id,{pair:row.request,part:'request'});
+  }
+  const chosen=hybrid && (items.find(i=>i.request===cluster)??gaps.find(i=>i.request===cluster));
+  const shown=useMemo(()=>chosen ? entries.filter(e=>entryId(chosen.request)===e.id || ('offer' in chosen && typeof chosen.offer==='string' && entryId(chosen.offer)===e.id)) : entries,[chosen,entries]);
+  function toggle(point:Gap|Suggestion){
+    if(cluster===point.request){setCluster(undefined);return;}
+    if(entries.some(e=>entryId(point.request)===e.id || ('offer' in point && entryId(point.offer)===e.id))){
+      setCluster(point.request);window.scrollTo({top:0,behavior:'instant'});
+    }
+  }
+
+  const focus = selection?.key === key && (!selection.focus.pair || items.some(item => pairKey(item) === selection.focus.pair) || gaps.some(row=>row.request===selection.focus.pair))
     ? selection.focus : undefined;
   const rowFor = useCallback((id: string) => root?.querySelector<HTMLElement>(
     '[data-feed-row="' + CSS.escape(id) + '"]'
   ), [root]);
   const active = focus && items.find(item => pairKey(item) === focus.pair);
-  const marked = active && focus && focus.part !== 'match' ? entryId(active[focus.part]) : null;
+  const marked = active && focus && focus.part !== 'match' ? entryId(active[focus.part]) :
+    focus?.part==='request' && gaps.some(g=>g.request===focus.pair) ? entryId(focus.pair) : null;
 
   useLayoutEffect(() => {
     const container = root;
@@ -99,12 +117,13 @@ export function useFeedField(root: HTMLDivElement | null, apps: App[], workspace
     if (row) window.scrollBy(0, row.getBoundingClientRect().top - saved.y);
   }, [mode, rowFor, key]);
 
-  const follow = useReadingRail(root, hybrid, entries, id => {
+  const follow = useReadingRail(root, hybrid, shown, id => {
+    setOverview(false);
     const next = links.get(id);
     setSelection(old => {
       if (!next) {
-        if (!old || old.key !== key || old.focus.part === 'match') return old;
-        return { key, focus: { pair: old.focus.pair, part: 'match' } };
+        if (old?.key===key && old.focus.pair==='') return old;
+        return {key,focus:{pair:'',part:'match'}};
       }
       if (old?.key === key && old.focus.pair === next.pair && old.focus.part === next.part) return old;
       return { key, focus: next };
@@ -112,10 +131,19 @@ export function useFeedField(root: HTMLDivElement | null, apps: App[], workspace
   });
 
   const select = (next: Focus) => {
+    setOverview(!next.pair);
     setSelection({ key, focus: next });
+    if(chosen && !next.pair)setCluster(undefined);
     const item = items.find(s => pairKey(s) === next.pair);
-    if (!hybrid || !item || next.part === 'match') return;
-    const id = entryId(item[next.part]);
+    if (!hybrid || next.part === 'match') return;
+    const path=item?.[next.part]??gaps.find(g=>g.request===next.pair)?.request;
+    if(!path)return;
+    if(chosen && (item?.request??path)!==chosen.request){
+      setCluster(item?.request??path);
+      window.scrollTo({top:0,behavior:'instant'});
+      return;
+    }
+    const id = entryId(path);
     const row = id && rowFor(id);
     if (row) follow(row, true);
   };
@@ -134,8 +162,8 @@ export function useFeedField(root: HTMLDivElement | null, apps: App[], workspace
       <div className="sf-shell">
         {hybrid && <h2>Field</h2>}
         <Link className="sf-app-link" to={'/apps/' + app.id}>Synergy Home</Link>
-        {items.length
-          ? <Explorer compact={hybrid} id={workspace} items={items} list={list} setList={setList} focusFromFeed={focus} onSelect={select} />
+        {items.length || data?.goal
+          ? <Explorer goal={data?.goal} gaps={gaps} filter={hybrid?toggle:undefined} filtered={Boolean(chosen)} compact={hybrid} id={workspace} items={items} list={list} setList={setList} focusFromFeed={overview?{pair:'',part:'match'}:focus} onSelect={select} />
           : <p className="sf-empty" role="status">{filtered ? 'No suggested connections for these entries.' : 'No suggested connections to show.'}</p>}
       </div>
     </aside>
@@ -152,5 +180,6 @@ export function useFeedField(root: HTMLDivElement | null, apps: App[], workspace
       } : undefined,
     };
   };
-  return { mode, enabled, field, modes, rowProps };
+  const reset=chosen && <button className="sf-reset" type="button" onClick={()=>setCluster(undefined)}>Show all entries</button>;
+  return { mode, enabled, field, modes, rowProps, shown, reset };
 }

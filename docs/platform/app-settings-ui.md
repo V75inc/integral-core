@@ -65,6 +65,13 @@ explicit equivalence by default. Inference is off unless both grants below agree
 The worker divides a 25-comparison budget across requests and advances a
 durable offer cursor.
 
+An operator may additionally sign `linked_requests: true` for a local
+`resources.v1` scope. This opt-in requires a fresh workspace review. The
+observer looks at up to 25 authorized incoming REFERENCES on the approved
+objective. The pinned anchors come first, followed by typed needs in Entry ID
+order, up to eight requests total. The public vocabulary option is incompatible
+with this scope. Track membership alone cannot activate discovery.
+
 ### Inspect connections
 
 Open **Apps → Synergy → Home**. The Field replaces the generic track shortcuts
@@ -93,6 +100,22 @@ never sends another notification. Only the recipient sees **Open in Chat**, and 
 delivery receipt still resolves. A correction does not inherit the old link.
 Read failures hide the evidence immediately. A temporary error can retry three
 times. Denial stops polling until the Field is reopened or refreshed.
+
+### Follow a goal
+
+With linked discovery enabled, the Field centers on the approved objective.
+Select the center for an overview. A dashed offer marker identifies a
+possible match. An **Open need** has no current suggestion the viewer can
+see in this window. **Focus feed** limits the loaded entries to the selected
+sources. **Show all entries** restores them.
+
+The owner can **Revise need**, **Pass** or choose **I’ll coordinate** from
+the live Chat notice or **Follow up** in the Field. **Record result** requires
+a quantity and a short observation. Reports and revisions are private to
+that owner and tied to the reviewed pair of source revisions. **Reopen**
+resets the current decision while preserving the plan quantity and history.
+A reported result still needs verification. A hold requires its own approval.
+See the [Guyana test scenario](../developer/synergy-guyana.md) for a walkthrough.
 
 ### Ask DeepSeek to check public synonyms
 

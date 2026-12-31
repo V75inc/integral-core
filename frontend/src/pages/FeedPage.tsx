@@ -677,7 +677,7 @@ export function FeedPage() {
                 <>
                   <span className="sf-date" aria-hidden>·</span>
                   <span className="sf-date">
-                    Updated {formatShortRelativeTime(entries[0].created_at)} ago
+                    Updated {['now','0m'].includes(formatShortRelativeTime(entries[0].created_at)) ? 'just now':formatShortRelativeTime(entries[0].created_at)+' ago'}
                   </span>
                 </>
               ) : null}
@@ -719,7 +719,7 @@ export function FeedPage() {
 
           {/* Action + filter row — search/filters left, primary create action right (better UX flow). */}
           <FilterActionRow>
-            <div className={fieldView.mode === 'hybrid' ? 'flex-1 min-w-[min(100%,22rem)]' : 'w-full max-w-xl min-w-[min(100%,18rem)]'}>
+            <div className={fieldView.mode === 'hybrid' ? 'flex-1 min-w-[min(100%,17rem)]' : 'w-full max-w-xl min-w-[min(100%,18rem)]'}>
               <FeedFilterStrip
                 appIdFromQuery={appIdFromQuery}
                 setAppFilter={setAppFilter}
@@ -888,7 +888,8 @@ export function FeedPage() {
               ) : null}
               {/* Background refresh failures route through the global
                   system-bar; the cached posts below stay visible. */}
-              {entries.map(entry => (
+              {fieldView.reset}
+              {fieldView.shown.map(entry => (
                 <div key={entry.id} className="cv-auto" {...fieldView.rowProps(entry.id)}>
                   <EntryCard
                     entry={entry}

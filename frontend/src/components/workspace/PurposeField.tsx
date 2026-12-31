@@ -1,0 +1,160 @@
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowUpRight, Briefcase, Compass, GraduationCap, HeartHandshake, Laptop, List, MapPin, MessageCircle, Network, Presentation, Target, Users, Wifi } from 'lucide-react';
+import { ReviewActions, type Goal, type Gap, type Suggestion } from './Synergy';
+import { FollowThrough } from './FollowThrough';
+import type { Focus } from './SynergyField';
+import { pairKey } from './fieldHome';
+import './PurposeField.css';
+
+type Point = Suggestion | Gap;
+export const identity = (point:Point) => 'offer' in point ? pairKey(point) : point.request;
+const symbol = (s:string) => /mentor|coach|tutor/i.test(s) ? GraduationCap : /laptop|computer/i.test(s) ? Laptop : /hotspot|wifi|internet/i.test(s) ? Wifi : /shop|business/i.test(s) ? Briefcase : /pitch/i.test(s) ? Presentation : Users;
+const stage = (p:Point) => {
+  if (!('offer' in p)) return 'Open need';
+  if (p.progress?.stage==='dismissed') return 'Passed';
+  if (p.progress?.stage==='observed') return 'Reported';
+  if (p.progress?.stage==='committed') return 'Coordinating';
+  if (p.action==='held') return 'Held privately';
+  if (p.progress && p.progress.target>p.available) return 'Short by '+(p.progress.target-p.available);
+  return 'Suggested';
+};
+
+export function orderedNeeds(items:Suggestion[],gaps:Gap[]) {
+  return [...items,...gaps].sort((a,b)=>a.request.localeCompare(b.request));
+}
+
+function position(i:number,count:number) {
+  const a=(i/count)*Math.PI*2-Math.PI/2;
+  return [50+Math.cos(a)*36,47+Math.sin(a)*35];
+}
+
+export function PurposeField({id,compact,goal,gaps,items,focus,list,setList,select,onExit,filter,filtered}: {
+  id:string;compact:boolean;goal:Goal;gaps:Gap[];items:Suggestion[];focus?:Focus;list:boolean;setList:(v:boolean)=>void;
+  select:(next:Focus)=>void;onExit:(index:number,target:string)=>void;
+  filter?:(point:Point)=>void;filtered?:boolean;
+}) {
+  const points:Point[]=orderedNeeds(items,gaps);
+  const selected=points.find(p=>identity(p)===focus?.pair);
+  const graph=useRef<HTMLDivElement>(null);
+  const [inspection,inspect]=useState<string>();
+  const [width,setWidth]=useState(0);
+  useEffect(()=>{
+    const el=graph.current;
+    if(!el)return;
+    const observer=new ResizeObserver(()=>setWidth(el.clientWidth));
+    observer.observe(el);setWidth(el.clientWidth);return ()=>observer.disconnect();
+  },[]);
+  const rows=points.length>6 || (width<385 && points.length>4);
+  const height=rows ? 100*Math.ceil(points.length/2)+113 : Math.min(510,Math.max(322,width*.6));
+  const at=(i:number)=>rows?[i%2?75:25,(94+100*Math.floor(i/2))*100/height]:position(i,points.length);
+  const origin=rows?[50,29*100/height]:[50,47];
+  // Two separate targets share one caption in Hybrid. A source selection
+  // explicitly moves the Feed to the corresponding request or offer.
+  const spread = width>=740 ? 46 : width>=440 && !rows ? 32 : 0;
+  const summary=items.filter(p=>stage(p)==='Suggested').length;
+  const active=items.filter(p=>stage(p)==='Coordinating').length;
+  const reports=items.filter(p=>stage(p)==='Reported').length;
+  const clear=()=>{inspect(undefined);select({pair:'',part:'match'})};
+  const choose=(point:Point,fromList=false,part:'request'|'offer'='request')=>{
+    select({pair:identity(point),part});
+    if(!fromList && graph.current && width<440 && !compact) {
+      requestAnimationFrame(()=>graph.current?.querySelector('.sf-selected')?.scrollIntoView({block:'nearest',behavior:'instant'}));
+    }
+    if(fromList){
+      setList(false);
+      requestAnimationFrame(()=>graph.current?.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus());
+    }
+  };
+  return <div className="sf-ecosystem" ref={graph} onKeyDown={e=>{
+    if(e.key==='Escape' && !list && !e.defaultPrevented){
+      clear();graph.current?.querySelector<HTMLButtonElement>('.sf-hub')?.focus();
+    }
+  }}>
+    <div className="sf-tools">
+      <span>{points.length} {points.length===1?'need':'needs'} · {gaps.length} open</span>
+      <div className="sf-switch" role="group" aria-label="Field view">
+        <button aria-pressed={!list} onClick={()=>setList(false)}><Network size={16} aria-hidden/>Map</button>
+        <button aria-pressed={list} onClick={()=>setList(true)}><List size={16} aria-hidden/>List</button>
+      </div>
+    </div>
+    <Link className="sf-objective" data-exit="goal" to={goal.path} onClick={()=>onExit(0,'goal')}>{goal.title}<ArrowUpRight size={15} aria-hidden/></Link>
+    {!list && <div className="sf-map sf-constellation" data-rows={rows} role="group" aria-label="Goal and related needs" style={{height}}>
+      <svg className="sf-edges" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+        {points.map((p,i)=>{
+          const [x,y]=at(i);
+          return <path key={p.request} data-active={p===selected} data-open={!('offer' in p)} d={rows?
+            'M50 '+origin[1]+' V'+(y-7)+' Q50 '+y+' '+(x===75?56:44)+' '+y+' H'+x:
+            'M50 47 Q'+((x+50)/2+(47-y)*.19)+' '+((y+47)/2+(x-50)*.19)+' '+x+' '+y}/>;
+        })}
+      </svg>
+      <button className="sf-hub" style={{left:origin[0]+'%',top:origin[1]+'%'}} aria-label="Show goal overview" onClick={clear}><Target aria-hidden size={25}/></button>
+      {points.map((p,i)=>{
+        const [x,y]=at(i);const Glyph=symbol(p.resource);
+        const offset='offer' in p ? spread : 0;
+        const offerActive=Boolean(offset && selected===p && focus?.part==='offer');
+        return <Fragment key={p.request}>
+          {offset>0 && <span aria-hidden className="sf-potential" data-on={p===selected}
+            style={{left:x+'%',top:y+'%',width:2*offset}}/>}
+          <button className="sf-branch" type="button"
+            style={{left:`calc(${x}% - ${offset}px)`,top:y+'%'}} aria-pressed={p===selected && !offerActive} data-stage={stage(p)}
+            aria-label={p.resource+' · '+stage(p)+' · '+p.requestTitle} onClick={()=>choose(p)}>
+            <span className="sf-glyph"><Glyph size={20} aria-hidden/></span>
+            <span className="sf-caption" style={{marginLeft:2*offset}}><strong>{p.resource}</strong>
+              <small>{stage(p)}</small></span>
+          </button>
+          {offset>0 && 'offer' in p && <button type="button" className="sf-branch sf-supply"
+            style={{left:`calc(${x}% + ${offset}px)`,top:y+'%'}} aria-pressed={offerActive}
+            aria-label={p.offerTitle+' · '+p.available+' offered · '+p.resource}
+            title={p.offerTitle+' · '+p.available+' offered'} onClick={()=>choose(p,false,'offer')}>
+            <span className="sf-glyph"><HeartHandshake size={19} aria-hidden/></span>
+          </button>}
+        </Fragment>;
+      })}
+    </div>}
+    {!list && !selected && <div className="sf-copy sf-overview">
+      <h2><Compass size={18} aria-hidden/>Explore this goal</h2>
+      <p>{[summary+' suggested',active+' coordinating',reports+' reported'].join(' · ')}</p>
+      {gaps.length>0 && <p>Still looking for {gaps.map(g=>g.resource.toLowerCase()).join(' and ')}. Select an open need to review the request.</p>}
+      {!gaps.length && <p>Select a need to see its sources and next step.</p>}
+    </div>}
+    <div className={list?'sf-list':'sf-selected'}>
+      {(list?points:selected?[selected]:[]).map(p=>{
+        const index=points.indexOf(p);
+        const item='offer' in p?p:null;
+        const exit=(target:string)=>onExit(index,target);
+        const target=item?.progress?.target??p.requested;
+        const checking=inspection===p.request;
+        return <div key={p.request}>
+          {list && <button className="sf-locate" onClick={()=>choose(p,true)}><MapPin size={16} aria-hidden/>Show on map</button>}
+          <article className="sf-detail">
+            <div className="sf-copy">
+              <h2>{p.requestTitle}</h2>
+              <p>{item ? item.offerTitle+' · '+item.available+' offered for '+target+' needed. '+(item.progress?.advice??'Confirm availability and timing with the contributor.') :
+                'Seeking '+target+' · '+p.resource+'. Check the original request or discuss an alternative with the team.'}</p>
+            </div>
+            <div className="sf-sources">
+              <Link data-exit="request" className={!list && focus?.part==='request'?'sf-chosen':undefined} to={p.request} onClick={()=>exit('request')}>Request <ArrowUpRight size={14} aria-hidden/></Link>
+              {item && <Link data-exit="offer" className={!list && focus?.part==='offer'?'sf-chosen':undefined} to={item.offer} onClick={()=>exit('offer')}>Offer <ArrowUpRight size={14} aria-hidden/></Link>}
+              {item?.conversation && <Link className="sf-chat" data-exit="chat" state={{notice:item.message}} to={'/agent?thread='+encodeURIComponent(item.conversation)} onClick={()=>exit('chat')}><MessageCircle size={16} aria-hidden/>Open in Chat</Link>}
+            </div>
+            <div className="sf-decide">
+              {item?.progress && <button aria-expanded={checking} onClick={e=>{
+                const panel=e.currentTarget.closest('article');
+                inspect(checking?undefined:p.request);
+                if(!checking) requestAnimationFrame(()=>panel?.querySelector('.sf-follow')?.scrollIntoView({block:'nearest'}));
+              }}>{checking?'Close follow-up':'Follow up'}</button>}
+              {filter && <button aria-pressed={!!filtered} onClick={()=>filter(p)}>{filtered?'All entries':'Focus feed'}</button>}
+              {!list && <button onClick={clear}>Overview</button>}
+            </div>
+            {item?.progress && checking && <>
+              <FollowThrough key={item.progress.reference} workspace={id} progress={item.progress} resource={p.resource} available={item.available}/>
+              <ReviewActions id={id} item={item}/>
+            </>}
+            {item && !item.progress && <ReviewActions id={id} item={item}/>}
+          </article>
+        </div>
+      })}
+    </div>
+  </div>
+}

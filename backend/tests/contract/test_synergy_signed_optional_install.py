@@ -24,6 +24,7 @@ pytestmark = [pytest.mark.postgres, pytest.mark.contract, pytest.mark.asyncio]
 async def test_signed_optional_app_install_discovery_does_not_create_activation(
     authenticated_client, test_user, tmp_path, monkeypatch
 ):
+    """Confirm a valid signature alone cannot enable the observer."""
     slug = "synthetic-synergy-observer"
     bundle = tmp_path / slug
     bundle.mkdir()
@@ -100,7 +101,8 @@ async def test_signed_optional_app_install_discovery_does_not_create_activation(
 
 
 @pytest.mark.parametrize(
-    "purpose", ["operations.v1", "workshop.v1", "resources.v1", "public-terms"]
+    "purpose",
+    ["operations.v1", "workshop.v1", "resources.v1", "public-terms", "guyana"],
 )
 async def test_real_optional_provider_chat_with_explicit_review(
     authenticated_client,
@@ -111,6 +113,7 @@ async def test_real_optional_provider_chat_with_explicit_review(
     monkeypatch,
     purpose,
 ):
+    """Exercise signed discovery, consent, scope and delivery via real endpoints."""
     import json
 
     from app.services import chat_threads, native_app_notices, synergy_observer
@@ -121,6 +124,9 @@ async def test_real_optional_provider_chat_with_explicit_review(
     from tests.test_native_notice import enable
     from tests.test_synergy_insights import attach
 
+    guyana = purpose == "guyana"
+    if guyana:
+        purpose = "resources.v1"
     catalog = purpose == "public-terms"
     calls = []
     use_live = os.getenv("SYNERGY_LIVE_SYNTHETIC") == "deepseek-public-terms"
@@ -206,7 +212,11 @@ async def test_real_optional_provider_chat_with_explicit_review(
     )
     g = fixture_m.template
     extra = []
-    if purpose != "operations.v1":
+    if guyana:
+        from tests.fixtures.synergy_guyana import prepare
+
+        g, publish_new = await prepare(c, fixture_m, goal)
+    elif purpose != "operations.v1":
         from app.models.edges import COLLABORATES_ON, IS_MEMBER_OF
         from app.models.nodes import Track
         from app.models.nodes import Workspace as WorkspaceNode
@@ -233,26 +243,32 @@ async def test_real_optional_provider_chat_with_explicit_review(
     root = tmp_path / "approved"
     scope_bundle = root / app
     scope_bundle.mkdir(parents=True)
-    scope = dict(
-        workspace=ws,
-        app=app,
-        owner=g.principal,
-        actor=g.actor,
-        actor_revision=g.profile_version,
-        definition=identity.definition,
-        artifact=identity.artifact,
-        needs=g.needs,
-        offers=g.offers,
-        need_type=g.need_type,
-        offer_type=g.offer_type,
-        objective=goal,
-        objective_revision=g.objective_revision,
-        anchor=fixture_m.anchor,
-        chat_thread=thread.id,
-        chat_title=thread.title,
-        inbox=True,
-        expires=g.expires,
-    )
+    scope = {
+        "workspace": ws,
+        "app": app,
+        "owner": g.principal,
+        "actor": g.actor,
+        "actor_revision": g.profile_version,
+        "definition": identity.definition,
+        "artifact": identity.artifact,
+        "needs": g.needs,
+        "offers": g.offers,
+        "need_type": g.need_type,
+        "offer_type": g.offer_type,
+        "objective": goal,
+        "objective_revision": g.objective_revision,
+        "anchor": fixture_m.anchor,
+        "chat_thread": thread.id,
+        "chat_title": thread.title,
+        "inbox": True,
+        "expires": g.expires,
+    }
+    if guyana:
+        scope.update(
+            purpose=purpose,
+            linked_requests=True,
+            private_operations=["reserve", "flag"],
+        )
     if catalog:
         scope.update(public_alias_review=vocab.MODEL, aliases=labels)
     if extra:
@@ -262,24 +278,24 @@ async def test_real_optional_provider_chat_with_explicit_review(
             private_operations=["reserve" if purpose == "workshop.v1" else "flag"],
             aliases={"HTML tutor": "HTML mentor"} if purpose == "workshop.v1" else {},
         )
-    notice = dict(
-        operation="deliver_proposal_notice_v1",
-        workspace=ws,
-        app=app,
-        slug=slug,
-        profile="staff",
-        principal=g.actor,
-        version=g.profile_version,
-        recipient=g.principal,
-        purpose=g.purpose,
-        source_tracks=[g.needs, g.offers],
-        objective=goal,
-        objective_revision=g.objective_revision,
-        retain_existence=True,
-        thread=thread.id,
-        title=thread.title,
-        expires=g.expires,
-    )
+    notice = {
+        "operation": "deliver_proposal_notice_v1",
+        "workspace": ws,
+        "app": app,
+        "slug": slug,
+        "profile": "staff",
+        "principal": g.actor,
+        "version": g.profile_version,
+        "recipient": g.principal,
+        "purpose": g.purpose,
+        "source_tracks": [g.needs, g.offers],
+        "objective": goal,
+        "objective_revision": g.objective_revision,
+        "retain_existence": True,
+        "thread": thread.id,
+        "title": thread.title,
+        "expires": g.expires,
+    }
     for file, content in (("scope.json", scope), ("notice.json", notice)):
         (scope_bundle / file).write_text(json.dumps(content))
     scope_signer = SigningKey.generate()
@@ -324,9 +340,8 @@ async def test_real_optional_provider_chat_with_explicit_review(
         assert (await App.get(app)).owner_user_id == (
             await get_user_node(g.principal)
         ).id
-        assert all(
-            [await can_view_track(g.principal, tid) for tid in (g.needs, g.offers)]
-        )
+        for tid in (g.needs, g.offers):
+            assert await can_view_track(g.principal, tid)
         authority = native_app_notices.Authority(
             scope_bundle,
             scope_signer.verify_key.encode(encoder=Base64Encoder).decode(),
@@ -344,6 +359,11 @@ async def test_real_optional_provider_chat_with_explicit_review(
             await reviewed_shared_context(
                 {"request": fixture_m.anchor, "offer": goal, "objective": goal}, ctx
             )
+        if guyana:
+            from tests.fixtures.synergy_guyana import check
+
+            await check(c, second_user_client, g, thread, url, publish_new)
+            return
         if extra:
             await check_actions(
                 c, second_user_client, fixture_m, goal, thread, unapproved, monkeypatch

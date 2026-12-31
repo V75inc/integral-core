@@ -35,6 +35,7 @@ class Scope(BaseModel):
     objective_revision: str
     anchor: str = Field(min_length=1, max_length=128)
     purpose: Literal["operations.v1", "workshop.v1", "resources.v1"] = "operations.v1"
+    linked_requests: bool = False
     additional_requests: list[str] = Field(default_factory=list, max_length=3)
     private_operations: list[Literal["flag", "reserve"]] = Field(
         default_factory=list, max_length=2
@@ -56,6 +57,10 @@ class Scope(BaseModel):
             or len(set(self.private_operations)) != len(self.private_operations)
         ):
             raise ValueError("Repeated or invalid scope")
+        if self.linked_requests and (
+            self.public_alias_review or self.purpose != "resources.v1"
+        ):
+            raise ValueError("Linked discovery requires a local resources scope")
         if self.public_alias_review and (
             not 1 <= len(self.aliases) <= 2 or self.private_operations
         ):
@@ -147,6 +152,7 @@ async def factory(admission: ProviderAdmission):
         principal=scope.owner,
         purpose=scope.purpose,
         anchors=(scope.anchor, *scope.additional_requests),
+        linked_requests=scope.linked_requests,
         aliases=tuple(sorted(scope.aliases.items())),
         vocabulary_model=scope.public_alias_review or "",
         operations=tuple(scope.private_operations),

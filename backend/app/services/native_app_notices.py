@@ -288,4 +288,12 @@ async def resolve(user, ws, tid, mid):
     proposal = await host.review(g, receipt.proposal)
     if not proposal:
         return None
-    return {"sender": sender, "reason": proposal["why"], "link": proposal["offer"]}
+    result = {"sender": sender, "reason": proposal["why"], "link": proposal["offer"]}
+    if g.linked_requests and proposal.get("progress"):
+        result.update(
+            workspace=g.workspace,
+            progress=proposal["progress"],
+            resource=proposal["resource"],
+            available=proposal["available"],
+        )
+    return result

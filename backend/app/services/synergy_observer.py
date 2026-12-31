@@ -82,6 +82,7 @@ class Grant:
     policy: Policy | None = None
     operations: tuple[str, ...] = ()
     anchors: tuple[str, ...] = ()
+    linked_requests: bool = False
     aliases: tuple[tuple[str, str], ...] = ()
     vocabulary_model: str = ""
     notice: notices.Authority | None = None
@@ -127,7 +128,16 @@ def install(grant: Grant):
     """Called during trusted workspace registration in each Core host process."""
     policy = grant.policy
     if (
-        len(grant.anchors) > 4
+        (
+            grant.linked_requests
+            and (
+                not grant.authority_check
+                or not grant.anchors
+                or grant.vocabulary_model
+                or grant.purpose != "resources.v1"
+            )
+        )
+        or len(grant.anchors) > 4
         or (
             grant.vocabulary_model
             and (
@@ -178,6 +188,7 @@ def _register(grant):
                 "authority_check",
                 "operations",
                 "anchors",
+                "linked_requests",
                 "aliases",
                 "vocabulary_model",
                 "objective",
@@ -418,6 +429,27 @@ def _interruption_key(g, anchor):
     )
 
 
+async def request_ids(g):
+    """Explicit anchors plus bounded, authorized neighbours of one signed goal."""
+    if not g.linked_requests:
+        return g.anchors
+    ctx = ToolContext(
+        user_id=g.actor, workspace_id=g.workspace, scope="app:" + g.app, read_only=True
+    )
+    if not await current_goal(g, ctx):
+        return ()
+    nearby = await ctx.get_related_entries(
+        g.objective, edge_type="REFERENCES", direction="in", limit=25
+    )
+    return linked_ids(g, nearby)
+
+
+def linked_ids(g, nearby):
+    """Stable selection within the operator-signed neighbourhood."""
+    extra = sorted({e.id for e in nearby if fact(g, e, "need")} - set(g.anchors))
+    return (*g.anchors, *extra)[:8]
+
+
 async def _advance(g, ctx, epoch, item, tx, qualified=None):
     log_id = _identifier(ObserverDisposition, g.workspace, item.work_item_id)
     if await ObserverDisposition.get(log_id):
@@ -433,8 +465,11 @@ async def _advance(g, ctx, epoch, item, tx, qualified=None):
         )
     async with isolated_for_scan():
         if g.anchors:
-            # A Track grant never authorizes an unreviewed request.
-            requests = [await read(g, ctx, key, "need") for key in g.anchors]
+            # Track access alone never authorizes automatic discovery.
+            ids = await request_ids(g)
+            if not ids:
+                raise PermissionError("Objective unavailable")
+            requests = [await read(g, ctx, key, "need") for key in ids]
         else:
             needs, more = await fetch_accessible_entries_page(
                 ctx.user_id,
@@ -702,6 +737,11 @@ async def _pass(g, ctx, item, execution, qualified, result):
 
 
 async def project(payload, ctx):
+    """Native read-time field, always selected by current permissions."""
+    return await _project(payload, ctx)
+
+
+async def _project(payload, ctx, *, expected=None):
     """Native read-time field. Never export the proposal store or raw job results."""
     eid = payload.get("entry_id")
     if (
@@ -717,7 +757,9 @@ async def project(payload, ctx):
     if not epoch:
         return EMPTY.copy()
     a = await read(g, ctx, eid, "need")
-    if not a or (g.anchors and eid not in g.anchors):
+    if not a or (
+        g.anchors and eid not in g.anchors and eid not in await request_ids(g)
+    ):
         return EMPTY.copy()
     rows = SynergyProposal.find_iter(
         {
@@ -736,6 +778,8 @@ async def project(payload, ctx):
         examined += 1
         if examined > WINDOW:
             break
+        if expected and row.id != expected:
+            continue
         b = await read(g, ctx, row.related_id, "offer")
         if (
             not fits(a, b, g.policy.spare if g.policy else 0)
@@ -799,7 +843,7 @@ async def view(g, anchor, user, expected=None, *, include_chat=False):
         bundle_slug=g.slug,
         read_only=True,
     )
-    current = await project({"entry_id": anchor}, ctx)
+    current = await _project({"entry_id": anchor}, ctx, expected=expected)
     if not current[FIELDS[0]]:
         return None
     a = await read(g, ctx, anchor, "need")
@@ -853,6 +897,10 @@ async def view(g, anchor, user, expected=None, *, include_chat=False):
             and effect.state in {"flag", "approval_required", "held"}
         ):
             result["reference"] = row.id
+        if g.linked_requests:
+            from app.services.synergy_progress import describe
+
+            result.update(await describe(g, ctx, row, a, b, user))
         if include_chat and user == g.recipient and g.destination == "native_chat":
             claim = await ObserverInterruption.get(_interruption_key(g, anchor))
             if claim and claim.proposal_id == row.id:

@@ -1,0 +1,49 @@
+.sf-objective {display:flex;align-items:center;gap:8px;font-size:clamp(16px,3.6cqi,21px);font-weight:580;letter-spacing:-.025em;line-height:1.3;}
+.sf-objective svg{color:var(--text-muted);flex-shrink:0}
+.sf-ecosystem .sf-constellation{
+  background:radial-gradient(ellipse 46% 44% at 50% 47%,color-mix(in srgb,var(--sky) 13%,transparent),transparent 95%),
+  radial-gradient(ellipse 27% 24% at 78% 70%,color-mix(in srgb,var(--warm) 6%,transparent),transparent);
+  margin-block:0 7px;
+}
+.sf-constellation .sf-edges path{stroke-dasharray:none;stroke:var(--sky);vector-effect:non-scaling-stroke;stroke-width:1.75;opacity:.6}
+.sf-constellation .sf-edges path[data-active=true]{stroke:var(--warm);opacity:1;stroke-width:3}
+.sf-constellation .sf-edges path[data-open=true]{stroke-dasharray:3 5}
+.sf-constellation .sf-hub,.sf-constellation .sf-glyph{
+  display:grid;place-items:center;background:color-mix(in srgb,var(--sky) 7%,var(--bg));
+  border:1px solid var(--sky);color:var(--sky);border-radius:50%;
+  box-shadow:0 0 0 6px color-mix(in srgb,var(--sky) 7%,transparent);
+}
+.sf-constellation .sf-hub{width:54px;height:54px;box-shadow:0 0 0 8px color-mix(in srgb,var(--sky) 10%,transparent),0 0 0 21px color-mix(in srgb,var(--sky) 5%,transparent),0 0 50px color-mix(in srgb,var(--sky) 25%,transparent);}
+.sf-constellation .sf-glyph{width:42px;height:42px;transition:transform .24s ease-out,box-shadow .24s;}
+.sf-potential{position:absolute;transform:translate(-50%,-50%);border-top:2px dashed var(--sky);pointer-events:none;}
+.sf-potential[data-on=true]{border-color:var(--warm)}
+.sf-branch.sf-supply .sf-glyph{border-style:dashed}
+.sf-caption{pointer-events:auto}
+.sf-branch[data-stage="Open need"] .sf-glyph,.sf-branch[data-stage="Passed"] .sf-glyph{background:var(--bg);color:var(--text-muted);box-shadow:none;border-color:var(--text-muted)}
+.sf-branch[aria-pressed=true] .sf-glyph{color:var(--warm);border-color:var(--warm);box-shadow:0 0 0 5px color-mix(in srgb,var(--warm) 15%,transparent),0 0 35px color-mix(in srgb,var(--warm) 22%,transparent);}
+.sf-branch:is(:hover,:focus-visible) .sf-glyph{transform:scale(1.09)}
+.sf-branch .sf-caption{position:absolute;top:calc(100% + 7px);display:grid;width:clamp(94px,29cqi,180px);line-height:1.22;gap:2px;text-shadow:0 0 3px var(--bg),0 0 5px var(--bg),0 0 7px var(--bg)}
+.sf-branch strong{font-size:14px;font-weight:580;letter-spacing:-.018em;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sf-branch small{font-size:12px;color:var(--text-muted)}
+.sf-ecosystem .sf-copy p {font-size:14px;line-height:1.5;margin-top:5px;}
+.sf-ecosystem .sf-copy h2 {font-size:17px;}
+.sf-ecosystem .sf-sources {gap:3px;margin-top:4px}
+.sf-ecosystem .sf-sources .sf-chat {color:var(--text);}
+.sf-decide {display:flex;gap:2px;flex-wrap:wrap;margin-inline:-10px;}
+.sf-decide button{padding-inline:10px;border-radius:12px;font-weight:500;font-size:14px;color:var(--text-muted);}
+.sf-decide button:hover,.sf-decide button[aria-expanded=true],.sf-decide button[aria-pressed=true]{background:var(--panel-2);color:var(--text);}
+.sf-overview {padding-bottom:16px}
+.sf-constellation[data-rows=true] .sf-caption {width:40cqi}
+@container (max-width: 430px) {
+ .sf-constellation .sf-hub {width:44px;height:44px;}
+ .sf-ecosystem .sf-constellation {margin-block:8px 0;}
+}
+@container (min-width: 740px){
+ .sf-ecosystem {max-width:1100px;margin-inline:auto;}
+ .sf-ecosystem .sf-selected,.sf-ecosystem .sf-overview {max-width:680px;margin:0 auto;}
+ .sf-branch .sf-glyph{width:54px;height:54px;flex-shrink:0;}
+ .sf-constellation .sf-branch{width:56px;height:56px;}
+ .sf-branch strong{font-size:17px;}
+ .sf-branch small{font-size:14px;}
+}
+@media (prefers-reduced-motion:reduce){.sf-branch:is(:hover,:focus-visible) .sf-glyph{transform:none}}

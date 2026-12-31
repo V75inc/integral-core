@@ -1,0 +1,41 @@
+# Testing the Guyana Field in Integral
+
+The scenario uses fictional entries and people. Its purpose is to test whether a team can spot an opportunity, change the plan and record what actually happened. It makes no claim about conditions in Guyana.
+
+## Try the workspace
+
+Open the workspace Feed and select **Hybrid**. On a narrow screen switch between **Feed** and **Field**. Synergy Home uses the same authorized Field. The five needs and three offers share one goal.
+
+| Community initiative | Need | Available in this example | Evidence to look for later |
+| --- | --- | --- | --- |
+| Linden coding lab | Two web mentors | Three offered | Volunteers who led a session |
+| Linden coding lab | Six laptops | Eight offered | Devices actually used by learners |
+| Linden coding lab | One mobile hotspot | Open | A working connection or a tested offline lesson |
+| Berbice first customers | Two pilot shops | Three interested | Shops that return a trial report |
+| Georgetown investor clinic | One pitch reviewer | Open | A completed feedback session |
+
+1. Select **Web mentors**. The request and offer can be opened separately. In Hybrid, **Focus feed** narrows the loaded feed to the related entries. **Show all entries** restores the full set.
+2. Open the suggestion in Chat. With **Revise need**, set a private target of four. The shortfall should become one. The original request stays at two.
+3. Choose **I’ll coordinate**, then **Record result**. Enter one with a brief fictional observation. The Field should show a report and a remaining need of three. This measures an individual report. Verifying the workshop, attendance or longer-term ecosystem growth requires separate evidence.
+4. Refresh, inspect the same suggestion from the Field, then **Reopen** and reset the target to two. **Pass** is also available. No step contacts an outside party. A private hold, if offered by the signed grant, has its own approval and release controls.
+5. Select an unmatched need, then the center of the graph. Inspect **List** using the keyboard. Opening a source and going Back should restore the position. The introduction line follows the active title and first metadata row in Hybrid.
+
+## Reproduce the automated check
+
+Use the repository's locked backend and frontend dependencies. The local runner needs PostgreSQL tools on PATH, a non-root user and Python with Playwright and Chromium available. Set CHROMIUM_BIN if the browser lives outside Playwright's default location.
+
+```sh
+SYNERGY_PROOF_CHAT=1 bash scripts/synergy-local-check.sh 3
+cd frontend
+npm run build
+npm run test:run
+```
+
+The command creates a disposable loopback PostgreSQL cluster and stops it on exit. The signed optional-install case named `guyana` uses the seed and assertions in `backend/tests/fixtures/synergy_guyana.py`. It creates four needs before activation, then three offers and one previously unknown need. Check for three native App notices, two open needs, zero duplicate Inbox messages, a rejected outsider, conflict on stale revision, replay without a second write, and disappearance of the private observation after offer withdrawal. The browser tests in the same runner cover other workspaces. The Guyana fixture itself is a signed API and worker check.
+
+## Boundaries
+
+- Discovery is off by default. A signed `resources.v1` scope must explicitly include `linked_requests` and the reviewed objective revision. Both the reader and service identity need access. The pilot considers up to eight requests within a bounded neighborhood of 25 linked entries. A missing suggestion means no current match can be shown in that window.
+- Matching uses typed goals, resource names, quantities and authorized shared context through Integral Insights. No outside source or hosted model runs in the Guyana case. A private owner decision can update guidance without changing either original entry. The review history is keyed to the exact proposal and principal.
+- The Field projects one qualifying offer per need. Do not infer that offered stock is allocated. Recheck common capacity before coordinating across several requests. Revisions and loss of access invalidate the live explanation. A previously delivered neutral Chat notice may remain.
+- This is a local qualification fixture. It grants no public posting, external communication or release authority.

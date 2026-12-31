@@ -110,6 +110,7 @@ class Workspace:
             g.notice.digest if g.notice else "",
             str(g.existence_allowed),
             *sorted(g.operations),
+            *(("linked-requests-v1", *g.anchors) if g.linked_requests else ()),
             *(
                 (
                     "optional-provider-v1",
@@ -254,6 +255,10 @@ class Workspace:
         """Admit only an exact policy version. An administrator can stop a stale binding."""
         g = self.template
         async with self.lock:
+            if update is not None and "progress" in update:
+                from app.services.synergy_progress import record
+
+                return await record(self, user, update)
             if update is not None and "decision" in update:
                 return await synergy_decisions.decide(self, user, update)
             app = await self._app()
@@ -386,6 +391,7 @@ class Workspace:
                     if user == g.principal and g.notice and g.notice.valid(g)
                     else None
                 ),
+                "linkedRequests": g.linked_requests,
                 "running": running,
                 "status": status,
                 "reviewer": published.get("name") or "Scoped reviewer",
@@ -405,6 +411,13 @@ class Workspace:
         g = self.bound
         if not g or not await self.observer.active(g):
             return {"enabled": False}
+        if g.linked_requests:
+            from app.services.synergy_progress import landscape
+
+            context = await landscape(g, user)
+            if self.bound != g or not await self.observer.active(g):
+                return {"enabled": False}
+            return {"enabled": True, **context}
         items = []
         for anchor in g.anchors or (self.anchor,):
             item = await self.observer.view(g, anchor, user, include_chat=True)
@@ -420,6 +433,18 @@ class Workspace:
         """A historical reference may never switch to a different suggestion."""
         if self.bound != g or not await self.observer.active(g):
             return None
+        if g.linked_requests:
+            row = await self.observer.SynergyProposal.get(proposal)
+            if (
+                not row
+                or row.workspace_id != g.workspace
+                or row.app_id != g.app
+                or row.epoch != g.epoch
+            ):
+                return None
+            return await self.observer.view(
+                g, row.anchor_id, g.recipient, expected=proposal
+            )
         for anchor in g.anchors or (self.anchor,):
             item = await self.observer.view(g, anchor, g.recipient, expected=proposal)
             if item:

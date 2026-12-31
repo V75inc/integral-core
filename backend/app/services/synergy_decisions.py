@@ -94,7 +94,7 @@ async def decide(host, user, command):
             or row.workspace_id != g.workspace
             or row.app_id != g.app
             or row.epoch != g.epoch
-            or row.anchor_id not in g.anchors
+            or row.anchor_id not in await p.request_ids(g)
             or row.purpose != g.purpose
             or not await p.active(g)
         ):

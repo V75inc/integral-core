@@ -1,0 +1,9 @@
+.sf-follow {margin-block:10px; font-size:14px; line-height:1.5; overflow-wrap:anywhere;}
+.sf-follow strong {font-weight:550;}
+.sf-follow p {color:var(--text-muted); margin-block:3px 8px;}
+.sf-follow form label {display:grid;gap:5px;margin-block:10px;font-weight:500;}
+.sf-follow input,.sf-follow textarea {padding:9px 12px;background:var(--bg);border:1px solid var(--text-muted);border-radius:10px;width:100%;min-height:44px;font-size:16px;resize:vertical;}
+.sf-follow input:focus-visible,.sf-follow textarea:focus-visible {outline:2px solid var(--text);outline-offset:2px;}
+.sf-respond {display:flex;gap:4px;flex-wrap:wrap;align-items:center;}
+.sf-respond button {min-height:44px;}
+.sf-follow [role=alert]{color:var(--text);}

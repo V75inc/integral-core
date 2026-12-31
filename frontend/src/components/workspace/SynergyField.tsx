@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowUpRight, Boxes, Check, ChevronRight, Users, List, MapPin, MessageCircle, Network, ScanBarcode, Search, Sparkles } from 'lucide-react';
-import { ReviewActions, useSynergyField, type Suggestion } from './Synergy';
+import { identity, orderedNeeds, PurposeField } from './PurposeField';
+import { ReviewActions, useSynergyField, type Suggestion, type Goal, type Gap } from './Synergy';
 import { pairKey } from './fieldHome';
 import './SynergyField.css';
 
@@ -21,8 +22,9 @@ function describe(item: Suggestion) {
 
 // Keep only a position in the previous browser entry. Never cache source text,
 // source IDs, decisions or recipient-specific URLs across a permission check.
-let lastExit: { key: string; list: boolean; index: number; part: Part; target: string } | undefined;
+let lastExit: { scroll:number; dock:number; key: string; list: boolean; index: number; part: Part; target: string } | undefined;
 
+export function returningToList(key:string) {return lastExit?.key===key && lastExit.list}
 function Connection({ item, id, part, onExit }: {
   item: Suggestion; id: string; part: Part | 'list'; onExit: (target: string) => void;
 }) {
@@ -30,7 +32,8 @@ function Connection({ item, id, part, onExit }: {
   const heading = part === 'list' ? labels.need : part === 'match' ? 'Why these match' : labels[part];
   const Icon = part === 'request' ? Search : part === 'offer' ? (item.purpose === 'operations.v1' ? Boxes : Users) : Sparkles;
   // The two amounts are already visible on the graph and the source links.
-  const explanation = item.why.replace(/^Suggested connection · \d+ available for \d+ requested\. /, '')
+  const explanation = item.why.includes('DeepSeek suggested') ?
+    'The listed equipment may cover this request. Confirm compatibility and availability with the stock team.' : item.why.replace(/^Suggested connection · \d+ available for \d+ requested\. /, '')
     .replace('Check the source. Check the matching equipment and available quantity with the stock team before reserving anything.',
       'Confirm the equipment and quantity with the stock team before reserving.');
   return (
@@ -56,6 +59,7 @@ function Connection({ item, id, part, onExit }: {
           </Link>
         ))}
       </div>
+      {item.why.includes('DeepSeek suggested') && <details className="sf-basis"><summary>Why this suggestion?</summary>{item.why}</details>}
       <ReviewActions key={item.reference ?? item.action} id={id} item={item} />
     </article>
   );
@@ -80,7 +84,7 @@ function MapView({ items, active, part, select, compact }: {
     const labels = describe(item);
     const Glyph = need ? (item.resource.includes('barcode') ? ScanBarcode : Search)
       : item.purpose === 'operations.v1' ? Boxes : Users;
-    const linked = current[kind] === item[kind];
+    const linked = current?.[kind] === item[kind];
     return (
       <button type="button" key={item[kind]} className={`sf-node sf-${kind}`} data-linked={linked}
         style={{ top: y }} aria-pressed={linked && part === kind} aria-label={labels[kind]}
@@ -112,14 +116,15 @@ function MapView({ items, active, part, select, compact }: {
         </button>
       ))}
       {offers.map((url, i) => {
-        const index = current.offer === url ? active : items.findIndex(item => item.offer === url);
+        const index = current?.offer === url ? active : items.findIndex(item => item.offer === url);
         return node(items[index], index, 'offer', right(i));
       })}
     </div>
   );
 }
 
-export function Explorer({ id, items, list, setList, focusFromFeed, onSelect, compact = false }: {
+export function Explorer({ id, items, list, setList, focusFromFeed, onSelect, compact = false, goal, gaps=[],filter,filtered }: {
+  goal?:Goal; gaps?:Gap[]; filter?:(point:Gap|Suggestion)=>void; filtered?:boolean;
   compact?: boolean;
   focusFromFeed?: Focus; onSelect?: (focus: Focus) => void;
   id: string; items: Suggestion[]; list: boolean; setList: (state: boolean) => void;
@@ -127,22 +132,38 @@ export function Explorer({ id, items, list, setList, focusFromFeed, onSelect, co
   const { key } = useLocation();
   const [restore] = useState(() => lastExit?.key === key ? lastExit : undefined);
 
+  const restored = goal && restore && !restore.list ? orderedNeeds(items,gaps)[restore.index] : undefined;
   const [localFocus, setFocus] = useState<Focus>({
-    pair: pairKey(items[restore?.index ?? 0] ?? items[0]), part: restore?.part ?? 'match',
+    pair: restored ? identity(restored) : items.length && !goal ? pairKey(items[restore?.index ?? 0] ?? items[0]) : '', part: restore?.part ?? 'match',
   });
   const focus = focusFromFeed ?? localFocus;
   const root = useRef<HTMLDivElement>(null);
   const index = items.findIndex(item => pairKey(item) === focus.pair);
   const active = Math.max(index, 0);
+  const quiet=compact && focusFromFeed?.pair==='';
   const part = index < 0 ? 'match' : focus.part;
+  function remember(i:number,target:string) {
+    lastExit={key,scroll:window.scrollY,dock:root.current?.closest('.sf-companion')?.scrollTop??0,
+      index:i,part:focus.part,target,list};
+  }
   useEffect(() => {
-    if (restore && lastExit === restore) {
-      lastExit = undefined;
-      const row = root.current?.querySelectorAll('.sf-detail')[list ? restore.index : 0];
-      row?.querySelector<HTMLElement>(`[data-exit="${restore.target}"]`)?.focus();
-    }
-  }, [restore, list]);
-
+    if (!restore || lastExit!==restore) return;
+    const frame=requestAnimationFrame(()=>{
+      const node=root.current;
+      if(!node)return;
+      lastExit=undefined;
+      const row=restore.target==='goal'?node:node.querySelectorAll('.sf-detail')[list?restore.index:0];
+      const link=row?.querySelector<HTMLElement>(`[data-exit="${restore.target}"]`);
+      const aside=node.closest('.sf-companion');
+      if(aside)aside.scrollTop=restore.dock;
+      window.scrollTo({top:restore.scroll,behavior:'instant'});
+      link?.focus({preventScroll:true});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[restore,list]);
+  if(goal) return <div ref={root}><PurposeField id={id} compact={compact} goal={goal} gaps={gaps} items={items}
+    list={list} setList={setList} focus={focusFromFeed??(localFocus.pair?localFocus:undefined)}
+    select={next=>{setFocus(next);onSelect?.(next)}} onExit={remember} filter={filter} filtered={filtered}/></div>;
   const select = (i: number, next: Part) => {
     const target = { pair: pairKey(items[i]), part: next };
     setFocus(target);
@@ -162,9 +183,10 @@ export function Explorer({ id, items, list, setList, focusFromFeed, onSelect, co
           <button type="button" aria-pressed={list} onClick={() => setList(true)}><List aria-hidden size={17} />List</button>
         </div>
       </div>
-      {!list && <MapView compact={compact} items={items} active={active} part={part} select={select} />}
+      {!list && <MapView compact={compact} items={items} active={quiet?-1:active} part={part} select={select} />}
       <div className={list ? 'sf-list' : 'sf-selected'}>
-        {(list ? items : [items[active]]).map((item, i) => (
+        {quiet && !list && <p className="sf-basis">Select a connection to explore its sources.</p>}
+        {(list ? items : quiet?[]:[items[active]]).map((item, i) => (
           <div key={pairKey(item)}>
             {list && <button type="button" className="sf-locate" onClick={() => {
               select(i, 'match');
@@ -172,7 +194,7 @@ export function Explorer({ id, items, list, setList, focusFromFeed, onSelect, co
               requestAnimationFrame(() => root.current?.querySelectorAll<HTMLButtonElement>('.sf-match')[i]?.focus());
             }}><MapPin size={15} aria-hidden /> Show on map</button>}
             <Connection id={id} item={item} part={list ? 'list' : part}
-              onExit={target => { lastExit = { key, list, part, index: list ? i : active, target }; }} />
+              onExit={target => remember(list ? i : active,target)} />
           </div>
         ))}
       </div>
@@ -197,7 +219,7 @@ export function SynergyField({ id, appId }: { id: string; appId: string }) {
         <p className="sf-empty" role="status">{data ? 'The Field is inactive in this workspace.' : 'Opening Field…'}</p>
       ) : (
         <section aria-label="Synergy Field">
-          {items.length ? <Explorer id={id} items={items} list={list} setList={setList} /> : <p className="sf-empty" role="status">No suggested connections to show.</p>}
+          {items.length || data.goal ? <Explorer goal={data.goal} gaps={data.gaps} id={id} items={items} list={list} setList={setList} /> : <p className="sf-empty" role="status">No suggested connections to show.</p>}
         </section>
       )}
     </div>

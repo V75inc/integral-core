@@ -6,6 +6,11 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Optionally discover typed needs connected to a reviewed resource goal.
+  The Field shows open needs beside matched offers. Owners can revise a
+  private target, coordinate or record an observation from Chat or the
+  Field. The signed test suite includes a fictional Guyana ecosystem.
+
 - Choose Feed, Hybrid or Field on the existing workspace Feed when Synergy
   is active. Hybrid links authorized suggestions to loaded entries without
   duplicating activity or changing notifications. A reading indicator follows

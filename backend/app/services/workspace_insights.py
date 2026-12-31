@@ -168,3 +168,24 @@ def context_tool(*, reviewed=False):
         },
         "side_effects": "read_only",
     }
+
+
+async def goal_sources(g, uid):
+    """Permission-scoped inverse of the REFERENCES used by shared_context."""
+    from app.services.hooks.registry import ToolContext
+
+    ctx = ToolContext(
+        user_id=uid, workspace_id=g.workspace, scope="app:" + g.app, read_only=True
+    )
+    goal = await ctx.get_entry(g.objective)
+    if (
+        not goal
+        or goal.status != "active"
+        or goal.track_id != g.offers
+        or f"{goal.record_revision}@{goal.updated_at}" != g.objective_revision
+    ):
+        return {}
+    neighbours = await ctx.get_related_entries(
+        g.objective, edge_type="REFERENCES", direction="in", limit=25
+    )
+    return {e.id: e for e in (goal, *neighbours)}
