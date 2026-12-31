@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowUpRight, MessageCircle, Network, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Network, ShieldCheck } from 'lucide-react';
 import apiClient from '../../api/client';
 import { Surface, Text } from '../../ui';
 import { Button, Modal } from '../ui';
@@ -29,7 +28,7 @@ type Status = {
   version: string; policy: Policy; owner: boolean; running: boolean; expires: number;
   vocabularyModel?: string; operations?: string[]; reviewer: string; actionsAllowed?: boolean; inboxAllowed?: boolean; chatOffer?: {title:string;consent:string}|null; status: null | { last: number; sweeps: number; route: string };
 };
-type Suggestion = {
+export type Suggestion = {
   purpose: string; reference?: string;
   request: string; offer: string; why: string; resource:string; requested: number; available: number; action: string; conversation?: string;
 };
@@ -148,7 +147,7 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
 
 const outcomes:Record<string,string>={held:'Offer held privately',released:'Hold released',declined:'Request declined',dismissed:'Review dismissed',flag:'Flagged for private review',approval_required:'Human approval required · No reservation made',denied:'Action withheld · No grant',preview:'Dry run · No action taken'};
 
-function ReviewActions({id,item}:{id:string;item:Suggestion}) {
+export function ReviewActions({id,item}:{id:string;item:Suggestion}) {
   const [pending,setPending] = useState(false);
   const [error,setError] = useState('');
   async function decide(decision:string) {
@@ -182,16 +181,20 @@ function ReviewActions({id,item}:{id:string;item:Suggestion}) {
   </div>;
 }
 
-export function SynergyField({id}:{id:string}) {
+export function useSynergyField(id:string) {
   const [data,setData]=useState<Field>();
   const [issue,setIssue]=useState<string>();
-  const [seen,setSeen]=useState(false);
+  const [reload,retry]=useState(0);
   useEffect(()=>{
     let run=0, expiry=0, poll=0, failures=0;
     let current:AbortController|undefined;
     const clear=()=>{run++;current?.abort();window.clearTimeout(expiry);window.clearTimeout(poll);setData(undefined);};
     const read=async()=>{
-      if(document.hidden || !navigator.onLine){clear();return;}
+      if(document.hidden || !navigator.onLine){
+        clear();
+        if(!navigator.onLine)setIssue('You’re offline. Reconnect to see current suggestions.');
+        return;
+      }
       const serial=++run;
       current?.abort();current=new AbortController();
       const started=performance.now();
@@ -201,7 +204,7 @@ export function SynergyField({id}:{id:string}) {
         const remaining=10000-(performance.now()-started);
         if(remaining<=0)throw Error('stale');
         failures=0;
-        setData(r.data);setIssue(undefined);setSeen(r.data.enabled);
+        setData(r.data);setIssue(undefined);
         window.clearTimeout(expiry);
         if(r.data.enabled){
           expiry=window.setTimeout(()=>setData(undefined),remaining);
@@ -213,8 +216,7 @@ export function SynergyField({id}:{id:string}) {
         clear();
         const status=(e as {response?:{status?:number}}).response?.status;
         if(status===401 || status===403 || status===404){
-          setIssue(undefined);
-          setSeen(false);
+          setIssue('The Field is unavailable for this account.');
           return;
         }
         if((status===undefined || status>=500) && failures<3){
@@ -222,47 +224,17 @@ export function SynergyField({id}:{id:string}) {
           poll=window.setTimeout(read,2000*2**failures);
           failures++;
         }else{
-          setIssue('Synergy is unavailable. Reopen this workspace to retry.');
+          setIssue('Synergy is unavailable. Please try again.');
         }
       }
     };
-    const reset=()=>{clear();failures=0;void read();};
+    const reset=()=>{clear();failures=0;setIssue(undefined);void read();};
     const signals=['workspace-feature-refresh','focus','offline','online','pageshow'];
     for(const s of signals)window.addEventListener(s,reset);
     document.addEventListener('visibilitychange',reset);
     window.addEventListener('pagehide',clear);
     void read();
     return ()=>{clear();for(const s of signals)window.removeEventListener(s,reset);document.removeEventListener('visibilitychange',reset);window.removeEventListener('pagehide',clear);};
-  },[id]);
-  if(issue && seen)return <div role="status"><Hint>{issue}</Hint></div>;
-  if(!data?.enabled)return null;
-  const items=data.proposal ? [data.proposal,...(data.others??[])] : [];
-  return <section aria-label="Synergy Field" className="space-y-3">
-    <div className="flex items-center gap-2"><Network size={19}/><Text variant="heading-md">Synergy</Text><Text variant="meta" tone="muted">Field</Text></div>
-    {!items.length ? <Hint>No suggested connections to show.</Hint> : items.map(item=>(
-      <Surface key={item.request+item.offer} tone="panel-2" radius="card" padding="md" className="space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3">
-          <Link className="inline-flex min-w-0 [overflow-wrap:anywhere] gap-2 items-center min-h-11" to={item.request}><Text variant="body" weight="medium">Request · {item.purpose==='workshop.v1' ? `${item.resource} · ${item.requested} h` : `${item.requested} ${item.resource}${item.requested===1||item.purpose!=='operations.v1'?'':'s'}`}</Text><ArrowUpRight size={14}/></Link>
-          <div className="flex flex-1 items-center gap-2 justify-center max-sm:max-w-40">
-            <span className="flex-1 border-t border-dashed border-current min-w-5" aria-hidden="true"/>
-            <Text variant="meta" tone="muted">Suggested</Text>
-            <span className="flex-1 border-t border-dashed border-current min-w-5" aria-hidden="true"/>
-          </div>
-          <Link className="inline-flex min-w-0 [overflow-wrap:anywhere] gap-2 items-center min-h-11" to={item.offer}><Text variant="body" weight="medium">{item.purpose==='operations.v1'?'Loan':'Offer'} · {item.available}{item.purpose==='workshop.v1'?' h':''} available</Text><ArrowUpRight size={14}/></Link>
-        </div>
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-          <Hint>{item.why}</Hint>
-          {item.conversation && (
-            <Link
-              to={`/agent?thread=${encodeURIComponent(item.conversation)}`}
-              className="inline-flex min-h-11 shrink-0 items-center gap-2 self-start rounded-md focus-visible:outline-offset-2 sm:self-center"
-            >
-              <MessageCircle size={16} aria-hidden="true" />
-              <Text variant="body" weight="medium">Open in Chat</Text>
-            </Link>
-          )}
-        </div>
-        <ReviewActions key={item.reference??item.action} id={id} item={item}/>
-      </Surface>))}
-  </section>;
+  },[id,reload]);
+  return {data,issue,reload:()=>retry(n=>n+1)};
 }

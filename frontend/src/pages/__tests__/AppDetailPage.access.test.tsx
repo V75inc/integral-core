@@ -417,3 +417,42 @@ it('does not republish denied App metadata while retry authority remains unavail
   expect(JSON.stringify(mocks.crumbs.mock.lastCall)).not.toContain('Private App');
   expect(mocks.setScope).not.toHaveBeenCalled();
 });
+
+it.each(['', '?section=home'])('uses the installed Synergy App Home for the Field at %s', async suffix => {
+  const slug = 'synergy-observer';
+  mocks.get.mockImplementation(async (url: string) => {
+    if (url === '/apps/app') return { data: { app: {
+      id: 'app', name: 'Renamed', workspace_id: 'ws', installed_package_slug: slug,
+      source_operational_model_slug: slug, lifecycle_state: 'active'
+    } } };
+    if (url === '/workspaces/ws/features/synergy') return { data: { enabled: true } };
+    return { data: { collaborators: [], tracks: [], dashboards: [] } };
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/apps/app' + suffix]}>
+    <Routes><Route path="/apps/:appId" element={<AppDetailPage />} /></Routes>
+  </MemoryRouter></QueryClientProvider>);
+  expect(await screen.findByRole('region', { name: 'Synergy Field' })).toHaveTextContent('No suggested connections');
+  expect(screen.queryByTestId('app-home')).toBeNull();
+  expect(screen.queryByRole('tab', { name: 'Field' })).toBeNull();
+  fireEvent.click(screen.getByRole('link', { name: 'App details' }));
+  const home = await screen.findByRole('tab', { name: 'Home' });
+  expect(screen.queryByRole('region', { name: 'Synergy Field' })).toBeNull();
+  fireEvent.click(home);
+  expect(await screen.findByRole('region', { name: 'Synergy Field' })).toBeInTheDocument();
+});
+
+it('leaves a similarly named ordinary App alone and skips the feature request', async () => {
+  mocks.get.mockImplementation(async (url: string) => {
+    if (url === '/apps/app') return { data: { app: {
+      id: 'app', name: 'Synergy', workspace_id: 'ws', lifecycle_state: 'active'
+    } } };
+    return { data: { collaborators: [], tracks: [], dashboards: [], home: { title: 'Home' } } };
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/apps/app?section=home']}>
+    <Routes><Route path="/apps/:appId" element={<AppDetailPage />} /></Routes>
+  </MemoryRouter></QueryClientProvider>);
+  expect(await screen.findByTestId('app-home')).toBeInTheDocument();
+  expect(mocks.get.mock.calls.some(([url]) => url.includes('/features/synergy'))).toBe(false);
+});

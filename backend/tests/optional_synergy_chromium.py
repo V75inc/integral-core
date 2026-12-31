@@ -45,6 +45,8 @@ with sync_playwright() as pw:
     page.wait_for_url(lambda u: "/login" not in u, timeout=25000)
     page.goto(workspace, wait_until="domcontentloaded")
     page.get_by_text("Synthetic optional", exact=True).first.wait_for()
+    app = page.locator('a[href^="/apps/n.WorkspaceApp."]').first
+    app.wait_for()
     close = page.get_by_role("button", name="Close chat", exact=True)
     if close.count() and close.first.is_visible():
         close.first.click()
@@ -78,7 +80,21 @@ with sync_playwright() as pw:
     page.keyboard.press("Escape")
     assert control("enabled") is True
     field = page.get_by_role("region", name="Synergy Field")
+    assert field.count() == 0
+    app_url = base + app.get_attribute("href")
+    app.click()
+    page.wait_for_url(app_url)
+    field.get_by_role("group", name="Suggested connections").wait_for()
+    assert page.locator('a[href$="section=home"][aria-current="page"]').count() == 1
+    assert page.get_by_role("link", name="Field", exact=True).count() == 0
+    view_list = field.get_by_role("button", name="List", exact=True)
+    view_list.focus()
+    page.keyboard.press("Enter")
+    show = field.get_by_role("button", name="Show on map")
+    show.first.click()
+    field.locator(".sf-match:focus").wait_for()
     if workshop:
+        view_list.click()
         page.set_viewport_size({"width": 390, "height": 844})
         hold = field.get_by_role("button", name="Hold offer")
         hold.first.wait_for()
@@ -92,6 +108,7 @@ with sync_playwright() as pw:
         assert hold.count() == 1
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.reload()
+        view_list.click()
         field.get_by_role("button", name="Release hold").wait_for()
         print("verified", flush=True)
         browser.close()
@@ -125,7 +142,7 @@ with sync_playwright() as pw:
     page.get_by_role("button", name="Review offer").wait_for()
     page.go_back()
     jump.wait_for()
-    assert page.url == workspace
+    assert page.url == app_url
     # Permission loss must clear evidence and stop polling rather than retry.
     blocked = []
 

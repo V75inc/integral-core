@@ -1,3 +1,5 @@
+import { hasSynergyField } from '../components/workspace/fieldHome';
+import { SynergyField } from '../components/workspace/SynergyField';
 import { accessControlApi } from '../api/accessControl';
 import { useDeployment } from '../hooks/useDeployment';
 import { useAppDeletionNavigation } from '../hooks/useAppDeletionNavigation';
@@ -165,6 +167,8 @@ function AppDetailContent() {
   const explicitSection = requestedSection === 'home' || requestedSection === 'tracks' || requestedSection === 'dashboards' ? requestedSection : null;
   const { setPageContext, clearPageContext } = useChatPageFocus();
 
+  const fieldApp = hasSynergyField(app) && app?.id === appId;
+  const fieldHome = fieldApp && (!explicitSection || explicitSection === 'home');
   const dashboardsQuery = useQuery({
     queryKey: ['dashboards', appId],
     queryFn: () => dashboardsApi.list(appId!),
@@ -176,10 +180,10 @@ function AppDetailContent() {
     queryKey: ['app-home-definition', appId, activeHomeScope?.workspaceId],
     queryFn: () => readHomeQuery(queryClient, appId!, activeHomeScope?.workspaceId, false),
     refetchInterval: 15_000,
-    enabled: !accessDenied && homeScopeMatches,
+    enabled: !accessDenied && homeScopeMatches && !fieldHome,
   });
   const hasHome = Boolean(homeScopeMatches && homeQuery.data?.home && !isHomeAccessDenied(homeQuery.error));
-  const preferredSection = explicitSection ?? (appId ? readAppDetailSection(appId, 'home') : 'tracks');
+  const preferredSection = explicitSection ?? (fieldApp ? 'home' : appId ? readAppDetailSection(appId, 'home') : 'tracks');
   // Home is the default when available. An unresolved definition (including
   // the workspace switch before its query starts) is not a Tracks selection.
   const waitingForHome = preferredSection === 'home' && (
@@ -366,6 +370,15 @@ function AppDetailContent() {
       clearPageContext();
       return;
     }
+    if (fieldHome) {
+      setPageContext({
+        pageKind: 'app_home',
+        focusedAppId: appId,
+        visibleData: null,
+        metadata: { app_name: app?.name, app_section: 'home' }
+      });
+      return () => clearPageContext();
+    }
     if (!appSection || appSection === 'dashboards') return;
     setPageContext({
       pageKind: appSection === 'home' ? 'app_home' : 'app_detail',
@@ -384,6 +397,7 @@ function AppDetailContent() {
     accessDenied,
     app?.name,
     appSection,
+    fieldHome,
     filteredTracks,
     setPageContext,
     clearPageContext,
@@ -391,7 +405,7 @@ function AppDetailContent() {
 
   useEffect(() => {
     if (accessDenied) { clearPageContext(); return; }
-    if (!appId || appSection !== 'dashboards') return;
+    if (!appId || fieldHome || appSection !== 'dashboards') return;
     setPageContext({
       pageKind: 'app_dashboards',
       focusedAppId: appId,
@@ -399,7 +413,7 @@ function AppDetailContent() {
       metadata: { app_name: app?.name, app_section: appSection }
     });
     return () => clearPageContext();
-  }, [appId, app?.name, appSection, accessDenied, setPageContext, clearPageContext]);
+  }, [appId, app?.name, appSection, fieldHome, accessDenied, setPageContext, clearPageContext]);
 
   // Split into primary (user-curated) vs anchor (entry-spawned) so the
   // page mirrors the Tracks page's three-bucket grouping. Within an App
@@ -719,7 +733,12 @@ function AppDetailContent() {
   return (
     /* PageShell owns rhythm; PageSections re-apply the gutter so the
        full-bleed page divider can span the main column edge to edge. */
-    <PageShell>
+    <PageShell className={fieldHome ? 'synergy-page' : undefined}>
+      {fieldHome ? (
+        homeScopeMatches && app.workspace_id ? (
+          <SynergyField key={appId} id={app.workspace_id} appId={appId} />
+        ) : <PageSection><Text role="status">Opening Field…</Text></PageSection>
+      ) : <>
       <PageSection>
         {accessError ? <div role="alert">
           <Text as="p" tone="muted">Access details could not be loaded. Editing is unavailable.</Text>
@@ -934,7 +953,7 @@ function AppDetailContent() {
         value={appSection}
         onChange={selectAppSection}
         options={[
-          ...(hasHome ? [{ value: 'home' as const, label: 'Home', icon: <Home size={15} strokeWidth={LINE_ICON_STROKE} /> }] : []),
+          ...(fieldApp || hasHome ? [{ value: 'home' as const, label: 'Home', icon: <Home size={15} strokeWidth={LINE_ICON_STROKE} /> }] : []),
           {
             value: 'dashboards',
             label: 'Dashboards',
@@ -1136,6 +1155,8 @@ function AppDetailContent() {
           />
         </PageSection>
       )}
+
+      </>}
 
       <TrackModal
         open={showTrackModal}

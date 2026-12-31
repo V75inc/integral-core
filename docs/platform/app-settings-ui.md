@@ -63,11 +63,24 @@ of interest cannot stand in for an offer. Matching uses typed data and
 explicit equivalence by default. Inference is off unless both grants below agree.
 
 The worker divides a 25-comparison budget across requests and advances a
-durable offer cursor. The Field displays one current suggestion per visible
-request. Only the recipient sees **Open in Chat**, and only when an exact
+durable offer cursor.
+
+### Inspect connections
+
+Open **Apps → Synergy → Home**. The Field replaces the generic track shortcuts
+on this App's Home. The workspace overview neither fetches nor renders it.
+Select a request, an offer or a dashed suggestion to inspect the reason and
+follow the source links. **List** presents the same evidence in reading order.
+**Show on map** returns keyboard focus to that connection. **App details**
+opens the native track and administration controls.
+
+The Field displays one current suggestion per visible request. A suggested
+connection does not reserve resources or establish an agreement. Chat and
+Inbox deliver notifications under the configured policy. Visiting the Field
+never sends another notification. Only the recipient sees **Open in Chat**, and only when an exact
 delivery receipt still resolves. A correction does not inherit the old link.
 Read failures hide the evidence immediately. A temporary error can retry three
-times. Denial stops polling until the workspace is reopened or refreshed.
+times. Denial stops polling until the Field is reopened or refreshed.
 
 ### Ask DeepSeek to check public synonyms
 

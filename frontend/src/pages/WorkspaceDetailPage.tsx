@@ -1,6 +1,5 @@
-import { SynergyField } from '../components/workspace/Synergy';
 import { useDeployment } from '../hooks/useDeployment';
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -134,41 +133,49 @@ export function WorkspaceDetailPage() {
       : [{ label: 'Loading…' }]
   );
 
+  const loadVersion = useRef(0);
+  const inScope = scope?.workspaceId === workspaceId;
   const load = useCallback(async () => {
     if (!workspaceId) return;
+    const version = ++loadVersion.current;
     setLoading(true);
     setError(null);
     try {
+      // On a deep link the session may still be scoped to the previous workspace.
+      // Resolve this workspace first. Load its inventory only after setScope
+      // has published the accepted workspace header, never from the old scope.
       const [ws, allApps, allTracks] = await Promise.all([
         workspacesApi.get(workspaceId),
-        appsApi.list(),
-        tracksApi.list({ limit: 100 }),
+        inScope ? appsApi.list() : [],
+        inScope ? tracksApi.list({ limit: 100 }) : [],
       ]);
+      if (version !== loadVersion.current) return;
       setWorkspace(ws);
       setApps(allApps.filter(s => s.workspace_id === workspaceId));
       setWorkspaceTracks(
         (allTracks as Track[]).filter(t => t.workspace_id === workspaceId)
       );
     } catch (e: unknown) {
+      if (version !== loadVersion.current) return;
       const msg =
         (e as { response?: { data?: { detail?: string } } })?.response?.data
           ?.detail || 'Failed to load workspace';
       setError(String(msg));
       setWorkspace(null);
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
-  }, [workspaceId]);
+  }, [workspaceId, inScope]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   // Keep global scope aligned with the workspace we're viewing so Apps
   // (and other scoped surfaces) list the correct workspace.
   useEffect(() => {
     const wid = workspace?.id || '';
-    if (!wid) return;
+    if (!wid || wid !== workspaceId) return;
     setScope({ workspaceId: wid }, undefined, () => navigate(-1));
   }, [workspaceId, workspace?.id, setScope, navigate]);
 
@@ -358,7 +365,6 @@ export function WorkspaceDetailPage() {
       <PageSection.Separator />
 
       <PageSection className="mt-8" innerClassName="space-y-10">
-        {workspace.id === workspaceId && <SynergyField id={workspace.id} key={workspace.id} />}
       {error && (
         <div
           className="rounded-[var(--radius-card)] border border-[color:var(--warn-fg)]/30 bg-[var(--warn-bg)] px-4 py-3 text-sm text-[var(--warn-fg)]"

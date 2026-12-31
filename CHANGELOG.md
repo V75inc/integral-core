@@ -6,6 +6,11 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Open the interactive Field from Synergy Home. Inspect current suggestions
+  on a map or in a list, follow permitted sources and return to the existing
+  Chat conversation. The workspace overview no longer shows suggestions.
+  Refresh the App and Track lists after a workspace switch.
+
 - Allow a signed, suggestion-only Synergy installation to check named public
   synonyms with DeepSeek through a separately authorized Ollama session.
   Updated the frontend js-yaml and ws locks for security advisories.

@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, Home, LayoutDashboard, Settings } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -107,16 +107,16 @@ function itemClass(active: boolean): string {
 
 function PageLink({ to, label, icon: Icon, active }: { to: string; label: string; icon: LucideIcon; active: boolean }) {
   return (
-    <NavLink to={to} className={itemClass(active)} aria-current={active ? 'page' : undefined}>
+    <Link to={to} className={itemClass(active)} aria-current={active ? 'page' : undefined}>
       <Icon size={16} strokeWidth={1.75} aria-hidden className="shrink-0" />
       <span className="truncate">{label}</span>
-    </NavLink>
+    </Link>
   );
 }
 
 /**
  * The menu of one App, beside the narrowed main menu: its Home and dashboards, each Track it lists, and its
- * settings. Generic for every App: it reads the App and its Tracks, nothing App-specific.
+ * settings. Each page link uses the selected section, not just the shared pathname.
  */
 export function AppMenuPanel({
   appId,
