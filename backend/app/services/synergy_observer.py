@@ -101,6 +101,7 @@ class Grant:
     qualify: Callable[..., Awaitable[frozenset]] | None = None
     objective: str = ""
     objective_revision: str = ""
+    focus_goal: dict | None = None
     authority_check: Callable[..., Awaitable[bool]] | None = None
 
     @property
@@ -234,7 +235,12 @@ def _register(grant):
                 "vocabulary_model",
                 "objective",
                 "objective_revision",
+                "focus_goal",
             )
+        )
+        or (
+            g.focus_goal is not None
+            and (not isinstance(g.discovery, SourceDiscovery) or not g.authority_check)
         )
         or g.needs == g.offers
         or g.write_to != g.needs

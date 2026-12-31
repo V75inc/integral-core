@@ -6,6 +6,11 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Give Synergy four private Tracks for Goals, Strategies, Actions and
+  Evidence. Let owners focus continuous discovery on a reviewed goal and
+  open it from the Field or the resident assistant. Changes require fresh
+  review and never add a source grant.
+
 - Let workspace owners choose broad discovery or a specific mission for
   Synergy. Keep recent authorized connections in the Field and let the
   resident assistant retrieve them with links to both sources. Recheck

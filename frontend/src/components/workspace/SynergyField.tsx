@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowUpRight, Boxes, Check, ChevronRight, Users, List, MapPin, MessageCircle, Network, ScanBarcode, Search, Sparkles } from 'lucide-react';
 import { identity, orderedNeeds, PurposeField } from './PurposeField';
-import { ReviewActions, useSynergyField, type Suggestion, type Goal, type Gap } from './Synergy';
+import { Button } from '../ui';
+import { ReviewActions, SynergySettings, useSynergySettingsAvailable, useSynergyField, type Suggestion, type Goal, type Gap } from './Synergy';
 import { pairKey } from './fieldHome';
 import './SynergyField.css';
 
@@ -22,7 +23,18 @@ function describe(item: Suggestion) {
 
 // Keep only a position in the previous browser entry. Never cache source text,
 // source IDs, decisions or recipient-specific URLs across a permission check.
-let lastExit: { scroll:number; dock:number; key: string; list: boolean; index: number; part: Part; target: string } | undefined;
+type ReturnPosition = { scroll:number; dock:number; key: string; list: boolean; index: number; part: Part; target: string };
+let lastExit: ReturnPosition | undefined;
+
+function savePosition(position: ReturnPosition) {
+  lastExit = position;
+}
+
+function consumePosition(position: ReturnPosition) {
+  if (position !== lastExit) return false;
+  lastExit = undefined;
+  return true;
+}
 
 export function returningToList(key:string) {return lastExit?.key===key && lastExit.list}
 function Connection({ item, id, part, onExit }: {
@@ -140,15 +152,14 @@ export function Explorer({ id, items, list, setList, focusFromFeed, onSelect, co
   const quiet=compact && focusFromFeed?.pair==='';
   const part = index < 0 ? 'match' : focus.part;
   function remember(i:number,target:string) {
-    lastExit={key,scroll:window.scrollY,dock:root.current?.closest('.sf-companion')?.scrollTop??0,
-      index:i,part:focus.part,target,list};
+    savePosition({key,scroll:window.scrollY,dock:root.current?.closest('.sf-companion')?.scrollTop??0,
+      index:i,part:focus.part,target,list});
   }
   useEffect(() => {
     if (!restore || lastExit!==restore) return;
     const frame=requestAnimationFrame(()=>{
       const node=root.current;
-      if(!node)return;
-      lastExit=undefined;
+      if (!node || !consumePosition(restore)) return;
       const row=restore.target==='goal'?node:node.querySelectorAll('.sf-detail')[list?restore.index:0];
       const link=row?.querySelector<HTMLElement>(`[data-exit="${restore.target}"]`);
       const aside=node.closest('.sf-companion');
@@ -203,13 +214,19 @@ export function SynergyField({ id, appId }: { id: string; appId: string }) {
   const { key } = useLocation();
   const [list, setList] = useState(() => lastExit?.key === key && lastExit.list);
   const { data, issue, reload } = useSynergyField(id);
+  const canConfigure = useSynergySettingsAvailable(id,true);
+  const [settings,setSettings] = useState(false);
   const items = data?.proposal ? [data.proposal, ...(data.others ?? [])] : [];
   return (
     <div className="sf-shell">
       <div className="sf-title">
         <h1>Field</h1>
-        <Link to={`/apps/${appId}?section=tracks`}>App details <ChevronRight size={16} aria-hidden /></Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {canConfigure && <Button type="button" variant="ghost" size="sm" onClick={()=>setSettings(true)}>Goals &amp; purpose</Button>}
+          <Link to={`/apps/${appId}?section=tracks`}>App details <ChevronRight size={16} aria-hidden /></Link>
+        </div>
       </div>
+      {settings && canConfigure && <SynergySettings key={id} id={id} close={()=>setSettings(false)} />}
       {issue ? <div className="sf-empty" role="status">{issue}
         {!issue.includes('Retrying') && <button type="button" onClick={reload}>Try again</button>}
       </div> : !data?.enabled ? (

@@ -117,6 +117,7 @@ async def test_signed_optional_app_install_discovery_does_not_create_activation(
         "watch-archive",
         "watch-guyana",
         "watch-memory",
+        "watch-goals",
     ],
 )
 async def test_real_optional_provider_chat_with_explicit_review(
@@ -146,9 +147,12 @@ async def test_real_optional_provider_chat_with_explicit_review(
     watching = purpose.startswith("watch-")
     lifecycle = purpose.startswith("watch-life-")
     memory = purpose == "watch-memory"
+    goals = purpose == "watch-goals"
     if watching:
         discovery = (
-            "guyana" if memory else purpose.removeprefix("watch-").removeprefix("life-")
+            "guyana"
+            if memory or goals
+            else purpose.removeprefix("watch-").removeprefix("life-")
         )
     if discovery:
         purpose = "discover.v1"
@@ -413,6 +417,12 @@ async def test_real_optional_provider_chat_with_explicit_review(
         with pytest.raises(PermissionError, match="No admitted"):
             await reviewed_shared_context(
                 {"request": fixture_m.anchor, "offer": goal, "objective": goal}, ctx
+            )
+        if goals:
+            from tests.fixtures.synergy_goals import check_goals
+
+            return await check_goals(
+                c, second_user_client, g, thread, url, publish_new, monkeypatch
             )
         if memory:
             from tests.fixtures.synergy_memory import verify

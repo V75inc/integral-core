@@ -23,6 +23,7 @@ from app.services import synergy_stream as stream
 from app.services import synergy_vocabulary as provider
 from app.services.notification_paths import entry_path
 from app.services.synergy_decisions import fresh
+from app.services.synergy_goals import instruction
 from app.services.workspace_insights import ROUTE, goal_sources, insights
 
 ENV = "INTEGRAL_SYNERGY_APPROVED_EXCERPTS"
@@ -234,7 +235,7 @@ async def infer(g, records):
         ):
             return "stale", [], False, 0, 0
         output = await provider._complete(
-            PROMPT, packet(g.policy.intent, records), Output, 1250
+            PROMPT, packet(instruction(g), records), Output, 1250
         )
         completions = 1
         count = len(output.links)
@@ -246,7 +247,7 @@ async def infer(g, records):
         # Repeat the purpose against each full pair. Do not ask the reviewer
         # to resolve numeric references against a second list.
         audit = {
-            "purpose": g.policy.intent,
+            "purpose": instruction(g),
             "candidates": [
                 {
                     "index": i,
@@ -254,7 +255,7 @@ async def infer(g, records):
                     "counterpart": records[link["second"]].public(),
                     "suggestion": link["title"],
                     "explanation": link["reason"],
-                    "must_directly_advance": g.policy.intent,
+                    "must_directly_advance": instruction(g),
                 }
                 for i, link in enumerate(selected)
             ],
@@ -617,9 +618,13 @@ async def landscape(g, user, expected=None, *, include_chat=True):
     )
     result = {
         "goal": {
-            "title": g.policy.intent,
+            "title": g.focus_goal["title"] if g.focus_goal else g.policy.intent,
             "discovery": "waiting",
-            "path": entry_path(g.objective, g.offers),
+            "path": (
+                g.focus_goal["path"]
+                if g.focus_goal
+                else entry_path(g.objective, g.offers)
+            ),
             "labels": labels(),
         },
         "proposal": None,

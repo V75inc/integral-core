@@ -63,6 +63,7 @@ async def test_optional_review_matches_current_durable_policy_and_consent(monkey
         ),
     )
     receipt = SimpleNamespace(
+        goal_ref=None,
         workspace="w",
         installed="app",
         binding=host.scope(),
@@ -83,6 +84,9 @@ async def test_optional_review_matches_current_durable_policy_and_consent(monkey
 
     monkeypatch.setattr(sw.feature_lifecycle.lifecycle, "admit_reviewed_scope", admit)
     assert await host._current_optional_review(g)
+    receipt.goal_ref = {"id": "unexpected", "version": "other"}
+    assert not await host._current_optional_review(g)
+    receipt.goal_ref = None
     destination.return_value = False
     assert not await host._current_optional_review(g)
     destination.return_value = True
@@ -189,3 +193,48 @@ def test_custom_plan_has_no_implicit_authority():
     ]:
         with pytest.raises(ValueError):
             Scope.model_validate({**plan, **change})
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("review", "2000-01-01"),
+        ("review", "later"),
+        ("stage", "Paused"),
+        ("stage", "Draft"),
+        ("stage", "Retired"),
+        ("steward", " "),
+        ("beneficiaries", ""),
+        ("baseline", ""),
+        ("target", "a" * 181),
+        ("focus", "two\nlines"),
+    ],
+)
+def test_goal_eligibility_and_minimum_disclosure(field, value):
+    """Only ready, measurable, current goals may supplement a purpose."""
+    from datetime import datetime, timezone
+
+    from app.services.synergy_goals import describe
+
+    goal = SimpleNamespace(
+        custom_fields={
+            "review": datetime.now(timezone.utc).date().isoformat(),
+            "stage": "Ready",
+            "steward": "Private name",
+            "beneficiaries": "Private team",
+            "baseline": "Private measurement",
+            "target": "Five completed projects",
+        },
+        status="active",
+        visibility="inherit",
+        id="n.Entry.goal",
+        track_id="n.Track.goals",
+        title="More hands-on experience",
+        updated_at="2026-12-01T00:00:00Z",
+        record_revision=2,
+    )
+    choice = describe(goal)
+    assert set(choice) == {"id", "title", "target", "focus", "version", "path"}
+    assert choice["focus"] == "" and "Private" not in str(choice)
+    goal.custom_fields[field] = value
+    assert describe(goal) is None

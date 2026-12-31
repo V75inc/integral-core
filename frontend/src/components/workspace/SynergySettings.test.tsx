@@ -1,3 +1,6 @@
+import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { GoalRecords } from './SynergyGoals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { SynergySettings } from './Synergy';
@@ -13,9 +16,9 @@ afterEach(() => {
 const mission = 'Find tutors for weekend workshops.';
 const broad = 'Find useful connections across approved sources.';
 
-function setup(intent: string) {
+function setup(intent: string, records?: GoalRecords) {
   const data = {
-    version: 'v1', owner: true, actionsAllowed: false, reviewer: 'Observer',
+    records, version: 'v1', owner: true, actionsAllowed: false, reviewer: 'Observer',
     labels: { unit: null }, expires: 2_000_000_000, running: true,
     discovery: { defaultIntent: broad, calls: 4, sources: [
       { track: 'Journal', type: 'Post' }, { track: 'Update', type: 'Post' },
@@ -23,8 +26,14 @@ function setup(intent: string) {
     policy: { enabled: true, intent, suggest: true, needs: true, offers: false, cloud_review: true },
   };
   api.get.mockResolvedValue({ data });
-  api.put.mockImplementation((_, {policy}) => Promise.resolve({data: {...data, policy}}));
-  render(<SynergySettings id="workspace" close={vi.fn()} back={vi.fn()} />);
+  api.put.mockImplementation((_, {policy, goal}) => Promise.resolve({data: {
+    ...data, policy, records:records && {...records, stale:false, selected:goal?.id ?? null},
+  }}));
+  render(<MemoryRouter>
+    <QueryClientProvider client={new QueryClient()}>
+      <SynergySettings id="workspace" close={vi.fn()} back={vi.fn()} />
+    </QueryClientProvider>
+  </MemoryRouter>);
 }
 
 it('restores broad discovery without changing source grants or reusing consent', async () => {
@@ -60,4 +69,46 @@ it('lets the owner narrow the default and validates the mission before review', 
   fireEvent.click(screen.getByRole('button', {name:'Save Synergy'}));
   await screen.findByText(/Saved\. Observation enabled/);
   expect(api.put.mock.calls[0][1].policy.intent).toBe(mission);
+});
+
+const ready = {
+  id: 'ready-goal', version: '2@today', title: 'Practical skills',
+  target: 'Ten learners publish a working page', focus: 'Weekend tutors', path: '/entry',
+};
+const records: GoalRecords = {
+  installed: true, choices: [ready],
+  tracks: {goal:'goals', strategy:'strategies', action:'actions', evidence:'evidence'},
+};
+
+it('pins only the selected goal revision after separate review, preserving the mission', async () => {
+  setup(mission, records);
+  fireEvent.click(await screen.findByLabelText('Discovery goal'));
+  fireEvent.click(await screen.findByRole('option', {name:/Practical skills/}));
+  expect(screen.getByText(/Target · Ten learners/)).toBeVisible();
+  expect(screen.getByText(/Look for · Weekend tutors/)).toBeVisible();
+  const save = screen.getByRole('button', {name:'Save Synergy'});
+  const agree = screen.getByRole('checkbox', {name:/Allow DeepSeek/});
+  expect(save).toBeDisabled();
+  expect(agree).not.toBeChecked();
+  expect(api.put).not.toHaveBeenCalled();
+  fireEvent.click(agree);
+  fireEvent.click(save);
+  await screen.findByText(/Saved. Observation enabled/);
+  const update = api.put.mock.calls[0][1];
+  expect(update.goal).toEqual({id:ready.id, version:ready.version});
+  expect(update.policy).toMatchObject({intent:mission, needs:true, offers:false});
+});
+
+it('does not silently fall back to broad discovery after losing the selected goal', async () => {
+  setup(mission, {...records, stale:true, choices:[]});
+  expect(await screen.findByRole('alert')).toHaveTextContent('Discovery is paused');
+  const save = screen.getByRole('button', {name:'Save Synergy'});
+  expect(save).toBeDisabled();
+  fireEvent.click(screen.getByLabelText('Discovery goal'));
+  fireEvent.click(await screen.findByRole('option', {name:'Use purpose only'}));
+  expect(save).toBeDisabled();
+  fireEvent.click(screen.getByRole('checkbox', {name:/Allow DeepSeek/}));
+  fireEvent.click(save);
+  await screen.findByText(/Saved. Observation enabled/);
+  expect(api.put.mock.calls[0][1].goal).toBeNull();
 });

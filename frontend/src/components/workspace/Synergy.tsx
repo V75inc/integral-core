@@ -1,3 +1,4 @@
+import { SynergyGoals, type GoalRecords } from './SynergyGoals';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowLeft, Network, ShieldCheck } from 'lucide-react';
 import apiClient from '../../api/client';
@@ -30,6 +31,7 @@ type PurposeLabels = {
   unit:string|null; question:string; notation?:'plain'|'plural'|'suffix';
 };
 type Status = {
+  records?: GoalRecords;
   discovery?:{defaultIntent?:string;model:string;calls:number;excerpts?:number;sources?:({track:string;type:string}|null)[]};
   labels?:PurposeLabels;
   version: string; policy: Policy; owner: boolean; running: boolean; expires: number;
@@ -75,16 +77,21 @@ function Toggle({checked, onChange, children, disabled=false}: {
   </label>;
 }
 
-export function SynergySettings({id, close, back}: {id:string; close:()=>void; back:()=>void}) {
+export function SynergySettings({id, close, back}: {id:string; close:()=>void; back?:()=>void}) {
   const [snapshot,setSnapshot]=useState<Status>();
   const [draft,setDraft]=useState<Policy>();
+  const [selection,setSelection] = useState<string>();
+  const records = snapshot?.records;
+  const active = selection ?? (records?.stale ? 'stale' : records?.selected ?? 'none');
+  const goal = records?.choices.find(g=>g.id===active);
+  const needsReview = active !== 'none' && !goal;
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [saved,setSaved]=useState('');
   useEffect(()=>{
     const controller=new AbortController();
     apiClient.get<Status>(endpoint(id)+'?edit=true',{signal:controller.signal})
-      .then(({data})=>{if(!controller.signal.aborted){setSnapshot(data);setDraft(data.policy);}})
+      .then(({data})=>{if(!controller.signal.aborted){setSnapshot(data);setDraft(data.policy);setSelection(undefined);}})
       .catch(()=>{if(!controller.signal.aborted)setError('Workspace configuration unavailable. Check your access or reopen settings.');});
     return ()=>controller.abort();
   },[id]);
@@ -95,12 +102,29 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
   const rawIntent = draft?.intent?.trim() ?? '';
   const isBroad = !!broad && (!rawIntent || rawIntent === broad);
   const purpose = (isBroad ? broad : rawIntent) ?? '';
+  async function setup() {
+    if(!snapshot || busy) return false;
+    setBusy(true); setError(''); setSaved('');
+    try {
+      const {data}=await apiClient.put<Status>(endpoint(id),{version:snapshot.version,setup:'goals'});
+      if(!data.records?.installed || !data.records.tracks.goal) throw new Error();
+      setSnapshot(data);
+      setSaved('Goal tracking is ready. Discovery settings are unchanged.');
+      return true;
+    } catch {
+      setError('Could not verify goal tracking. Reopen settings and check for conflicting track names or permissions.');
+      return false;
+    } finally { setBusy(false); }
+  }
   async function save() {
-    if(!snapshot||!draft||busy)return;
+    if(!snapshot||!draft||busy||(draft.enabled&&needsReview))return;
     setError('');setBusy(true);
     try {
-      const {data}=await apiClient.put<Status>(endpoint(id),{version:snapshot.version,policy:snapshot.discovery?{...draft,intent:purpose,watch_sources:Boolean(snapshot.discovery.sources && draft.enabled && draft.cloud_review)}:draft,...(draft.chat?{consent:snapshot.chatOffer?.consent}:{})});
-      setSnapshot(data);setDraft(data.policy);
+      const {data}=await apiClient.put<Status>(endpoint(id),{
+        version:snapshot.version,
+        ...(records?.installed ? {goal:goal && draft.enabled ? {id:goal.id,version:goal.version} : null} : {}),
+        policy:snapshot.discovery?{...draft,intent:purpose,watch_sources:Boolean(snapshot.discovery.sources && draft.enabled && draft.cloud_review)}:draft,...(draft.chat?{consent:snapshot.chatOffer?.consent}:{})});
+      setSnapshot(data);setDraft(data.policy);setSelection(undefined);
       setSaved(data.running?'Saved. Observation enabled.':data.policy.enabled?'Saved. Observation is paused.':'Saved. Observation is off.');
       window.dispatchEvent(new Event('workspace-feature-refresh'));
     } catch {setError('Could not confirm these settings. Reopen Synergy to check the current permissions and version.');}
@@ -109,6 +133,7 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
   const labels = snapshot?.labels;
   const sources=snapshot?.discovery?.sources;
   const missing=!draft?.enabled ? '' :
+    needsReview ? 'Review your goal selection.' :
     snapshot?.discovery && (purpose.length<5 || /[\r\n]/.test(purpose)) ? 'Enter a purpose in one paragraph.' :
     sources && !(draft.needs || draft.offers) ? 'Select a source to watch.' :
     sources && !draft.cloud_review ? 'Confirm review of the selected sources.' :
@@ -119,7 +144,7 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
 
   return <Modal open onClose={close} title="Synergy" titleIcon={<Network size={17}/>}>
     <Modal.Body>
-      <div><Button size="sm" variant="ghost" icon={<ArrowLeft size={14}/>} onClick={back}>Workspace settings</Button></div>
+      {back && <div><Button size="sm" variant="ghost" icon={<ArrowLeft size={14}/>} onClick={back}>Workspace settings</Button></div>}
       {!snapshot && !error && <div role="status">Loading settings…</div>}
       {draft && snapshot && <>
         <Surface tone="panel-2" radius="card" padding="md" className="space-y-1">
@@ -163,6 +188,8 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
             onChange={cloud_review=>edit({cloud_review})}>Allow DeepSeek to review this purpose and approved excerpts</Toggle>
           </>}
         </section>}
+        {records && snapshot.owner && <SynergyGoals records={records} selected={active} close={close}
+          busy={busy} setup={setup} change={value=>{setSelection(value);edit({cloud_review:false});}}/>}
         <section>
           <Text variant="heading-sm">What should Synergy watch?</Text>
           <Hint>{snapshot.reviewer} · Review expires {new Date(snapshot.expires*1000).toLocaleString()}.</Hint>

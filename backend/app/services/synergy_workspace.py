@@ -15,9 +15,9 @@ from app.api.errors import (
 )
 from app.models.nodes import App
 from app.modules.synergy import Policy, choose_channel
-from app.modules.synergy_discovery import BROAD_PURPOSE
+from app.modules.synergy_discovery import BROAD_PURPOSE, SourceDiscovery
 from app.services import native_app_notices as notices
-from app.services import synergy_decisions, synergy_discovery
+from app.services import synergy_decisions, synergy_discovery, synergy_goals
 from app.services import workspace_feature_lifecycle as feature_lifecycle
 from app.services.app_lifecycle import update_app_settings
 from app.services.authorization_scope import authorization_scope
@@ -40,6 +40,7 @@ class Activation(Object):
     installed: str
     binding: list[str]
     reviewed_policy: dict | None = None
+    goal_ref: dict | None = None
 
 
 async def valid_actor(g):
@@ -180,6 +181,14 @@ class Workspace:
             receipt = await Activation.get(rid)
             if not (
                 receipt
+                and (
+                    (receipt.goal_ref is None and g.focus_goal is None)
+                    or (
+                        g.focus_goal is not None
+                        and await synergy_goals.resolve(g, receipt.goal_ref)
+                        == g.focus_goal
+                    )
+                )
                 and receipt.workspace == g.workspace
                 and receipt.installed == g.app
                 and receipt.binding == self.scope()
@@ -234,6 +243,13 @@ class Workspace:
             or receipt.expires <= time.time()
         ):
             return
+        focus = (
+            await synergy_goals.resolve(g, receipt.goal_ref)
+            if receipt.goal_ref
+            else None
+        )
+        if receipt.goal_ref and not focus:
+            return
         channels = {"inbox"} if g.existence_allowed and self.inbox_allowed else set()
         if policy.chat:
             if not g.notice or not g.notice.valid(g):
@@ -249,6 +265,7 @@ class Workspace:
                 route, "field"
             ),
             recipient=receipt.reviewer,
+            focus_goal=focus,
             authority_check=self._current_optional_review if self.admission else None,
         )
         if self.admission and not await self._current_optional_review(self.bound):
@@ -270,9 +287,12 @@ class Workspace:
                 return await record(self, user, update)
             if update is not None and "decision" in update:
                 return await synergy_decisions.decide(self, user, update)
+            if update is not None and "setup" in update:
+                await synergy_goals.provision(self, user, update)
+                update = None
             app = await self._app()
             if update is not None:
-                if set(update) not in (
+                if set(update).difference({"goal"}) not in (
                     {"version", "policy"},
                     {"version", "policy", "consent"},
                 ):
@@ -358,6 +378,15 @@ class Workspace:
                         raise InsufficientPermissionsError(
                             message="No authorized conversation"
                         )
+                    previous = await synergy_decisions.fresh(
+                        Activation,
+                        self.observer._identifier(
+                            Activation, g.workspace, g.app, app.updated_at
+                        ),
+                    )
+                    goal_ref = await synergy_goals.approve(
+                        self, policy, update, previous and previous.goal_ref
+                    )
                     self.stop()
                     result = await update_app_settings(
                         app_id=g.app,
@@ -384,6 +413,7 @@ class Workspace:
                             revision=g.profile_version,
                             expires=g.expires,
                             binding=self.scope(),
+                            goal_ref=goal_ref,
                             reviewed_policy=(
                                 policy.model_dump() if self.admission else None
                             ),
@@ -400,7 +430,23 @@ class Workspace:
                 if profile
                 else {}
             )
+            record_options = {}
+            if (
+                self.admission
+                and isinstance(g.discovery, SourceDiscovery)
+                and user == g.principal
+            ):
+                receipt = await synergy_decisions.fresh(
+                    Activation,
+                    self.observer._identifier(
+                        Activation, g.workspace, g.app, app.updated_at
+                    ),
+                )
+                record_options["records"] = await synergy_goals.options(
+                    g, receipt and receipt.goal_ref
+                )
             return {
+                **record_options,
                 "policy": policy.model_dump(),
                 "version": app.updated_at,
                 "owner": user == g.principal,

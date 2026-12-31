@@ -58,7 +58,16 @@ async def read(payload, ctx):
             raise denied
         # No raw source bodies, model packets, reviewer IDs or private Chat IDs.
         return {
-            "purpose": data["goal"]["title"],
+            "purpose": g.policy.intent,
+            **(
+                {
+                    "goal": {
+                        k: g.focus_goal[k] for k in ("title", "target", "focus", "path")
+                    }
+                }
+                if g.focus_goal
+                else {}
+            ),
             "latest_review": data["discovery"],
             "suggestions": [
                 {

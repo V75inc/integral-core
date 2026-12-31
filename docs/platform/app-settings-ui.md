@@ -139,6 +139,48 @@ fit the daily limit. A lost response cannot
 authorize publication or automatic resubmission of that same packet.
 The worker can move on to later input after the uncertainty window.
 
+### Give Synergy a goal
+
+The workspace purpose sets the direction. A goal describes one measurable
+change worth looking for within that purpose. For continuous discovery, the
+reviewing workspace owner can open **Apps → Synergy → Goals & purpose**.
+**Set up goal tracking** creates four private Tracks once inside that App.
+It leaves source permissions, model approval and the current schedule alone.
+
+| Track | What to record | How it connects |
+| --- | --- | --- |
+| Goals | The change, beneficiaries, steward, baseline or measurement plan, target, review date and optional search guidance | Each Goal is a measurable outcome. Choose one to guide discovery. |
+| Strategies | A proposed approach, version, decision and reasons | Link the goal and any supporting or conflicting evidence. Save a new entry for a revised approach. |
+| Actions | A step, responsible person, due date, progress and receipt | Link the strategy version. Record acceptance and completion separately. |
+| Evidence | An observation, date, source, comparison and degree of certainty | Link the goal and optionally the related action or a corrected observation. |
+
+For example, if ten learners should independently publish a web page,
+an offer of mentors is a lead. A workshop can be completed. The attendance
+sheet alone leaves the effect on learners' ability inconclusive. These
+entries document decisions and observations. They do not attest to anyone's
+consent, authorize execution or certify a result.
+
+1. Select **Open Goals → New Goal**. Enter a one-line title of up to 130
+   characters. Give the target and optional search guidance up to 180
+   characters each on one line. Add more context in the body. Set the
+   discovery status to **Ready** and save.
+2. Return to **Goals & purpose**. Choose the goal, check the target and
+   search guidance, review the sources, confirm the DeepSeek review and
+   select **Save Synergy**. The selector considers the 25 most recently
+   updated active Goal entries and the current selection. An older goal
+   can be updated after reviewing it. Choose **Use purpose only** to
+   deliberately return to discovery without a goal.
+3. Open the Field or ask the resident assistant. Both use the currently
+   approved goal. Follow the goal link for the original record.
+
+Only the selected title, target and guidance join the purpose for both model
+passes. This is separate from the existing authorized input excerpts. The
+four Tracks do not become watched sources. Approval binds the exact Goal
+revision. Editing it, losing access, leaving Ready or passing the end of
+the review day in UTC blocks discovery under that approval. Reopen settings
+and review the selection. The previous activation cannot silently resume
+under a different purpose. Signed source and provider limits still apply.
+
 ### Ask the workspace assistant about Synergy
 
 In **Agent**, ask “What has Synergy found for our mission? Link both sources
