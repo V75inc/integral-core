@@ -20,6 +20,7 @@
 .sf-branch.sf-supply .sf-glyph{border-style:dashed}
 .sf-caption{pointer-events:auto}
 .sf-branch[data-stage="Unpaired"] .sf-glyph,.sf-branch[data-stage="Open need"] .sf-glyph,.sf-branch[data-stage="Passed"] .sf-glyph{background:var(--bg);color:var(--text-muted);box-shadow:none;border-color:var(--text-muted)}
+.sf-constellation .sf-hub[aria-current=true],
 .sf-branch[aria-pressed=true] .sf-glyph{color:var(--warm);border-color:var(--warm);box-shadow:0 0 0 5px color-mix(in srgb,var(--warm) 15%,transparent),0 0 35px color-mix(in srgb,var(--warm) 22%,transparent);}
 .sf-branch:is(:hover,:focus-visible) .sf-glyph{transform:scale(1.09)}
 .sf-branch .sf-caption{position:absolute;top:calc(100% + 7px);display:grid;width:clamp(94px,29cqi,180px);line-height:1.22;gap:2px;text-shadow:0 0 3px var(--bg),0 0 5px var(--bg),0 0 7px var(--bg)}

@@ -32,19 +32,48 @@ function measure(row: HTMLElement) {
   return { top, height, offset: top - dot.getBoundingClientRect().top };
 }
 
+// Rows are ordered in one column. Clamp to the nearest row in a narrow gutter
+// but never look through a menu, the sticky toolbar or the Field itself.
+function rowAt(rows: HTMLElement[], y: number) {
+  let lo = 0, hi = rows.length - 1;
+  while (lo < hi) {
+    const i = (lo + hi) >>> 1;
+    if (rows[i].getBoundingClientRect().bottom <= y) lo = i + 1;
+    else hi = i;
+  }
+  const top = rows[lo].getBoundingClientRect().top;
+  if (lo && y < top && y - rows[lo - 1].getBoundingClientRect().bottom < top - y) return rows[lo - 1];
+  return rows[lo];
+}
+
+function pointedRow(rows: HTMLElement[], x: number, y: number) {
+  const row = rowAt(rows, y);
+  const box = row.getBoundingClientRect();
+  if (x < box.left - 12 || x > box.right + 12 || y < box.top - 8 || y > box.bottom + 8) return;
+  const hit = document.elementFromPoint(x, y);
+  if (hit && (row.contains(hit) || hit.contains(row))) return row;
+}
+
 export function useReadingRail(root: HTMLElement | null, hybrid: boolean, entries: readonly { id: string }[],
   onRead: (id: string) => void) {
   const handler = useRef(onRead);
+  const lastRow = useRef<HTMLElement>();
   const follow = useRef<(row: HTMLElement, reveal: boolean) => void>();
   useLayoutEffect(() => { handler.current = onRead; });
 
   useLayoutEffect(() => {
-    if (!hybrid || !root || !entries.length) return;
+    if (!hybrid || !root || !entries.length) {
+      lastRow.current = undefined;
+      return;
+    }
     const rows = Array.from(root.querySelectorAll<HTMLElement>('[data-feed-row]'));
     if (!rows.length) return;
     const toolbar = root.querySelector('.sf-feed-top');
     let current: HTMLElement | undefined;
     let pinned: HTMLElement | undefined;
+    let pointer: { x: number; y: number } | undefined;
+    let pointed: HTMLElement | undefined;
+    let lastY = window.scrollY;
     let frame = 0;
     let timer = 0;
     const resize = new ResizeObserver(schedule);
@@ -54,27 +83,35 @@ export function useReadingRail(root: HTMLElement | null, hybrid: boolean, entrie
     function read() {
       frame = 0;
       const { top, bottom } = viewport(root!);
-      const middle = (top + bottom) / 2;
-      // The original interaction follows the reading midpoint, including
-      // unconnected entries. Only a real shared source can select a node.
-      let lo = 0, hi = rows.length - 1;
-      while (lo < hi) {
-        const i = (lo + hi) >>> 1;
-        if (rows[i].getBoundingClientRect().bottom <= middle) lo = i + 1;
-        else hi = i;
-      }
-      if (window.scrollY <= 1) lo = 0;
-      else if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1) lo = rows.length - 1;
-      const row = pinned ?? rows[lo];
-      if (row !== current) {
+      // Re-hit-test after scrolling, including when the pointer hasn't moved.
+      // Leaving the feed to inspect the Field keeps the last selection until
+      // the document actually scrolls. No artificial scroll space is needed.
+      const hovered = pointer && pointer.y >= top && pointer.y < bottom
+        ? pointedRow(rows, pointer.x, pointer.y) : undefined;
+      const entered = hovered && hovered !== pointed;
+      pointed = hovered;
+      if (hovered) release();
+      const previous = current ?? lastRow.current;
+      const rect = previous?.getBoundingClientRect();
+      const held = previous && rect && lastY === window.scrollY && root!.contains(previous)
+        && rect.bottom > top && rect.top < bottom ? previous : undefined;
+      lastY = window.scrollY;
+      const row = pinned ?? hovered ?? held ?? (
+        lastY <= 1 ? rows[0]
+          : lastY + window.innerHeight >= document.documentElement.scrollHeight - 1 ? rows[rows.length - 1]
+          : rowAt(rows, (top + bottom) / 2)
+      );
+      const changed = row !== current;
+      if (changed) {
         if (current) {
           current.removeAttribute('data-reading');
           resize.unobserve(current);
         }
         current = row;
+        lastRow.current = row;
         resize.observe(row);
-        handler.current(row.dataset.feedRow!);
       }
+      if (changed || entered) handler.current(row.dataset.feedRow!);
       const intro = measure(row);
       const room = bottom - top;
       if (!intro || room <= 0) {
@@ -99,9 +136,24 @@ export function useReadingRail(root: HTMLElement | null, hybrid: boolean, entrie
       if (!pinned) return;
       window.clearTimeout(timer);
       pinned = undefined;
+    }
+    function track(event: PointerEvent | WheelEvent) {
+      if ('pointerType' in event && (event.pointerType === 'touch' || !event.isPrimary || event.buttons)) return;
+      pointer = { x: event.clientX, y: event.clientY };
+      if (event.type === 'wheel') release();
+      // Movement within one card must not repeatedly measure and re-draw it.
+      // Keep the latest coordinates for the next scroll or resize.
+      if (event.target instanceof Node && pointed?.contains(event.target)) return;
       schedule();
     }
+    function forget() {
+      pointer = undefined;
+      pointed = undefined;
+      release();
+    }
     follow.current = (row, reveal) => {
+      pointer = undefined;
+      pointed = undefined;
       pinned = row;
       window.clearTimeout(timer);
       if (reveal) {
@@ -121,9 +173,12 @@ export function useReadingRail(root: HTMLElement | null, hybrid: boolean, entrie
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
     window.visualViewport?.addEventListener('resize', schedule);
-    window.addEventListener('wheel', release, { passive: true });
-    window.addEventListener('touchstart', release, { passive: true });
-    window.addEventListener('keydown', release);
+    window.addEventListener('pointermove', track, { passive: true });
+    window.addEventListener('wheel', track, { passive: true });
+    window.addEventListener('blur', forget);
+    document.documentElement.addEventListener('pointerleave', forget);
+    window.addEventListener('touchstart', forget, { passive: true });
+    window.addEventListener('keydown', forget);
     root.addEventListener('load', schedule, true);
     read();
     return () => {
@@ -135,9 +190,12 @@ export function useReadingRail(root: HTMLElement | null, hybrid: boolean, entrie
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
       window.visualViewport?.removeEventListener('resize', schedule);
-      window.removeEventListener('wheel', release);
-      window.removeEventListener('touchstart', release);
-      window.removeEventListener('keydown', release);
+      window.removeEventListener('pointermove', track);
+      window.removeEventListener('wheel', track);
+      window.removeEventListener('blur', forget);
+      document.documentElement.removeEventListener('pointerleave', forget);
+      window.removeEventListener('touchstart', forget);
+      window.removeEventListener('keydown', forget);
       root.removeEventListener('load', schedule, true);
     };
   }, [hybrid, root, entries]);

@@ -46,6 +46,7 @@ export function PurposeField({id,compact,goal,gaps,items,focus,list,setList,sele
   const SourceIcon=measured ? HeartHandshake : FileText;
   const singular=goal.discovery?'connection':labels?.left.toLowerCase() ?? 'need';
   const points:Point[]=orderedNeeds(items,gaps);
+  const readingGoal = compact && focus?.part === 'match' && focus.pair === goal.path;
   const selected=points.find(p=>identity(p)===focus?.pair);
   const graph=useRef<HTMLDivElement>(null);
   const [inspection,inspect]=useState<string>();
@@ -63,7 +64,9 @@ export function PurposeField({id,compact,goal,gaps,items,focus,list,setList,sele
   const origin=rows?[50,29*100/height]:[50,sparse?20:47];
   // Two separate targets share one caption in Hybrid. A source selection
   // explicitly moves the Feed to the corresponding request or offer.
-  const spread = width>=740 ? 46 : width>=440 && !rows ? 32 : 0;
+  // In compact Hybrid even a narrow pane can show both endpoints of a
+  // sparse pair. Keep them separate as the reader moves between posts.
+  const spread = width>=740 ? 46 : width>=440 && !rows ? 32 : compact && sparse && width>=300 ? 28 : 0;
   const summary=items.filter(p=>stage(p)==='Suggested').length;
   const active=items.filter(p=>stage(p)==='Coordinating').length;
   const reports=items.filter(p=>stage(p)==='Reported').length;
@@ -90,7 +93,7 @@ export function PurposeField({id,compact,goal,gaps,items,focus,list,setList,sele
         <button aria-pressed={list} onClick={()=>setList(true)}><List size={16} aria-hidden/>List</button>
       </div>
     </div>}
-    <Link className="sf-objective" data-exit="goal" to={goal.path} onClick={()=>onExit(0,'goal')}>{goal.title}<ArrowUpRight size={15} aria-hidden/></Link>
+    <Link className="sf-objective" aria-current={readingGoal || undefined} data-exit="goal" to={goal.path} onClick={()=>onExit(0,'goal')}>{goal.title}<ArrowUpRight size={15} aria-hidden/></Link>
     {goal.discovery && !points.length && <p role="status" className="sf-empty">{discoveryStatus(goal.discovery)}</p>}
     {!list && points.length>0 && <div className="sf-map sf-constellation" data-rows={rows} data-sparse={sparse} role="group" aria-label="Goal and related entries" style={{height}}>
       <svg className="sf-edges" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
@@ -102,7 +105,7 @@ export function PurposeField({id,compact,goal,gaps,items,focus,list,setList,sele
             'M50 47 Q'+((x+50)/2+(47-y)*.19)+' '+((y+47)/2+(x-50)*.19)+' '+x+' '+y}/>;
         })}
       </svg>
-      <button className="sf-hub" style={{left:origin[0]+'%',top:origin[1]+'%'}} aria-label="Show goal overview" onClick={clear}><Target aria-hidden size={25}/></button>
+      <button className="sf-hub" aria-current={readingGoal || undefined} style={{left:origin[0]+'%',top:origin[1]+'%'}} aria-label="Show goal overview" onClick={clear}><Target aria-hidden size={25}/></button>
       {points.map((p,i)=>{
         const [x,y]=at(i);const Glyph=symbols.get(p.marker ?? '') ?? (measured?Users:FileText);
         const offset='offer' in p ? spread : 0;

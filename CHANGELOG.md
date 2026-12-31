@@ -6,6 +6,10 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Follow the post under the pointer in Hybrid, even when all posts fit
+  on screen. Scrolling away from the feed uses the reading midpoint.
+  Keep the Field in sync as connections appear or are withdrawn.
+
 - Restore Synergy connections when access returns to unchanged sources.
   Keep old Chat links unavailable after edits or deletion and discard late
   notice responses that arrive after an access denial.

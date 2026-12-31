@@ -47,7 +47,7 @@ export function useFeedField(root: HTMLDivElement | null, apps: App[], workspace
   const [preference, setPreference] = useState<{ key: string; mode: Mode }>();
   const desired = useMemo(() => preference?.key === key ? preference.mode : readMode(key), [key, preference]);
   const mode: Mode = !enabled || (desired === 'hybrid' && !wide) ? 'feed' : desired;
-  const [selection, setSelection] = useState<{ key: string; focus: Focus }>();
+  const [selection, setSelection] = useState<{ key: string; focus: Focus } | { key: string; entry: string }>();
   const location=useLocation();
   const [list, setList] = useState(()=>returningToList(location.key));
   const [cluster,setCluster]=useState<string>();
@@ -77,8 +77,20 @@ export function useFeedField(root: HTMLDivElement | null, apps: App[], workspace
     }
   }
 
-  const focus = selection?.key === key && (!selection.focus.pair || items.some(item => pairKey(item) === selection.focus.pair) || gaps.some(row=>row.request===selection.focus.pair))
-    ? selection.focus : undefined;
+  // Resolve a held reading position against each new projection. A connection
+  // may arrive or be withdrawn while the user is still over the same post.
+  const selected = selection?.key === key ? selection : undefined;
+  const goalPath = data?.goal?.path;
+  let focus: Focus | undefined;
+  if (selected && 'entry' in selected) {
+    const goal = goalPath && entryId(goalPath) === selected.entry;
+    focus = links.get(selected.entry) ?? { pair: goal ? goalPath : '', part: 'match' };
+  } else if (selected) {
+    const { pair } = selected.focus;
+    if (!pair || items.some(item => pairKey(item) === pair) || gaps.some(row => row.request === pair)) {
+      focus = selected.focus;
+    }
+  }
   const rowFor = useCallback((id: string) => root?.querySelector<HTMLElement>(
     '[data-feed-row="' + CSS.escape(id) + '"]'
   ), [root]);
@@ -119,15 +131,7 @@ export function useFeedField(root: HTMLDivElement | null, apps: App[], workspace
 
   const follow = useReadingRail(root, hybrid, shown, id => {
     setOverview(false);
-    const next = links.get(id);
-    setSelection(old => {
-      if (!next) {
-        if (old?.key===key && old.focus.pair==='') return old;
-        return {key,focus:{pair:'',part:'match'}};
-      }
-      if (old?.key === key && old.focus.pair === next.pair && old.focus.part === next.part) return old;
-      return { key, focus: next };
-    });
+    setSelection(old => old?.key === key && 'entry' in old && old.entry === id ? old : { key, entry: id });
   });
 
   const select = (next: Focus) => {
