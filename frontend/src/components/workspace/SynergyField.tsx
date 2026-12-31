@@ -84,7 +84,7 @@ function MapView({ items, active, part, select, compact }: {
     return (
       <button type="button" key={item[kind]} className={`sf-node sf-${kind}`} data-linked={linked}
         style={{ top: y }} aria-pressed={linked && part === kind} aria-label={labels[kind]}
-        onClick={() => select(index, linked && part === kind ? 'match' : kind)}>
+        onClick={() => select(index, !compact && linked && part === kind ? 'match' : kind)}>
         <span className="sf-orb"><Glyph size={25} strokeWidth={1.7} aria-hidden /></span>
         <span className="sf-node-label"><span>{need ? 'Request' : labels.offered}</span>
           <strong>{need ? labels.need : labels.supply}</strong>

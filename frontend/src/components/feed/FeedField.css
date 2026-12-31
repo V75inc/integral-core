@@ -39,15 +39,35 @@
 .sf-companion .sf-tools {margin-top:2px;}
 [data-layout=field] .sf-app-link {position:static; margin-left:-14px;}
 [data-layout=hybrid] .sf-sources { flex-wrap:wrap; }
-[data-layout=hybrid] [data-suggested] {
-  position:relative; scroll-margin-top:calc(var(--feed-offset) + 124px);
-  content-visibility:visible;
+/* The existing tag dot becomes the reading cue. Only its pseudo-element
+   scales, so no grid track, article height or pointer target can move. */
+[data-layout=hybrid] [data-feed-row] [data-entry-dot] {
+  position:relative;
+  transition:background-color 130ms ease-out;
 }
-[data-layout=hybrid] [data-suggested]::before {
-  content:""; position:absolute; inset:18px auto 18px 0; width:3px;
-  background:var(--brand-accent); border-radius:8px; opacity:.38;
+[data-layout=hybrid] [data-reading] [data-entry-dot] {
+  background-color:transparent !important;
 }
-[data-layout=hybrid] [data-suggested=selected]::before { opacity:1; }
+[data-layout=hybrid] [data-feed-row] [data-entry-dot]::after {
+  content:""; position:absolute; top:var(--read-top, -7px); left:calc(50% - 2px);
+  width:4px; height:var(--read-height, 0px); border-radius:4px;
+  background:var(--brand-accent); pointer-events:none;
+  transform:scaleY(0); transform-origin:center top;
+  transition:transform 155ms cubic-bezier(.3,0,.7,1);
+}
+[data-layout=hybrid] [data-reading] [data-entry-dot]::after {
+  transform:scaleY(1);
+  transition:transform 465ms cubic-bezier(.28,.64,.2,1);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-layout=hybrid] [data-feed-row] [data-entry-dot],
+  [data-layout=hybrid] [data-feed-row] [data-entry-dot]::after {transition:none !important;}
+}
+@media (forced-colors: active) {
+  [data-layout=hybrid] [data-reading] [data-entry-dot]::after {
+    background:Highlight; forced-color-adjust:none;
+  }
+}
 @container (max-width: 680px) {
   .sf-feed-page .sf-feed-top {padding-block:8px;}
   .sf-feed-page .sf-feed-top header {gap:6px;}

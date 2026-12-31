@@ -79,7 +79,9 @@ When Synergy is active, the native workspace **Feed** also offers **Feed**,
 show a single pane and offer Feed or Field. Preferences stay in this browser
 per account and workspace. In Hybrid, choose either endpoint to locate its
 entry in the loaded feed. Scrolling or focusing a related entry selects it in
-the graph. Filtering keeps suggestions with a visible endpoint. If a related
+the graph. The active line grows beside the title and first row of details
+and retracts as you scroll to another entry. With reduced motion it changes
+instantly. Filtering keeps suggestions with a visible endpoint. If a related
 entry is outside the loaded pages, follow its authorized source link.
 
 This layout uses the existing feed and the same permission-checked Synergy

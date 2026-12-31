@@ -408,6 +408,7 @@ function EntryCardInner({
           from the title block top). */}
       <span
         aria-hidden
+        data-entry-dot
         className="block w-2.5 h-2.5 rounded-full mt-[7px] shrink-0 transition-opacity duration-fast"
         style={{ backgroundColor: 'var(--brand-accent)' }}
       />
@@ -415,6 +416,7 @@ function EntryCardInner({
       {/* Main column — title, body, meta row. */}
       <div className="min-w-0">
         <div
+          data-entry-intro
           ref={primaryContentRef}
           className={`${hasSecondaryPreviewBlock ? 'pb-3' : isOverflowing || expanded ? 'pb-2' : ''} ${
             mayNeedClamp && !expanded ? 'max-h-[11rem] overflow-hidden' : ''
@@ -439,6 +441,7 @@ function EntryCardInner({
           />
           {bodyPreview ? (
             <div
+              data-entry-summary
               className="text-sm text-[var(--text-muted)] leading-[1.55] max-w-[720px] min-w-0"
             >
               <MarkdownContent compact>{bodyPreview}</MarkdownContent>

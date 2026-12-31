@@ -8,7 +8,8 @@ bump does not establish that a release is available on a package index.
 
 - Choose Feed, Hybrid or Field on the existing workspace Feed when Synergy
   is active. Hybrid links authorized suggestions to loaded entries without
-  duplicating activity or changing notifications.
+  duplicating activity or changing notifications. A reading indicator follows
+  the active entry’s title and first row of details in Hybrid.
 
 - Open the interactive Field from Synergy Home. Inspect current suggestions
   on a map or in a list, follow permitted sources and return to the existing

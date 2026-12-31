@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Columns, Network, Rows } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { App, Entry } from '../../types';
 import { hasSynergyField, pairKey } from '../workspace/fieldHome';
 import { useSynergyField, type Suggestion } from '../workspace/Synergy';
 import { Explorer, type Focus } from '../workspace/SynergyField';
+import { useReadingRail } from './useReadingRail';
 import './FeedField.css';
 
 type Mode = 'feed' | 'hybrid' | 'field';
@@ -64,7 +65,6 @@ export function useFeedField(root: HTMLDivElement | null, apps: App[], workspace
   const rowFor = useCallback((id: string) => root?.querySelector<HTMLElement>(
     '[data-feed-row="' + CSS.escape(id) + '"]'
   ), [root]);
-  const linkedIds = useMemo(() => entries.filter(e => links.has(e.id)).map(e => e.id), [entries, links]);
   const active = focus && items.find(item => pairKey(item) === focus.pair);
   const marked = active && focus && focus.part !== 'match' ? entryId(active[focus.part]) : null;
 
@@ -99,33 +99,17 @@ export function useFeedField(root: HTMLDivElement | null, apps: App[], workspace
     if (row) window.scrollBy(0, row.getBoundingClientRect().top - saved.y);
   }, [mode, rowFor, key]);
 
-  const scrollTarget = useRef<string | null>(null);
-  const finishTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => {
-    window.clearTimeout(finishTimer.current);
-    scrollTarget.current = null;
-  }, [key, mode]);
-  useEffect(() => {
-    if (!hybrid || !linkedIds.length) return;
-    const sync = () => {
-      if (scrollTarget.current) return;
-      const middle = (innerHeight + 150) / 2;
-      const closest = linkedIds.map(id => ({ id, rect: rowFor(id)?.getBoundingClientRect() }))
-        .filter(({ rect }) => rect && rect.bottom > 160 && rect.top < innerHeight)
-        .sort((a,b) => Math.abs((a.rect!.top + a.rect!.bottom)/2 - middle)
-          - Math.abs((b.rect!.top + b.rect!.bottom)/2 - middle))[0];
-      const next = closest && links.get(closest.id);
-      if (next) setSelection(old => old?.key === key && old.focus.pair === next.pair && old.focus.part === next.part
-        ? old : { key, focus: next });
-    };
-    let frame = 0;
-    const onScroll = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(sync);
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => { window.removeEventListener('scroll', onScroll); cancelAnimationFrame(frame); };
-  }, [hybrid, linkedIds, links, key, rowFor]);
+  const follow = useReadingRail(root, hybrid, entries, id => {
+    const next = links.get(id);
+    setSelection(old => {
+      if (!next) {
+        if (!old || old.key !== key || old.focus.part === 'match') return old;
+        return { key, focus: { pair: old.focus.pair, part: 'match' } };
+      }
+      if (old?.key === key && old.focus.pair === next.pair && old.focus.part === next.part) return old;
+      return { key, focus: next };
+    });
+  });
 
   const select = (next: Focus) => {
     setSelection({ key, focus: next });
@@ -133,13 +117,7 @@ export function useFeedField(root: HTMLDivElement | null, apps: App[], workspace
     if (!hybrid || !item || next.part === 'match') return;
     const id = entryId(item[next.part]);
     const row = id && rowFor(id);
-    if (!row) return;
-    const rect = row.getBoundingClientRect();
-    if (rect.top >= 170 && rect.bottom <= innerHeight) return;
-    scrollTarget.current = id;
-    row.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-    window.clearTimeout(finishTimer.current);
-    finishTimer.current = window.setTimeout(() => { scrollTarget.current = null; }, 750);
+    if (row) follow(row, true);
   };
 
   const modes = enabled && (
@@ -168,7 +146,10 @@ export function useFeedField(root: HTMLDivElement | null, apps: App[], workspace
     return {
       'data-feed-row': id,
       'data-suggested': target ? (marked === id ? 'selected' : 'related') : undefined,
-      onFocusCapture: target ? () => setSelection({ key, focus: target }) : undefined,
+      onFocusCapture: hybrid ? () => {
+        const row = rowFor(id);
+        if (row) follow(row, false);
+      } : undefined,
     };
   };
   return { mode, enabled, field, modes, rowProps };
