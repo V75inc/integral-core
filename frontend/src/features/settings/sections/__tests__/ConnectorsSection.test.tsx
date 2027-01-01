@@ -929,6 +929,10 @@ describe('<ConnectorsSection />', () => {
     expect(dialog.getByText('Developer specification')).not.toBeVisible();
     fireEvent.click(dialog.getByText('Developer API'));
     expect(dialog.getByText('Developer specification')).toBeVisible();
+    expect(dialog.getByText('POST /api/v1/web-chat/sessions')).toBeVisible();
+    expect(dialog.getByText('GET /api/v1/web-chat/session')).toBeVisible();
+    expect(dialog.getByText('POST /api/v1/web-chat/session/messages')).toBeVisible();
+    expect(dialog.queryByRole('button', { name: 'Copy endpoint' })).not.toBeInTheDocument();
     expect(dialog.queryByRole('link')).not.toBeInTheDocument();
     expect(dialog.queryByRole('button', { name: /full.page|embed|api access|publish|pair/i })).not.toBeInTheDocument();
     expect(managedChannelsApi.change).not.toHaveBeenCalled();
@@ -1139,10 +1143,9 @@ describe('<ConnectorsSection />', () => {
     await act(async () => { qc.setQueryData(cfgKey, changed); });
     await waitFor(() => expect(dialog.queryByRole('textbox', { name: 'Embed code' })).not.toBeInTheDocument());
     const next = dialog.getByRole('combobox', { name: 'Approved embedding site' });
-    expect(next).toHaveValue('');
+    expect(next).toHaveValue(two.parent_origin);
     expect(within(next).queryByRole('option', { name: one.parent_origin })).not.toBeInTheDocument();
-    fireEvent.change(next, { target: { value: two.parent_origin } });
-    fireEvent.click(dialog.getByRole('button', { name: 'Check embed code' }));
+    await waitFor(() => expect(checks).toHaveLength(3));
     expect(checks[2].owner.policy.policyRevision).toBe(6);
     vi.mocked(managedChannelsApi.profileConfiguration).mockResolvedValue({ ...projection, approved_embed_policies: undefined });
     vi.mocked(getSessionGeneration).mockReturnValue(2);

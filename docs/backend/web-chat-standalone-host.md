@@ -209,6 +209,43 @@ returns an embed credential, full-page link, or general configuration.
 An eventual approved host must explicitly mount the read with normal API
 authentication and trusted current embed readiness/share providers.
 
+## Sharing from a separate dashboard process
+
+An active visitor listener alone cannot supply a link, an embed policy or a
+client endpoint. A single-process host should use the authenticated management
+routers in `compose_web_chat_connector`. A separate staff process can instead call
+`mount_web_chat_delivery(staff_app, registry, read_current)` from
+`app.web.web_chat_delivery` after trusted Web Chat registration and before
+serving requests. Do not mount both sets. Keep the existing authenticated
+middleware, registry and scope selection on the staff application.
+
+Supply an asynchronous, server-owned `read_current(lookup)`. Resolve
+`ExternalChatAssignment` by workspace, provision, profile, publication revision
+and route epoch. Resolve `FullPageLookup` by issued route key and `EmbedLookup`
+by issued embed reference in their respective namespaces. Require a unique
+active match even on a host serving a single installation. Never fall back to
+the first or most recent publication. On each read consult the live visitor
+worker through authenticated private IPC or a trusted live authority. Return
+`WebChatDelivery` with the already-issued resolved route for the exact enabled
+provision, epoch, publication and current service identity. Return `None` on
+withdrawal or unavailability. Include only live independently verified embed
+policies and a distinct ready client origin. Never infer these from a saved
+profile or a status flag. The port carries no credentials and performs no
+reconciliation. Changes to the publication or parent require fresh approval.
+
+Check Settings → Connectors → Web Chat → Configure with a workspace manager.
+
+1. Expand **Full-page chat**, copy the verified URL and open it signed out.
+2. Expand **Website embed**. A single approved origin is checked on open.
+   For several sites choose one and check the code. Paste it only on that
+   exact HTTPS parent. Open the launcher and verify a visitor turn.
+3. Expand **Developer API** and copy the session endpoint. Use only a scoped
+   grant on a server, never the embed or dashboard token. An empty unauthenticated
+   session request must return 401. Verify a separately authorized session,
+   history, send and retry before claiming authenticated API readiness.
+4. Withdraw the worker in a disposable test. Reopen Configure and verify all
+   issued outputs disappear. Check both the manager and anonymous cases.
+
 ## Release evidence and gates
 
 The disposable PostgreSQL contracts use a synthetic text-only model. A

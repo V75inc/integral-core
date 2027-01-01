@@ -201,6 +201,7 @@ def create_managed_web_chat_share_router(
         "/agentive/managed-channels/{slug}/share",
         read_share,
         ["GET"],
+        auth=True,
         include_in_schema=False,
     )
     detached = BaseRouter().router

@@ -164,3 +164,126 @@ async def test_only_canonical_approved_page_link_is_returned(ports, suffix):
     """Reject extra URL parts, even when returned by a trusted host port."""
     ports.read.return_value = IssuedFullPageShare(KEY, URL + suffix)
     _unavailable(await _get(ports), 404)
+
+
+@pytest.mark.asyncio
+async def test_split_host_reads_only_current_delivery(ports):
+    """A separate staff server discovers links, never mounted visitor handlers."""
+    from app.connectors.channel_packages import ChannelPackageRegistry
+    from app.web.web_chat_delivery import WebChatDelivery, mount_web_chat_delivery
+    from app.web.web_chat_embed_policy import ManagedWebChatEmbedPolicy
+    from app.web.web_chat_management_assembly import register_web_chat_management
+
+    staff = FastAPI(middleware=ports.app.user_middleware)
+    registry = ChannelPackageRegistry()
+    register_web_chat_management(registry)
+    policy = ManagedWebChatEmbedPolicy(
+        ports.route.provision,
+        "4",
+        "profile",
+        3,
+        1,
+        "https://site.example.invalid",
+        "https://frame.example.invalid",
+        "issued-embed-key",
+    )
+    capture = WebChatDelivery(ports.route, (policy,), "https://client.example.invalid")
+    read = AsyncMock(return_value=capture)
+    mount_web_chat_delivery(staff, registry, read)
+    readers = [r for r in staff.routes if r.path.endswith(("/share", "/embed-share"))]
+    assert len(readers) == 2
+    assert all(r.endpoint._jvspatial_endpoint_config["auth_required"] for r in readers)
+    ports.app = staff
+    with pytest.raises(ValueError, match="overlaps"):
+        mount_web_chat_delivery(staff, registry, read)
+    assert (await _get(ports)).json()["full_page_url"] == URL
+    _unavailable(await _get(ports, headers={}), 401)
+    _unavailable(await _get(ports, params={**QUERY, "route_epoch": "5"}), 404)
+    async with AsyncClient(
+        transport=ASGITransport(app=staff), base_url=ORIGIN, headers=ports.headers
+    ) as http:
+        assert (await http.get("/chat/" + KEY)).status_code == 404
+        embed_path = PATH.replace("/share", "/embed-share")
+        args = dict(
+            **QUERY, parent_origin=policy.parent_origin, embed_policy_revision=1
+        )
+        assert (await http.get(embed_path, params=args)).json()[
+            "embed_page_url"
+        ] == policy.embed_origin + "/embed/issued-embed-key"
+        read.return_value = replace(capture, embeds=())
+        _unavailable(await http.get(embed_path, params=args), 404)
+    read.return_value = None
+    _unavailable(await _get(ports), 404)
+
+
+@pytest.mark.asyncio
+async def test_split_host_scopes_each_publication_and_transport(ports):
+    """Serve two workspaces without a default installation or shared proof."""
+    from app.agentive.connectors.external_chat import ExternalChatAssignment
+    from app.connectors.channel_packages import ChannelPackageRegistry
+    from app.connectors.channel_share_check import mounted_client_origin
+    from app.schemas.agentive.managed_channels import ManageChannelShareQuery
+    from app.web.web_chat_delivery import (
+        FullPageLookup,
+        WebChatDelivery,
+        mount_web_chat_delivery,
+    )
+    from app.web.web_chat_management_assembly import register_web_chat_management
+
+    staff = FastAPI(middleware=ports.app.user_middleware)
+    registry = ChannelPackageRegistry()
+    register_web_chat_management(registry)
+    second = replace(
+        ports.route,
+        provision=ExternalChatProvision("another", "public_web_chat", "second"),
+        origin="https://support.example.invalid",
+        route_key="another-opaque-key",
+        route_epoch="9",
+        publication=("help", 12),
+    )
+    one = WebChatDelivery(ports.route)
+    two = WebChatDelivery(second, client_origin="https://api.example.invalid")
+    table = {
+        ExternalChatAssignment(ports.route.provision, "profile", "3", "4"): one,
+        FullPageLookup(KEY): one,
+        ExternalChatAssignment(second.provision, "help", "12", "9"): two,
+        FullPageLookup(second.route_key): two,
+    }
+
+    async def read(lookup):
+        return table.get(lookup)
+
+    mount_web_chat_delivery(staff, registry, read)
+    ports.app = staff
+    headers = {**ports.headers, "X-Integral-Scope": "ws:another"}
+    params = dict(
+        workspace_id="another",
+        provision_id="second",
+        route_epoch="9",
+        profile_key="help",
+        published_version=12,
+    )
+    response = await _get(ports, headers=headers, params=params)
+    assert (
+        response.json()["full_page_url"] == f"{second.origin}/chat/{second.route_key}"
+    )
+    ports.require.assert_awaited_with("manager", "another")
+    _unavailable(await _get(ports, params=params), 400)
+    request = Request({"type": "http", "app": staff})
+    assert (
+        await mounted_client_origin(
+            request, "public_web_chat", ManageChannelShareQuery(**params)
+        )
+        == two.client_origin
+    )
+    assert (
+        await mounted_client_origin(
+            request,
+            "public_web_chat",
+            ManageChannelShareQuery(**{**QUERY, "published_version": 3}),
+        )
+        is None
+    )
+    table[FullPageLookup(second.route_key)] = one
+    _unavailable(await _get(ports, headers=headers, params=params), 404)
+    assert (await _get(ports)).json()["full_page_url"] == URL
