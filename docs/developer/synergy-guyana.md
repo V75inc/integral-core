@@ -2,6 +2,8 @@
 
 The scenario uses fictional entries and people. Its purpose is to test whether a team can spot an opportunity, change the plan and record what actually happened. It makes no claim about conditions in Guyana.
 
+Use the [Synergy design test](../product/SYNERGY.md#design-test) for each run. Record the goal, the connection, the permitted source revisions and the decision that could improve. Include a near miss and a case that loses access. Mark any real-world result as unknown unless you have separate evidence for it.
+
 ## Test ongoing observation
 
 Use the local prerequisites below and run

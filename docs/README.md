@@ -18,6 +18,8 @@ Use [App and Track export/import](platform/resource-portability.md) to transfer 
 
 Understand dependencies and decision evidence with [workspace graph context](product/GRAPH_CONTEXT.md).
 
+[Synergy on Integral](product/SYNERGY.md) shows how a workspace can use a goal and approved evidence to surface a connection someone might miss. Start with the [design test](product/SYNERGY.md#design-test) or [configure a goal](platform/app-settings-ui.md#give-synergy-a-goal).
+
 ## Build on it
 
 For declarative connectors, follow [connector packages v1](platform/connector-extension-v1.md) to install a package folder and rescan it in Settings. The [Connector Standard v1](backend/connector-extension-standard-v1.md) describes the separately admitted managed-text adapter contract and its runnable example.

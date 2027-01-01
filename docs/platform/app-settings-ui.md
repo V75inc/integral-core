@@ -29,6 +29,8 @@ surfaces.
 
 ## Synergy on Integral
 
+Start with the [guiding vision](../product/SYNERGY.md#guiding-vision) and the [four questions for a useful insight](../product/SYNERGY.md#design-test). The purpose tells Synergy which relationships matter. The settings below bound what it may read, suggest and do.
+
 The optional **Synergy** workspace feature is off until explicitly enabled.
 The workspace owner opens **Workspace Settings → Synergy** and checks the
 reviewer, read sources, Field visibility and channels. Measured relationships

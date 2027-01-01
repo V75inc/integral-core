@@ -2,6 +2,8 @@
 
 Thank you for contributing. This repo is a monorepo (React frontend, Python/jvspatial backend, and the built-in Integral AI resident).
 
+For Synergy work, use the [guiding vision and design test](docs/product/SYNERGY.md#design-test) and the [fictional scenarios](docs/developer/synergy-guyana.md). Explain the decision a person could make and when the engine should stay quiet.
+
 ## Getting started
 
 1. Clone the repo and copy `.env.example` to `.env`.

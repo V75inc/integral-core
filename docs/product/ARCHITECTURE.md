@@ -76,6 +76,8 @@ There is one resident per active binding, faceted by principal and scope. Extern
 
 Authenticated identity, tenancy, provider route, and credential authority are server-derived. The harness performs reasoning and model interaction. Core owns capabilities, policy, staging, effects, transcripts, and immutable observations. See [resident harness](RESIDENT_HARNESS.md) and [BYOA](BYOA.md).
 
+[Synergy on Integral](SYNERGY.md) illustrates how a workspace can use this boundary. An approved purpose directs evidence review. The Field and the resident assistant read authorized suggestions. A suggestion carries no new permission to view a source, send a message or execute an operation.
+
 ## Transcripts, sessions, and durable work
 
 ChatThread and ChatMessage are product conversation records. HarnessSession is rooted beneath the thread and bound to principal, workspace, binding, and generation. Encrypted Object records hold detailed execution history and checkpoints in the same namespace. Provider handles are opaque continuation hints, not identity.
