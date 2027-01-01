@@ -1,5 +1,6 @@
 """Four native Tracks, one consented goal and the real discovery worker."""
 
+import os
 from datetime import date, timedelta
 
 from app.agentive.tooling.dispatch import dispatch_tool
@@ -11,7 +12,7 @@ from tests import test_workspace_observer as f
 from tests.fixtures.synergy_discovery import STORIES
 
 
-async def check_goals(c, other, g, thread, url, publish, monkeypatch):
+async def check_goals(c, other, g, thread, url, publish, monkeypatch, browser=None):
     """Test native typed records, goal direction and safe suspension."""
 
     async def settings():
@@ -110,6 +111,8 @@ async def check_goals(c, other, g, thread, url, publish, monkeypatch):
         "offers": True,
         "cloud_review": True,
         "watch_sources": True,
+        "inbox": True,
+        "chat": False,
     }
     update = {"version": state["version"], "policy": policy, "goal": ref}
     for bad in (
@@ -143,9 +146,11 @@ async def check_goals(c, other, g, thread, url, publish, monkeypatch):
                     "first": ids[a[0]],
                     "second": ids[b[0]],
                     "title": "Weekend mentors",
-                    "reason": "Confirm timing before making plans.",
-                    "quote_first": a[1][:28],
-                    "quote_second": b[1][:28],
+                    "reason": "The visiting developers could help learners build their first pages at Saturday’s workshop.",
+                    "uncertainty": "The visitors may arrive too late.",
+                    "next_decision": "Can the visitors join the scheduled class?",
+                    "quote_first": "build their first website",
+                    "quote_second": "guide beginners through making a page",
                 }
             ]
         )
@@ -161,6 +166,11 @@ async def check_goals(c, other, g, thread, url, publish, monkeypatch):
     field = (await c.get(url)).json()
     assert field["goal"]["path"] == choice["path"] and field["proposal"]
     assert field["goal"]["title"] == choice["title"]
+    assert (
+        field["goal"]["target"] == fields["target"]
+        and field["goal"]["focus"] == fields["focus"]
+    )
+    assert "PRIVATE BASELINE" not in str(field) and "PRIVATE CONTEXT" not in str(field)
     result = await insights()
     assert not result.is_error, result.error_code
     data = result.data["output"]
@@ -168,9 +178,16 @@ async def check_goals(c, other, g, thread, url, publish, monkeypatch):
     assert data["goal"] == {k: choice[k] for k in ("title", "target", "focus", "path")}
     assert len(data["suggestions"]) == 1 and "PRIVATE" not in str(data)
     assert not await chat_threads.list_messages(thread)
+    if os.getenv("OPTIONAL_SYNERGY_CHROMIUM"):
+        async with browser(g.workspace, thread.id, monkeypatch, "watch-goals") as child:
+            assert await child.wait() == 0
+    (notice,) = await f._inbox(c)
+    assert not await f._inbox(other)
+    assert not notice.get("metadata") and "Weekend mentors" not in str(notice)
     await rehydrate_all_installed_bundles()
     await f._run(g, 2)
     assert seen == [Output, Audit] and (await settings())["running"]
+    assert len(await f._inbox(c)) == 1 and not await chat_threads.list_messages(thread)
     await f.request(
         c, "PUT", "entries/" + goal, custom_fields={**fields, "stage": "Paused"}
     )

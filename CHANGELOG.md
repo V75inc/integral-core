@@ -6,6 +6,11 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Let Synergy revisit earlier authorized evidence as entries arrive and
+  answer questions about past connections. Show the mission, scope, evidence,
+  uncertainty and next human decision in context. Check both links again on
+  opening a Chat notice. Keep failed or deferred reviews visible.
+
 - Give Synergy four private Tracks for Goals, Strategies, Actions and
   Evidence. Let owners focus continuous discovery on a reviewed goal and
   open it from the Field or the resident assistant. Changes require fresh

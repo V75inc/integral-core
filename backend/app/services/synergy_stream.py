@@ -1,5 +1,6 @@
 """Bounded source observation for the existing signed Synergy worker."""
 
+import re
 import time
 
 from jvspatial.core import Object
@@ -53,7 +54,7 @@ def eligible(g, row, tid, kind):
     )
 
 
-async def page(g, uid, tid, kind, *, ids=None, cursor=None):
+async def page(g, uid, tid, kind, *, ids=None, cursor=None, term=None):
     """Read one private, typed page under one identity's current graph authority."""
     with ordinary_authority_only(), isolated_permissions_cache():
         return await fetch_accessible_entries_page(
@@ -65,6 +66,7 @@ async def page(g, uid, tid, kind, *, ids=None, cursor=None):
             entry_ids=list(ids) if ids is not None else None,
             order_by=[("updated_at", 1)],
             cursor=cursor,
+            q=term,
             limit=len(ids) if ids else WINDOW // len(selected(g)),
             include_total=False,
         )
@@ -111,6 +113,73 @@ def mark_id(g, key):
     return _identifier(Observed, g.workspace, g.app, g.epoch, key)
 
 
+def terms(text):
+    """Retrieval cues only. Never infer that shared words prove a relationship."""
+    return set(re.findall(r"[^\W_]{4,40}", text.casefold()))
+
+
+async def context(g, pos, current, changed):
+    """Reopen older evidence without moving the sweep cursor or expanding disclosure.
+
+    Probe approved Tracks with at most two local cues plus an oldest-first sample.
+    A sampled record must already have a disposition for its exact revision and
+    pass the same live two-principal check as an arriving entry. Keep one slot
+    open to dissimilar language. Only inference and review can propose a link.
+    """
+    from app.services.synergy_goals import instruction
+
+    if not changed or not pos.watch_snapshot or len(pos.watch_ids) < WINDOW:
+        return ()
+    slots = min(3, WINDOW - len(changed))
+    if slots <= 0:
+        return ()
+    focus = terms(instruction(g))
+    incoming = terms(
+        " ".join(current[k].title + " " + current[k].body for k in changed)
+    )
+    seen = terms(
+        " ".join(r.title + " " + r.body for k, r in current.items() if k not in changed)
+    )
+    # Stable tie-breaking keeps retries independent of interpreter hash order.
+    probes = sorted(incoming, key=lambda t: (t in seen, t not in focus, -len(t), t))[:2]
+    outside = {}
+    for cue in [None, *probes]:
+        for tid, kind in selected(g):
+            page_rows, _ = await page(g, g.actor, tid, kind, term=cue)
+            for row in page_rows:
+                if (
+                    row.id not in pos.watch_ids
+                    and row.id not in changed
+                    and eligible(g, row, tid, kind)
+                ):
+                    outside.setdefault(row.id, None)
+    if not outside:
+        return ()
+    rows = await read(g, list(outside)[: WINDOW * 2])
+    available = []
+    for row in rows:
+        observed = await fresh(Observed, mark_id(g, row.id))
+        if observed and observed.revision == row.revision:
+            tokens = terms(row.title + " " + row.body)
+            score = (
+                3 * len(tokens & (incoming - seen))
+                + len(tokens & incoming)
+                + len(tokens & focus)
+            )
+            available.append((score, row))
+    if not available:
+        return ()
+    ranked = [r for _, r in sorted(available, key=lambda pair: -pair[0])]
+    # The oldest sample is independent of word overlap. Bound the entire packet,
+    # including these extra references, by the existing model limit.
+    selected_rows = ranked[: max(slots - 1, 0)]
+    for _, row in available:
+        if row not in selected_rows:
+            selected_rows.append(row)
+            break
+    return tuple(selected_rows)
+
+
 async def plan(g, pos):
     """Sweep each source oldest first, keeping recent authorized context for new arrivals.
 
@@ -150,7 +219,11 @@ async def plan(g, pos):
             if prior and prior.revision:
                 prior.revision = ""
                 await prior.save()
-    ordered = dict.fromkeys([*changed, *pos.watch_ids, *candidates])
+    older = await context(g, pos, current, changed)
+    current.update({r.id: r for r in older})
+    ordered = dict.fromkeys(
+        [*changed, *(r.id for r in older), *pos.watch_ids, *candidates]
+    )
     distinct = {}
     for key in ordered:
         if key in current:

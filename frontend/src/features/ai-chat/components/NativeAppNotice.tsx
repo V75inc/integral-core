@@ -5,7 +5,7 @@ import apiClient from "../../../api/client";
 import {Text, Surface} from "../../../ui";
 import {Button} from "../../../components/ui";
 
-type Notice = {sender:string;reason:string;link:string;linkLabel?:string;workspace?:string;progress?:Progress;resource?:string;available?:number};
+type Notice = {sourceLink?:string;uncertainty?:string;nextDecision?:string;sender:string;reason:string;link:string;linkLabel?:string;workspace?:string;progress?:Progress;resource?:string;available?:number};
 
 async function check(path:string,signal?:AbortSignal) {
   const {data}=await apiClient.get<{notice:Notice|null}>(path,{signal,timeout:4000,headers:{"Cache-Control":"no-store"}});
@@ -86,18 +86,25 @@ export function NativeAppNotice({thread,message}:{thread:string;message:string})
     };
   },[path]);
   if(!live)return <Text variant="body-sm" tone="muted">{live===null?"App notice unavailable":"Checking access…"}</Text>;
+  const open=async (kind:'sourceLink'|'link')=>{
+    const clicked=revision.current;
+    const next=await check(path).catch(()=>null);
+    if(document.hidden || clicked!==revision.current)return;
+    const dest=next?.[kind];
+    if(dest && dest===live[kind] && /^\/tracks\/[^/?#]+\?entry=/.test(dest))nav(dest);
+    else {revision.current++;setLive(null);}
+  };
   return <section ref={node} tabIndex={-1} aria-label="App notice">
     <Surface tone="panel-2" padding="md" radius="card" className="space-y-2">
       <Text as="p" variant="heading-sm">{live.sender} · AI agent</Text>
       <Text as="p" variant="body-sm">{live.reason}</Text>
+      {live.uncertainty && <Text as="p" variant="body-sm" tone="muted">Still uncertain · {live.uncertainty}</Text>}
+      {live.nextDecision && <Text as="p" variant="body-sm">Next decision · {live.nextDecision}</Text>}
       {live.workspace && live.progress && live.resource && live.available && <FollowThrough key={live.progress.reference} workspace={live.workspace} progress={live.progress} resource={live.resource} available={live.available}/>}
-      <Button variant="outline" onClick={async()=>{
-        const clicked=revision.current;
-        const next=await check(path).catch(()=>null);
-        if(document.hidden || clicked!==revision.current)return;
-        if(next && next.link===live.link && /^\/tracks\/[^/?#]+\?entry=/.test(next.link))nav(next.link);
-        else {revision.current++;setLive(null);}
-      }}>{live.linkLabel ?? 'Review offer'}</Button>
+      <div className="flex flex-wrap gap-2">
+        {live.sourceLink && <Button variant="outline" onClick={()=>void open('sourceLink')}>Review source</Button>}
+        <Button variant="outline" onClick={()=>void open('link')}>{live.linkLabel ?? 'Review offer'}</Button>
+      </div>
     </Surface>
   </section>;
 }

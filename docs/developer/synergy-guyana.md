@@ -51,6 +51,44 @@ notice count before and after another idle sweep. Change one input to a
 withdrawal. The earlier explanation must become inaccessible even before
 the next model call. No provider key belongs in a fixture or browser.
 
+## Recover an earlier observation
+
+Use the offline `--check-sources` command above. The two additional signed
+cases `watch-delayed-guyana` and `watch-delayed-archive` substitute inference
+and advance only the daily budget clock. They use Core’s actual schedule,
+worker, typed Entries, Integral Insights checks, native Chat and assistant
+tool dispatch. No model key is needed. The fixtures test selection, review
+and safety. They cannot measure a model’s accuracy.
+
+1. Insert a workshop request or a historical journal. Offer withdrawn equipment
+   or a survey on the wrong coast. The independent review must withhold it.
+2. Check that at least twelve intervening records displace the original from
+   the review. Add the visiting developers’ availability or the historical
+   plan. The journal also sits beyond its Track’s oldest page. The worker
+   must see both sources again and deliver one private notice.
+3. In the archive case, add four other pairs. The first suggestion should
+   leave the recent Field. Search for `shoreline baseline` through
+   `synergy_insights`. Its original Chat notice should still resolve. No new
+   model review, repeated notification or second Inbox interruption is needed.
+4. Exclude the observer from the journal. Confirm the assistant cannot retrieve
+   that suggestion and the message no longer opens its sources. Restore the
+   same revision, then correct the plan. Its earlier explanation must disappear.
+
+In `watch-goals`, use **Apps → Synergy → Home**. The fictional owner’s
+**Practical web skills** goal has a target and guidance for weekend tutors.
+Check **How discovery works**, open the suggestion and use Escape to return
+to the centre of the Field. Follow the goal link and use Back to restore
+keyboard focus. The Inbox-only configuration should create one neutral
+notice for the owner and none for the other user. A paused goal must stop
+discovery. With browser checks enabled, inspect `watch-goals.png`.
+
+The separate `--check-lifecycle` browser cases write `watch-life-*.png`
+to the printed private output directory. They cover deletion, process
+restart and permission changes. Compare the desktop Hybrid view and the
+narrow Field. Check the scope disclosure and open both excerpts. Follow
+the Chat link using the keyboard. After revocation the notice must have no
+source controls or decision text. All fixtures are fictional.
+
 ## Run the purpose-only comparison
 
 Start with the locked Core backend and frontend dependencies and local

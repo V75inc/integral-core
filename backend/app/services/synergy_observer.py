@@ -428,6 +428,7 @@ class ObserverPosition(Object):
     watch_resume: list[str] = []
     # Older verified links, newest first. References only, rechecked on read.
     insight_history: list[dict] = []
+    insight_archive: list[dict] = []
 
 
 class ObserverDisposition(Object):

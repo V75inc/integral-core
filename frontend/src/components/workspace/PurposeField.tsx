@@ -42,6 +42,10 @@ export function PurposeField({id,compact,goal,gaps,items,focus,list,setList,sele
   filter?:(point:Point)=>void;filtered?:boolean;
 }) {
   const labels=goal.labels;
+  const tracks=goal.scope?.tracks;
+  const context=tracks ? tracks+' approved '+(tracks===1?'Track':'Tracks') : goal.scope?.excerpts ? goal.scope.excerpts+' approved excerpts' : '';
+  const mission=Boolean(goal.intent && !goal.target);
+  const warning=goal.discovery && ['stale','daily_limit','budget','unavailable','pending'].includes(goal.discovery);
   const measured=labels?.unit !== null;
   const SourceIcon=measured ? HeartHandshake : FileText;
   const singular=goal.discovery?'connection':labels?.left.toLowerCase() ?? 'need';
@@ -93,13 +97,24 @@ export function PurposeField({id,compact,goal,gaps,items,focus,list,setList,sele
         <button aria-pressed={list} onClick={()=>setList(true)}><List size={16} aria-hidden/>List</button>
       </div>
     </div>}
-    <Link className="sf-objective" aria-current={readingGoal || undefined} data-exit="goal" to={goal.path} onClick={()=>onExit(0,'goal')}>{goal.title}<ArrowUpRight size={15} aria-hidden/></Link>
-    {goal.discovery && !points.length && <p role="status" className="sf-empty">{discoveryStatus(goal.discovery)}</p>}
+    {mission ? <div role="heading" aria-level={2} className="sf-objective">{goal.title}</div> :
+      <Link className="sf-objective" aria-current={readingGoal || undefined} data-exit="goal" to={goal.path} onClick={()=>onExit(0,'goal')}>{goal.title}<ArrowUpRight size={15} aria-hidden/></Link>}
+    {context && <div className="sf-copy sf-mission">
+      {goal.target && <p><strong>Target</strong> · {goal.target}</p>}
+      <details className="sf-basis">
+        <summary className="cursor-pointer min-h-11 py-3">{context} · How discovery works</summary>
+        {!mission && <p><strong>Purpose</strong> · {goal.intent}</p>}
+        {goal.focus && <p><strong>Look for</strong> · {goal.focus}</p>}
+        <p>{tracks ? 'New and edited entries can bring earlier evidence back into view.' : 'Only the approved excerpts are reviewed.'} Suggestions leave the decision with you.</p>
+        {tracks && <p>To revisit an earlier insight, ask the workspace assistant what Synergy has found about your topic.</p>}
+      </details>
+    </div>}
+    {goal.discovery && (!points.length || warning) && <p role="status" className="sf-empty">{discoveryStatus(goal.discovery)}</p>}
     {!list && points.length>0 && <div className="sf-map sf-constellation" data-rows={rows} data-sparse={sparse} role="group" aria-label="Goal and related entries" style={{height}}>
       <svg className="sf-edges" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
         {points.map((p,i)=>{
           const [x,y]=at(i);
-          return <path key={p.request} data-active={p===selected} data-open={!('offer' in p)} d={rows?
+          return <path key={identity(p)} data-active={p===selected} data-open={!('offer' in p)} d={rows?
             'M50 '+origin[1]+' V'+(y-7)+' Q50 '+y+' '+(x===75?56:44)+' '+y+' H'+x:
             sparse ? 'M50 '+origin[1]+' Q50 39 '+x+' '+y:
             'M50 47 Q'+((x+50)/2+(47-y)*.19)+' '+((y+47)/2+(x-50)*.19)+' '+x+' '+y}/>;
@@ -110,7 +125,7 @@ export function PurposeField({id,compact,goal,gaps,items,focus,list,setList,sele
         const [x,y]=at(i);const Glyph=symbols.get(p.marker ?? '') ?? (measured?Users:FileText);
         const offset='offer' in p ? spread : 0;
         const offerActive=Boolean(offset && selected===p && focus?.part==='offer');
-        return <Fragment key={p.request}>
+        return <Fragment key={identity(p)}>
           {offset>0 && <span aria-hidden className="sf-potential" data-on={p===selected}
             style={{left:x+'%',top:y+'%',width:2*offset}}/>}
           <button className="sf-branch" type="button"
@@ -130,7 +145,7 @@ export function PurposeField({id,compact,goal,gaps,items,focus,list,setList,sele
       })}
     </div>}
     {!list && points.length>0 && !selected && <div className="sf-copy sf-overview">
-      <h2><Compass size={18} aria-hidden/>Explore this goal</h2>
+      <h2><Compass size={18} aria-hidden/>{mission?'Explore connections':'Explore this goal'}</h2>
       <p>{measured ? [summary+' suggested',active+' coordinating',reports+' reported'].join(' · ') : summary+' suggested'}</p>
       {gaps.length>0 && <p>Still looking for {gaps.map(g=>g.resource.toLowerCase()).join(' and ')}. Select an open item to review its source.</p>}
       {!gaps.length && <p>Select a point to see its sources and next step.</p>}
@@ -141,14 +156,16 @@ export function PurposeField({id,compact,goal,gaps,items,focus,list,setList,sele
         const item='offer' in p?p:null;
         const exit=(target:string)=>onExit(index,target);
         const target=item?.progress?.target??p.requested;
-        const checking=inspection===p.request;
-        return <div key={p.request}>
+        const checking=inspection===identity(p);
+        return <div key={identity(p)}>
           {list && <button className="sf-locate" onClick={()=>choose(p,true)}><MapPin size={16} aria-hidden/>Show on map</button>}
           <article className="sf-detail">
             <div className="sf-copy">
               <h2>{p.requestTitle}</h2>
               <p>{!measured ? (item?.why ?? 'No related entry yet. Check the original source.') : item ? item.offerTitle+' · '+item.available+' offered for '+target+' needed. '+(item.progress?.advice??labels?.question ?? 'Confirm availability and timing with the contributor.') :
                 'Seeking '+target+' · '+p.resource+'. Check the original request or discuss an alternative with the team.'}</p>
+              {item?.uncertainty && <p><strong>Still uncertain</strong> · {item.uncertainty}</p>}
+              {item?.nextDecision && <p><strong>Next decision</strong> · {item.nextDecision}</p>}
               {item?.evidence && <details className="sf-basis">
                 <summary className="cursor-pointer min-h-11 py-3">Supporting excerpts</summary>
                 {item.evidence.map((quote,i)=><p key={i}><strong>{i?item.offerTitle:item.requestTitle}</strong> · “{quote}”</p>)}
@@ -162,7 +179,7 @@ export function PurposeField({id,compact,goal,gaps,items,focus,list,setList,sele
             <div className="sf-decide">
               {item?.progress && <button aria-expanded={checking} onClick={e=>{
                 const panel=e.currentTarget.closest('article');
-                inspect(checking?undefined:p.request);
+                inspect(checking?undefined:identity(p));
                 if(!checking) requestAnimationFrame(()=>panel?.querySelector('.sf-follow')?.scrollIntoView({block:'nearest'}));
               }}>{checking?'Close follow-up':'Follow up'}</button>}
               {filter && <button aria-pressed={!!filtered} onClick={()=>filter(p)}>{filtered?'All entries':'Focus feed'}</button>}

@@ -27,6 +27,8 @@ PAIR = {
     "second": 1,
     "title": "A baseline",
     "reason": "A possible comparison, verify both accounts.",
+    "uncertainty": "The original reference levels may differ.",
+    "next_decision": "Can both observations be compared?",
     "quote_first": "1925 diary",
     "quote_second": "1890 plan",
 }
@@ -60,12 +62,21 @@ def test_no_mixed_disclosure(monkeypatch):
         {"quote_first": "invented"},
         {"quote_second": "1925 diary"},
         {"title": "<script>"},
+        {"uncertainty": "www.example.org"},
+        {"next_decision": "Contact <private> now."},
         {"reason": "Visit https://example.org to discuss."},
     ],
 )
 def test_no_unsupported_links(patch):
     """Withhold ungrounded identifiers, unsafe output and inaccurate quotes."""
     assert not grounded(Output(links=[{**PAIR, **patch}]), RECORDS)
+
+
+@pytest.mark.parametrize("missing", ["uncertainty", "next_decision"])
+def test_new_proposals_must_explain_limits_and_a_human_decision(missing):
+    """Withhold incomplete model responses while allowing old reviewed receipts to render."""
+    with pytest.raises(ValueError):
+        Output(links=[{k: v for k, v in PAIR.items() if k != missing}])
 
 
 def test_review_requires_exact_coverage():
@@ -178,3 +189,11 @@ async def test_insight_index_is_bounded_and_scoped(monkeypatch):
     assert await review("j", "ij") == [("i", [0]), ("h", [0, 1, 2])]
     assert await review("k", "kl") == [("j", [0]), ("i", [0]), ("h", [0, 1])]
     assert await review("l", "mn") == [("k", [0]), ("j", [0]), ("i", [0])]
+    assert "f" in [ref["snapshot"] for ref in pos.insight_archive]
+    await review("m", "87", matched=False)
+    assert "f" not in [ref["snapshot"] for ref in pos.insight_archive]
+    for i in range(32):
+        await review(str(i), [str(i) + suffix for suffix in "abcd"])
+    assert len(pos.insight_archive) == d.ARCHIVE_BATCHES
+    assert sum(len(r["indices"]) for r in pos.insight_archive) == d.ARCHIVE_LINKS
+    assert all(set(r) == {"snapshot", "indices"} for r in pos.insight_archive)

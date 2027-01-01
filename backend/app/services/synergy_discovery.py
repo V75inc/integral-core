@@ -255,6 +255,8 @@ async def infer(g, records):
                     "counterpart": records[link["second"]].public(),
                     "suggestion": link["title"],
                     "explanation": link["reason"],
+                    "uncertainty": link.get("uncertainty", ""),
+                    "next_decision": link.get("next_decision", ""),
                     "must_directly_advance": instruction(g),
                 }
                 for i, link in enumerate(selected)
@@ -456,6 +458,8 @@ async def same_pair(g, notice_ref, ref, data):
 # or turn this index into an independent authorization or delivery path.
 HISTORY_BATCHES = 3
 HISTORY_LINKS = 4
+ARCHIVE_BATCHES = 24
+ARCHIVE_LINKS = 48
 
 
 def _belongs(g, run, key):
@@ -491,10 +495,10 @@ async def remember(g, pos, records, key):
 
     prior = [
         {"snapshot": pos.watch_snapshot, "indices": range(4)},
-        *pos.insight_history[:HISTORY_BATCHES],
+        *(getattr(pos, "insight_archive", []) or pos.insight_history)[:ARCHIVE_BATCHES],
     ]
     kept = []
-    remaining = HISTORY_LINKS
+    remaining = ARCHIVE_LINKS
     for ref in prior:
         snapshot = ref["snapshot"]
         if snapshot == key:
@@ -520,9 +524,19 @@ async def remember(g, pos, records, key):
                 break
         if indices:
             kept.append({"snapshot": snapshot, "indices": indices})
-        if not remaining or len(kept) >= HISTORY_BATCHES:
+        if not remaining or len(kept) >= ARCHIVE_BATCHES:
             break
-    pos.insight_history = kept
+    # Store pointers only. Keep the ordinary Field projection small and let
+    # explicit searches and existing notices reach older, still-valid receipts.
+    pos.insight_archive = kept
+    recent = []
+    remaining = HISTORY_LINKS
+    for ref in kept[:HISTORY_BATCHES]:
+        recent.append({**ref, "indices": ref["indices"][:remaining]})
+        remaining -= len(recent[-1]["indices"])
+        if not remaining:
+            break
+    pos.insight_history = recent
 
 
 async def _project_links(g, user, expected, include_chat, run, key, records, indices):
@@ -567,8 +581,12 @@ async def _project_links(g, user, expected, include_chat, run, key, records, ind
             "requested": None,
             "available": None,
             "action": "none",
-            "why": "DeepSeek · " + link["reason"],
+            "why": "Synergy AI · " + link["reason"],
             "evidence": quotes,
+            "uncertainty": link.get("uncertainty")
+            or "This connection has not been confirmed.",
+            "nextDecision": link.get("next_decision")
+            or "Do the two sources justify following up?",
         }
         if include_chat and not expected and g.destination == "native_chat":
             claim = await fresh(
@@ -588,7 +606,16 @@ async def _project_links(g, user, expected, include_chat, run, key, records, ind
     return items
 
 
-async def landscape(g, user, expected=None, *, include_chat=True):
+def matches(link, query):
+    """Literal search over derived suggestions only. No source text or tool query leaves Core."""
+    text = " ".join(
+        link.get(field, "")
+        for field in ("title", "reason", "uncertainty", "next_decision")
+    ).casefold()
+    return all(word in text for word in query.casefold().split())
+
+
+async def landscape(g, user, expected=None, *, include_chat=True, query=""):
     """A generated explanation depends on the entire packet, never on one link alone."""
     from app.services import synergy_observer as p
 
@@ -620,6 +647,17 @@ async def landscape(g, user, expected=None, *, include_chat=True):
         "goal": {
             "title": g.focus_goal["title"] if g.focus_goal else g.policy.intent,
             "discovery": "waiting",
+            "intent": g.policy.intent,
+            "scope": (
+                {"tracks": len(stream.selected(g))}
+                if g.policy.watch_sources
+                else {"excerpts": len(g.discovery.excerpts)}
+            ),
+            **(
+                {"target": g.focus_goal["target"], "focus": g.focus_goal["focus"]}
+                if g.focus_goal
+                else {}
+            ),
             "path": (
                 g.focus_goal["path"]
                 if g.focus_goal
@@ -638,10 +676,18 @@ async def landscape(g, user, expected=None, *, include_chat=True):
     if _belongs(g, run, key):
         result["goal"]["discovery"] = result["discovery"] = run.state
         if run.verified and run.state == "suggested":
-            batches.append((run, key, records, range(4)))
-    elif not expected:
-        progress = await p.runtime(g)
+            batches.append(
+                (
+                    run,
+                    key,
+                    records,
+                    [i for i, link in enumerate(run.links) if matches(link, query)],
+                )
+            )
+    if not expected:
+        progress = {"discovery": pos.discovery_status} if pos else await p.runtime(g)
         if progress and progress.get("discovery") in (
+            "stale",
             "budget",
             "daily_limit",
             "unavailable",
@@ -651,7 +697,18 @@ async def landscape(g, user, expected=None, *, include_chat=True):
     if pos:
         # A single edited, hidden or absent input invalidates its entire earlier
         # explanation, even if the quoted endpoints themselves did not change.
-        for ref in pos.insight_history[:HISTORY_BATCHES]:
+        refs = pos.insight_history[:HISTORY_BATCHES]
+        if (query or expected) and pos.insight_archive:
+            refs = pos.insight_archive[:ARCHIVE_BATCHES]
+        notice = await fresh(p.SynergyProposal, expected) if expected else None
+        if expected and (
+            not notice
+            or notice.workspace_id != g.workspace
+            or notice.app_id != g.app
+            or notice.epoch != g.epoch
+        ):
+            return denied
+        for ref in refs:
             snapshot = ref["snapshot"]
             prior = await fresh(DiscoveryRun, snapshot)
             if (
@@ -660,9 +717,21 @@ async def landscape(g, user, expected=None, *, include_chat=True):
                 or prior.state != "suggested"
             ):
                 continue
+            candidates = [
+                i
+                for i, link in enumerate(prior.links)
+                if i in ref["indices"]
+                and matches(link, query)
+                and (
+                    not notice
+                    or _pair(prior, link) == {notice.anchor_id, notice.related_id}
+                )
+            ]
+            if not candidates:
+                continue
             previous = await stream.read(g, prior.inputs)
             if run_id(g, previous) == snapshot:
-                batches.append((prior, snapshot, previous, ref["indices"]))
+                batches.append((prior, snapshot, previous, candidates))
 
     for batch, snapshot, inputs, indices in batches:
         visible = await _project_links(
@@ -674,16 +743,23 @@ async def landscape(g, user, expected=None, *, include_chat=True):
     for inputs in dependencies:
         if inputs != await recheck(g, inputs):
             return denied
-    if pos and pos.insight_history:
+    if pos:
         latest = await fresh(p.ObserverPosition, pos.id)
-        if not latest or (latest.watch_snapshot, latest.insight_history) != (
+        if not latest or (
+            latest.watch_snapshot,
+            latest.insight_history,
+            latest.insight_archive,
+        ) != (
             pos.watch_snapshot,
             pos.insight_history,
+            pos.insight_archive,
         ):
             return denied
     if await p.active(g) != g.epoch:
         return denied
     if expected:
         return items[0] if items else None
+    if query:
+        items = items[:HISTORY_LINKS]
     result.update(proposal=items[0] if items else None, others=items[1:])
     return result

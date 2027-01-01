@@ -118,8 +118,16 @@ characters qualify. To watch the ordinary **New Post** composer, sign each
 Track’s built-in **Post** type. Other entry types remain excluded.
 Attachments, derived records and the objective itself stay out of the packet.
 
-The model compares changes with recent eligible context in a rolling window
-of up to twelve distinct texts. It may find no useful connection. The Field shows
+The model compares at most twelve distinct texts per review. If the previous
+window is full and there is room after changes, Synergy can bring back up to
+three older entries. It checks one oldest-first page and searches by at most
+two distinctive words from the new material in each selected Track. These
+local queries use the ordinary access-filtered title and body search. The
+worker checks at most 24 candidate IDs under both identities and requires a
+previously observed revision. It uses the goal when ranking evidence. A
+shared word alone cannot authorize a suggestion. It may find none.
+
+The Field shows
 up to four current connections and can retain up to four more from three
 earlier reviews under the same activation. This window does not compare every
 record in a large history. Removing a source or changing its revision
@@ -173,7 +181,10 @@ consent, authorize execution or certify a result.
    can be updated after reviewing it. Choose **Use purpose only** to
    deliberately return to discovery without a goal.
 3. Open the Field or ask the resident assistant. Both use the currently
-   approved goal. Follow the goal link for the original record.
+   approved goal. Follow the goal link for the original record. Open
+   **How discovery works** to see the scope, purpose and any search guidance.
+   Select a connection to inspect **Still uncertain**, **Next decision** and
+   **Supporting excerpts**. With purpose only, the mission is plain text.
 
 Only the selected title, target and guidance join the purpose for both model
 passes. This is separate from the existing authorized input excerpts. The
@@ -193,8 +204,13 @@ mission. A suggestion does not establish an agreement or an outcome.
 
 The signed discovery installation registers the read-only workspace tool
 `synergy_insights`. The assistant uses `integral_list_workspace_tools` and
-`integral_call_workspace_tool` with an empty input object. Only the currently
-authorized owner who receives the suggestions can read them. The lookup
+`integral_call_workspace_tool` with an empty input object for the overview.
+For an earlier connection ask, for example, “What did Synergy find about
+the shoreline?” The tool input `{"query":"shoreline"}` matches all supplied
+words as case-insensitive substrings of the title, reason, uncertainty or
+decision. Use 1–100 printable characters. Search returns at most four
+currently readable results. Only the authorized owner who receives the
+suggestions can read them. The lookup
 reuses the Field projection. It cannot start a new review, deliver an alert,
 take action or select another workspace. The normal assistant turn still
 uses the configured chat model.
@@ -203,12 +219,18 @@ For continuous discovery, Synergy keeps a bounded index of references to its
 review records in the same transaction as observation progress. An unordered
 pair appears once, with its newest review. A later negative review retires
 prior pairs fully covered by that review. An unrelated review may leave
-earlier suggestions available. The index contains no copied source text.
+earlier suggestions available. The archive retains up to 48 pointers across
+24 earlier reviews in addition to the current review. An existing notice
+can resolve its exact pair and revisions while they remain in this index.
+The index contains no copied source text. It grows from retained references
+as new reviews commit. It cannot reconstruct previously discarded reviews.
 
 Each read rechecks authority and revisions for the entire review, including
 context beyond the two displayed sources. If any input disappears, its
 dependent explanation is withheld. A new approval starts a separate window.
-The tool returns titles, a reason and two source paths per suggestion. If
+The tool returns titles, a reason, uncertainty, a decision question and
+two source paths per suggestion. Older reviewed records without the two
+new fields show a generic reminder to verify the sources. If
 access ends, subsequent lookups cannot retrieve those insights. Replies
 already delivered to Chat can retain text and links. Opening the underlying
 records still requires current access.

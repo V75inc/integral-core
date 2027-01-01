@@ -29,3 +29,19 @@ it('discards a delayed poll authorized before the click was denied', async () =>
   expect(screen.queryByRole('button', { name: 'Review connected entry' })).toBeNull();
   expect(screen.getByText('App notice unavailable')).toBeVisible();
 });
+
+it('checks the original evidence again and removes the decision if the source changes',async()=>{
+  const permitted={data:{notice:{
+    sender:'Synergy',reason:'Two surveys',link:'/tracks/b?entry=map',sourceLink:'/tracks/a?entry=notes',
+    linkLabel:'Review connected entry',uncertainty:'Different units',nextDecision:'Can we compare?'
+  }}};
+  const get=vi.mocked(apiClient.get);
+  get.mockResolvedValueOnce(permitted).mockResolvedValueOnce({data:{notice:null}});
+  const {container}=render(<MemoryRouter><NativeAppNotice thread="private" message="another" /></MemoryRouter>);
+  const source=await screen.findByRole('button',{name:'Review source'});
+  expect(container).toHaveTextContent('Can we compare?');
+  fireEvent.click(source);
+  await vi.waitFor(()=>expect(container).toHaveTextContent('App notice unavailable'));
+  expect(container).not.toHaveTextContent('Different units');
+  expect(container.querySelector('button')).toBeNull();
+});

@@ -27,8 +27,21 @@ A social network can use the same idea to connect people working toward a shared
 
 **Follow the decision.** [Goals, Strategies, Actions and Evidence](../platform/app-settings-ui.md#give-synergy-a-goal) keep a target, a chosen approach, an accepted task and an observed effect distinct. A proposed connection cannot commit a person, verify an outcome or grant permission to act.
 
+## What changes a decision
+
+A workshop and a coastal archive pose different questions. A visitor’s availability may change whether to hold a class. An old plan and a diary can point to the same footpath, but different reference levels could invalidate a shoreline comparison. In both cases a person can inspect the sources, challenge the connection and decide what to check. Neither insight establishes an outcome.
+
+| Earlier constraint | Current behaviour | How to check it |
+| --- | --- | --- |
+| A new entry could only meet the twelve texts still in the worker’s window. Repeated sweeps found changes but rarely brought back an unchanged entry. | On arrival the worker can look for earlier evidence in the same approved Tracks. It combines a bounded search with an oldest-first sample. The Feed only determines what the reader sees on screen. | Compare the two [delayed connections](../developer/synergy-guyana.md#recover-an-earlier-observation). |
+| The assistant could answer only from the Field’s recent suggestions. An older notice could lose its target just because newer reviews arrived. | A topical question or the original Chat reference can reach an earlier reviewed connection under the same activation. Each read checks the full evidence and both permissions again. | Ask about the first insight after four more reviews. Remove access to an input and ask again. |
+| The review assumed one item helped another. A short reason could hide decisive uncertainty. | Independent observations can reveal a dependency, constraint or risk. New proposals must identify why the evidence matters, what remains uncertain and the next human decision. Both passes receive the approved goal. | Open the Field, inspect both excerpts and follow their links from Chat. Reject a plausible lead with incompatible evidence. |
+| An older review could mask a failed check or a daily limit. | The Field reports the latest interruption even when an earlier suggestion is still readable. | Test a provider outage and an exhausted budget separately. |
+
+The implementation uses Integral’s signed observation job, JVSpatial permissions and the existing Integral Insights workflow. It keeps receipt references separate from raw evidence. The Field and Chat render authorized details. Inbox gets only a neutral notice when selected and permitted. Discovery cannot acquire an execution grant. A separately approved operation must still satisfy its own policy.
+
 ## What still needs proof
 
-The vision extends to seeking additional context independently. The current workspace review covers a bounded set of approved inputs. Enabling it gives no general permission to search the web, read other workspaces or contact anyone. Qualify each connector, audience and operation separately.
+A bounded search can miss a useful connection, especially in a busy workspace or when sources use different language. The current worker searches only the signed, selected sources. A signed installation currently allows at most two Tracks, regardless of the goal. Enabling it gives no general permission to search the web, read other workspaces or contact anyone. Qualify each connector, audience and operation separately.
 
 Start with the [two fictional scenarios](../developer/synergy-guyana.md#test-ongoing-observation). Identify which results came from deterministic inference and which used a configured provider. Check denial, correction, replay and withdrawal alongside the useful suggestion. The [roadmap](ROADMAP.md#qualify-synergy-insights) defines the next tests. A local run establishes behaviour for that setup only.

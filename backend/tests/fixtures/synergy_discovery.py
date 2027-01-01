@@ -188,6 +188,8 @@ async def check(c, other, g, thread, url, publish, story, monkeypatch, live):
                     "second": lookup[rows[b][0]],
                     "title": "Related sources",
                     "reason": "Compare the sources before acting.",
+                    "uncertainty": "The two accounts may use different time frames.",
+                    "next_decision": "Which dates should be checked first?",
                     "quote_first": rows[a][1][:22].strip(),
                     "quote_second": rows[b][1][:22].strip(),
                 }

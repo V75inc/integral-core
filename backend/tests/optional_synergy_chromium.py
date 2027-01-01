@@ -30,8 +30,24 @@ def lifecycle(page):
     layout.get_by_role("button", name="Hybrid", exact=True).click()
     jump = page.get_by_role("link", name="Open in Chat")
     nodes = page.locator(".sf-branch:not(.sf-supply)")
-    basis = page.locator(".sf-basis[open] p")
-    explanation = page.get_by_text("Review the connection before acting.", exact=False)
+    basis = page.locator(".sf-detail .sf-basis[open] p")
+
+    def capture(suffix):
+        if case.get("captures"):
+            from pathlib import Path
+
+            path = Path(case["captures"]) / (case["purpose"] + "-" + suffix + ".png")
+            page.screenshot(path=path, animations="disabled")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+
+    explanation = page.get_by_text(
+        (
+            "The visiting developers could"
+            if case["purpose"].endswith("guyana")
+            else "The 1890 survey and the diary"
+        ),
+        exact=False,
+    )
     review = page.get_by_role("button", name="Review connected entry")
     unavailable = page.get_by_text("App notice unavailable", exact=True)
 
@@ -43,21 +59,41 @@ def lifecycle(page):
             summary.click()
         assert basis.count() == 2
         explanation.first.wait_for()
+        page.locator(".sf-detail").get_by_text(
+            "Next decision", exact=True
+        ).first.wait_for()
+        page.locator(".sf-detail").get_by_text(
+            "Still uncertain", exact=True
+        ).first.wait_for()
 
     def disappeared():
         nodes.first.wait_for(state="detached", timeout=11000)
         assert not basis.count() and not explanation.count() and not jump.count()
 
+    scope = page.locator(".sf-mission summary")
+    page.locator(".sf-objective").first.wait_for()
+    capture("overview")
+    scope.focus()
+    page.keyboard.press("Enter")
+    page.get_by_text("New and edited entries", exact=False).first.wait_for()
+    page.keyboard.press("Enter")
     evidence()
+    capture("field")
     jump.focus()
     page.keyboard.press("Enter")
     page.wait_for_url(chat)
     review.wait_for()
+    page.get_by_role("button", name="Review source", exact=True).wait_for()
+    page.get_by_text("Next decision ·", exact=False).first.wait_for()
+    capture("chat")
     assert control("chat")
     if review.is_visible():
         review.click(timeout=4500)
     unavailable.first.wait_for(timeout=8500)
     assert page.url == chat and not review.count() and not explanation.count()
+    assert not page.get_by_role("button", name="Review source", exact=True).count()
+    assert not page.get_by_text("Next decision ·", exact=False).count()
+    capture("revoked")
     page.reload(wait_until="domcontentloaded")
     unavailable.first.wait_for()
     assert not review.count() and not explanation.count()
@@ -82,6 +118,12 @@ def lifecycle(page):
     layout.get_by_role("button", name="Field", exact=True).click()
     evidence()
     assert not jump.count()
+    page.locator(".sf-detail").first.scroll_into_view_if_needed()
+    page.emulate_media(reduced_motion="reduce")
+    capture("phone")
+    page.set_viewport_size({"width": 320, "height": 688})
+    page.locator(".sf-detail").first.scroll_into_view_if_needed()
+    capture("narrow")
     assert control("rechecked")
     disappeared()
     assert control("deleted")
@@ -120,6 +162,49 @@ with sync_playwright() as pw:
     close = page.get_by_role("button", name="Close chat", exact=True)
     if close.count() and close.first.is_visible():
         close.first.click()
+    if case["purpose"] == "watch-goals":
+        app.click()
+        goal = page.get_by_role("link", name="Practical web skills", exact=True)
+        goal.wait_for()
+        assert (
+            "Ten learners build a page by June"
+            in page.locator(".sf-mission").inner_text()
+        )
+        theme = page.get_by_role("button", name="Switch to light mode", exact=True)
+        if theme.count() and theme.first.is_visible():
+            theme.first.click()
+        page.locator(".sf-mission summary").press("Enter")
+        page.get_by_text("Find weekend tutors", exact=False).first.wait_for()
+        page.locator(".sf-branch:not(.sf-supply)").first.press("Enter")
+        page.get_by_text("Next decision", exact=True).first.wait_for()
+        assert not page.get_by_text("PRIVATE BASELINE", exact=False).count()
+        assert (
+            "Grow the local tech ecosystem" in page.locator(".sf-mission").inner_text()
+        )
+        if case.get("captures"):
+            from pathlib import Path
+
+            page.screenshot(
+                path=Path(case["captures"]) / "watch-goals.png",
+                animations="disabled",
+                full_page=True,
+            )
+        page.locator(".sf-branch:not(.sf-supply)").first.press("Escape")
+        page.wait_for_function("document.activeElement?.classList.contains('sf-hub')")
+        page.get_by_role("button", name="Goals & purpose", exact=True).click()
+        page.locator("#synergy-purpose").wait_for()
+        assert (
+            page.locator("#synergy-purpose").input_value()
+            == "Grow the local tech ecosystem"
+        )
+        page.keyboard.press("Escape")
+        goal.press("Enter")
+        page.wait_for_url("**/tracks/**?entry=*")
+        page.go_back()
+        goal.wait_for()
+        page.wait_for_function("document.activeElement?.dataset.exit==='goal'")
+        browser.close()
+        sys.exit(0)
     if case["purpose"].startswith("watch-life-"):
         lifecycle(page)
         browser.close()

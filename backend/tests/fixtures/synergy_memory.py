@@ -48,6 +48,8 @@ async def verify(c, g, thread, url, publish, monkeypatch):
                     "second": by_title[b[0]],
                     "title": "Linden workshop" if not n else "Inventory pilot",
                     "reason": "Check the fit before asking either party.",
+                    "uncertainty": "The dates may not align.",
+                    "next_decision": "Should we compare their availability?",
                     "quote_first": a[1][:28],
                     "quote_second": b[1][:28],
                 }

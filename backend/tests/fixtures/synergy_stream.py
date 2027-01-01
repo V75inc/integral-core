@@ -112,10 +112,34 @@ async def check(
                 {
                     "first": lookup[rows[0][0]],
                     "second": lookup[rows[1][0]],
-                    "title": "Related records",
-                    "reason": "Review the connection before acting.",
-                    "quote_first": rows[0][1][:24].strip(),
-                    "quote_second": rows[1][1][:24].strip(),
+                    "title": (
+                        "Linden workshop" if story == "guyana" else "Shoreline baseline"
+                    ),
+                    "reason": (
+                        "The visiting developers could help the Saturday class build its first website."
+                        if story == "guyana"
+                        else "The 1890 survey and the diary describe the same footpath, giving the team a possible baseline."
+                    ),
+                    "uncertainty": (
+                        "Arrival times still need checking."
+                        if story == "guyana"
+                        else "The survey datum is unconfirmed."
+                    ),
+                    "next_decision": (
+                        "Can the visitors join the Saturday session?"
+                        if story == "guyana"
+                        else "Can these shoreline observations be compared?"
+                    ),
+                    "quote_first": (
+                        "build their first website"
+                        if story == "guyana"
+                        else "waves reaching the footpath"
+                    ),
+                    "quote_second": (
+                        "guide beginners through making a page"
+                        if story == "guyana"
+                        else "high-water mark relative to the same footpath"
+                    ),
                 }
             ]
         )
@@ -241,6 +265,7 @@ async def check(
         assert (await c.get(url + "?edit=true")).json()["status"][
             "discovery"
         ] == "daily_limit"
+        assert (await c.get(url)).json()["discovery"] == "daily_limit"
         assert len(seen) == 6
         today = d.stream.day()
         monkeypatch.setattr(d.stream, "day", lambda: today + 1)
@@ -260,6 +285,7 @@ async def check(
             assert (await c.get(url + "?edit=true")).json()["status"][
                 "discovery"
             ] == "unavailable"
+            assert (await c.get(url)).json()["discovery"] == "unavailable"
             unavailable = False
             stamp += 119
             await f._run(g, 10)

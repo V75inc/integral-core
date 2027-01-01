@@ -38,13 +38,16 @@ type Status = {
   linkedRequests?:boolean; vocabularyModel?: string; operations?: string[]; reviewer: string; actionsAllowed?: boolean; inboxAllowed?: boolean; chatOffer?: {title:string;consent:string}|null; status: null | { last: number; sweeps: number; route: string; discovery?:string };
 };
 export type Suggestion = {
-  evidence?:string[];
+  evidence?:string[]; uncertainty?:string; nextDecision?:string;
   labels?:PurposeLabels; marker?:string|null; aliasReview?:boolean;
   purpose: string; reference?: string; requestTitle?:string;offerTitle?:string;message?:string;
   progress?:import('./FollowThrough').Progress;
   request: string; offer: string; why: string; resource:string; requested: number|null; available: number|null; action: string; conversation?: string;
 };
-export type Goal = {discovery?:string;title:string;path:string;labels?:PurposeLabels};
+export type Goal = {
+  intent?:string; target?:string; focus?:string;
+  scope?:{tracks?:number;excerpts?:number};
+  discovery?:string;title:string;path:string;labels?:PurposeLabels};
 export type Gap = Pick<Suggestion,'marker'|'request'|'requestTitle'|'requested'|'resource'>;
 type Field = {goal?:Goal;gaps?:Gap[];enabled: boolean; proposal?: null | Suggestion; others?: Suggestion[]};
 
@@ -200,7 +203,7 @@ export function SynergySettings({id, close, back}: {id:string; close:()=>void; b
               onChange={value=>edit({...(i?{offers:value}:{needs:value}),cloud_review:false})}>
               {source ? source.track+(source.type===source.track?'':' · '+source.type) : 'Source unavailable'}
             </Toggle>)}
-            <Hint>Synergy checks every minute for new or edited human entries. Ollama Cloud receives your purpose and up to 12 entries per review. Titles over 130 characters, bodies over 640 characters and attachments are excluded. Up to {Math.floor(snapshot.discovery.calls/2)} reviews per day.</Hint>
+            <Hint>Synergy checks every minute for new or edited human entries and may revisit older entries in the same approved sources. Ollama Cloud receives your purpose and up to 12 entries per review. Titles over 130 characters, bodies over 640 characters and attachments are excluded. Up to {Math.floor(snapshot.discovery.calls/2)} reviews per day.</Hint>
             <Toggle checked={!!draft.cloud_review} disabled={busy || !draft.enabled || !snapshot.owner || purpose.length<5 || !(draft.needs || draft.offers)}
               onChange={cloud_review=>edit({cloud_review})}>Allow DeepSeek to review current and future entries in the selected sources</Toggle>
           </> : snapshot.discovery ? <Toggle checked={draft.needs && draft.offers} onChange={value=>edit({needs:value,offers:value})}>Read both approved sources</Toggle> :

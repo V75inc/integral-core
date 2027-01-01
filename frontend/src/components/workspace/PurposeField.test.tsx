@@ -85,3 +85,30 @@ it('renders a qualitative connection without resource or quantity assumptions', 
   expect(root.container.querySelector('.sf-constellation')?.getAttribute('data-sparse')).toBe('true');
   expect(root.container.innerHTML).not.toMatch(/null offered|needed|Open need|Follow up|>Request |\bOffer\b/);
 });
+
+it('keeps the chosen target, scope, unresolved question and both sources together', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  const goal = {
+    title: 'Coastal change', path: '/tracks/goals?entry=goal',
+    intent: 'Understand coastal retreat.', target: 'Compare two historical baselines',
+    focus: 'Look for independent surveys', scope: {tracks: 2}, discovery: 'daily_limit',
+    labels: {title:'Insights', left:'Source', right:'Connected entry', pluralLeft:'connections', pluralRight:'entries',unit:null,question:'Review both sources.'},
+  };
+  const item = {...match, requested:null,available:null,resource:'Baseline',requestTitle:'Journal',
+    offerTitle:'Survey',why:'Two records use the same landmark.',uncertainty:'Different tides are possible.',
+    nextDecision:'Are the reference points comparable?',evidence:['A diary','A survey']};
+  render(<MemoryRouter><PurposeField id="workspace" compact goal={goal} items={[item]}
+    list={false} gaps={[]} focus={{pair:identity(item),part:'request'}}
+    select={vi.fn()} onExit={vi.fn()} setList={vi.fn()}/></MemoryRouter>);
+  expect(screen.getByRole('link',{name:'Coastal change'}).getAttribute('href')).toBe(goal.path);
+  expect(screen.getByText(/Compare two historical/)).toBeVisible();
+  fireEvent.click(screen.getByText(/2 approved Tracks/));
+  expect(screen.getByText(/Understand coastal retreat/)).toBeVisible();
+  expect(screen.getByText(/independent surveys/)).toBeVisible();
+  expect(screen.getByRole('status')).toHaveTextContent('Daily review limit');
+  expect(screen.getByText(/Different tides/)).toBeVisible();
+  expect(screen.getByText(/reference points/)).toBeVisible();
+  fireEvent.click(screen.getByText('Supporting excerpts'));
+  expect(screen.getByText(/A diary/)).toBeVisible();
+  expect(screen.getByText(/A survey/)).toBeVisible();
+});

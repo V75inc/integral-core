@@ -290,7 +290,12 @@ async def resolve(user, ws, tid, mid):
         return None
     result = {"sender": sender, "reason": proposal["why"], "link": proposal["offer"]}
     if g.discovery:
-        result["linkLabel"] = "Review connected entry"
+        result.update(
+            linkLabel="Review connected entry",
+            sourceLink=proposal["request"],
+            uncertainty=proposal["uncertainty"],
+            nextDecision=proposal["nextDecision"],
+        )
     elif g.relation:
         result["linkLabel"] = "Review " + g.spec.right.label.lower()
     if g.linked_requests and proposal.get("progress"):

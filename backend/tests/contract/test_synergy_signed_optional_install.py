@@ -117,6 +117,8 @@ async def test_signed_optional_app_install_discovery_does_not_create_activation(
         "watch-archive",
         "watch-guyana",
         "watch-memory",
+        "watch-delayed-archive",
+        "watch-delayed-guyana",
         "watch-goals",
     ],
 )
@@ -146,13 +148,16 @@ async def test_real_optional_provider_chat_with_explicit_review(
     )
     watching = purpose.startswith("watch-")
     lifecycle = purpose.startswith("watch-life-")
+    delayed = purpose.startswith("watch-delayed-")
     memory = purpose == "watch-memory"
     goals = purpose == "watch-goals"
     if watching:
         discovery = (
             "guyana"
             if memory or goals
-            else purpose.removeprefix("watch-").removeprefix("life-")
+            else purpose.removeprefix("watch-")
+            .removeprefix("life-")
+            .removeprefix("delayed-")
         )
     if discovery:
         purpose = "discover.v1"
@@ -422,7 +427,28 @@ async def test_real_optional_provider_chat_with_explicit_review(
             from tests.fixtures.synergy_goals import check_goals
 
             return await check_goals(
-                c, second_user_client, g, thread, url, publish_new, monkeypatch
+                c,
+                second_user_client,
+                g,
+                thread,
+                url,
+                publish_new,
+                monkeypatch,
+                _browser,
+            )
+        if delayed:
+            from tests.fixtures.synergy_delayed import verify
+
+            return await verify(
+                c,
+                second_user_client,
+                g,
+                thread,
+                url,
+                publish_new,
+                monkeypatch,
+                fixture_m.anchor,
+                discovery,
             )
         if memory:
             from tests.fixtures.synergy_memory import verify
@@ -636,6 +662,7 @@ async def _browser(ws, thread, monkeypatch, purpose="operations.v1"):
                                 "purpose": purpose,
                                 "thread": thread,
                                 "chromium": os.environ["OPTIONAL_SYNERGY_CHROMIUM"],
+                                "captures": os.getenv("OPTIONAL_SYNERGY_CAPTURES"),
                                 "email": conftest._DEFAULT_TEST_EMAIL,
                                 "password": conftest._DEFAULT_TEST_PASSWORD,
                             }

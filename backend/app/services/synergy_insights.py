@@ -14,15 +14,18 @@ def read_spec():
         "key": KEY,
         "name": "Ask Synergy",
         "description": (
-            "Read Synergy's current purpose and recent evidence-backed suggestions "
-            "in this workspace. Returns source links, not decisions. No new scan."
+            "Read the current mission and suggestions in this workspace. Supply query "
+            "to search earlier insights by words in their explanations, titles and decisions. "
+            "Returns up to four search results with source links. No new scan or action."
         ),
         "agent_callable": True,
         "privileged": True,
         "handler_ref": "app.services.synergy_insights:read",
         "parameters_schema": {
             "type": "object",
-            "properties": {},
+            "properties": {
+                "query": {"type": "string", "minLength": 1, "maxLength": 100}
+            },
             "additionalProperties": False,
         },
         "output_schema": {"type": "object", "required": ["purpose", "suggestions"]},
@@ -38,7 +41,17 @@ async def read(payload, ctx):
     with ordinary_authority_only(), isolated_permissions_cache():
         g = synergy_observer._grants.get((ctx.workspace_id, ctx.bundle_slug))
         if (
-            payload
+            not isinstance(payload, dict)
+            or set(payload) - {"query"}
+            or (
+                "query" in payload
+                and (
+                    not isinstance(payload["query"], str)
+                    or not payload["query"].strip()
+                    or not payload["query"].isprintable()
+                    or len(payload["query"]) > 100
+                )
+            )
             or ctx.scope != "tool:" + KEY
             or ctx.job_id
             or getattr(ctx, "tool_is_write", True)
@@ -49,7 +62,9 @@ async def read(payload, ctx):
             or await can_access_workspace(ctx.user_id, ctx.workspace_id) != "owner"
         ):
             raise denied
-        data = await synergy_discovery.landscape(g, ctx.user_id, include_chat=False)
+        data = await synergy_discovery.landscape(
+            g, ctx.user_id, include_chat=False, query=payload.get("query", "")
+        )
         if (
             not data
             or not data.get("goal")
@@ -73,6 +88,8 @@ async def read(payload, ctx):
                 {
                     "title": item["resource"],
                     "why": item["why"],
+                    "uncertainty": item["uncertainty"],
+                    "next_decision": item["nextDecision"],
                     "sources": [
                         {"title": item["requestTitle"], "path": item["request"]},
                         {"title": item["offerTitle"], "path": item["offer"]},

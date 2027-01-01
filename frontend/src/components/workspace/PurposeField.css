@@ -1,3 +1,10 @@
+.sf-mission, .sf-ecosystem .sf-copy, .sf-ecosystem .sf-objective {overflow-wrap:anywhere;}
+.sf-ecosystem .sf-basis summary {display:inline-flex;align-items:center;gap:8px;color:var(--sky);font-size:14px;line-height:1.5;cursor:pointer;}
+.sf-ecosystem .sf-basis summary::before {content:"";width:7px;height:7px;flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);}
+.sf-ecosystem .sf-basis[open] summary::before {transform:rotate(45deg);}
+.sf-ecosystem .sf-basis summary:focus-visible {outline:2px solid var(--sky);outline-offset:2px;}
+.sf-mission details[open] {padding-bottom:12px;}
+.sf-ecosystem .sf-copy strong {color:var(--text);}
 .sf-objective {display:flex;align-items:center;gap:8px;font-size:clamp(16px,3.6cqi,21px);font-weight:580;letter-spacing:-.025em;line-height:1.3;}
 .sf-objective svg{color:var(--text-muted);flex-shrink:0}
 .sf-ecosystem .sf-constellation{
