@@ -90,6 +90,7 @@ async def create_track_in_space(
     library_operational_model_id: Optional[str] = None,
     app_track_template_operational_model_id: Optional[str] = None,
     app_track_type_key: Optional[str] = None,
+    _catalog_installer: object | None = None,
     accent_color: Optional[str] = None,
     actor_kind: str = "human",
     actor_id: Optional[str] = None,
@@ -176,6 +177,11 @@ async def create_track_in_space(
             sp_for_link = sp_for_spec
         if not sp_for_link:
             raise ResourceNotFoundError(message="App not found")
+        from app.services.workspace_features import check_catalog_change
+
+        check_catalog_change(
+            sp_for_link.workspace_id, app_id, installer=_catalog_installer
+        )
         track_workspace_id = sp_for_link.workspace_id or await resolve_workspace_id(
             user_id=user_id, workspace_id=workspace_id
         )

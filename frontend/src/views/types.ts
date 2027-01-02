@@ -14,6 +14,8 @@ export interface ViewWidgetProps {
   entries: Entry[];
   /** A track's changing list is not an implicit record selection. */
   viewContext?: 'track-list';
+  /** Authorized app rows rendered only inside a private track's Feed. */
+  feedRows?: { leading?: React.ReactNode; entryContext?: string; goalSummary?: boolean };
   view: SavedView;
   isLoading: boolean;
   /** ``forceModal`` opens the record in the dialog even when its type opts into a full page (``open_as_page``). */

@@ -30,7 +30,7 @@ def _read_insights_skill():
     return parse_skill_document(path)
 
 
-async def insights(uid, workspace, app, a, b, goal, *, reviewed=False):
+async def insights(uid, workspace, app, a, b, goal, *, reviewed=False, discovery=None):
     """Require the installed SOP allowlist and current scoped read catalogue."""
     meta, body = await asyncio.to_thread(_read_insights_skill)
     tools = allowed_tool_names(meta["allowed-tools"])
@@ -84,7 +84,18 @@ async def insights(uid, workspace, app, a, b, goal, *, reviewed=False):
         != 1
     ):
         raise PermissionError("Missing read contract")
-    token = _reviewed_read.set((uid, workspace, a, b, goal)) if reviewed else None
+    if discovery and (
+        not reviewed
+        or not discovery.discovery
+        or (uid, workspace, app, goal)
+        != (discovery.actor, discovery.workspace, discovery.app, discovery.objective)
+    ):
+        raise PermissionError("Discovery context mismatch")
+    token = (
+        _reviewed_read.set((uid, workspace, a, b, goal, discovery))
+        if reviewed
+        else None
+    )
     try:
         result = await call(
             "integral_call_workspace_tool",
@@ -124,7 +135,8 @@ async def shared_context(payload, ctx):
 
 async def reviewed_shared_context(payload, ctx):
     """The optional App's read contract is not callable by chat or a user tool grant."""
-    if _reviewed_read.get() != (
+    ticket = _reviewed_read.get()
+    if not ticket or ticket[:5] != (
         ctx.user_id,
         ctx.workspace_id,
         payload.get("request"),
@@ -132,6 +144,36 @@ async def reviewed_shared_context(payload, ctx):
         payload.get("objective"),
     ):
         raise PermissionError("No admitted observer read")
+    if ticket[5] is not None:
+        # In discovery, either record can play either role. Only the signed
+        # discovery job may use this check, including for same-Track evidence.
+        g = ticket[5]
+        ids = (payload["request"], payload["offer"])
+        if g.policy.watch_sources:
+            # For this signed job common context is the authorized Track set.
+            # Do not invent REFERENCES edges or require a hand-linked pair.
+            from app.services.synergy_stream import read
+
+            if (
+                ctx.user_id != g.actor
+                or ctx.workspace_id != g.workspace
+                or payload["objective"] != g.objective
+            ):
+                return {"common": False}
+            records = await read(g, ids)
+            return {"common": len(records) == 2 and {e.id for e in records} == set(ids)}
+        source = await goal_sources(g, ctx.user_id)
+        return {
+            "common": len(set(ids)) == 2
+            and all(
+                k != g.objective
+                and k in source
+                and source[k].status == "active"
+                and (source[k].track_id, source[k].type_id)
+                in {(g.needs, g.need_type), (g.offers, g.offer_type)}
+                for k in ids
+            )
+        }
     from app.services.hooks.registry import ToolContext
 
     read_only = ToolContext(
@@ -168,3 +210,24 @@ def context_tool(*, reviewed=False):
         },
         "side_effects": "read_only",
     }
+
+
+async def goal_sources(g, uid):
+    """Permission-scoped inverse of the REFERENCES used by shared_context."""
+    from app.services.hooks.registry import ToolContext
+
+    ctx = ToolContext(
+        user_id=uid, workspace_id=g.workspace, scope="app:" + g.app, read_only=True
+    )
+    goal = await ctx.get_entry(g.objective)
+    if (
+        not goal
+        or goal.status != "active"
+        or goal.track_id != g.offers
+        or f"{goal.record_revision}@{goal.updated_at}" != g.objective_revision
+    ):
+        return {}
+    neighbours = await ctx.get_related_entries(
+        g.objective, edge_type="REFERENCES", direction="in", limit=25
+    )
+    return {e.id: e for e in (goal, *neighbours)}

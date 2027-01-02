@@ -20,6 +20,16 @@ Build the dedicated approved-mandate admission and complete physical/tool author
 
 Make design, package construction, active-definition compilation, migration, dependency delivery, review, and result readback increasingly consistent. Preserve external App portability and Core neutrality.
 
+## Qualify Synergy insights
+
+Use the [guiding vision and design test](SYNERGY.md#design-test) to decide whether an insight improves a real choice. Keep three checks distinct.
+
+1. With fictional evidence, change the goal or withdraw a source. Check that the recommendation changes or disappears for the right reason.
+2. In Integral, verify a new authorized entry can produce a useful suggestion without prompting. Test access loss, corrections and restart across the Field, the resident assistant and any enabled notifications. Record what someone decided separately from what changed.
+3. Before widening discovery to another source, qualify its permissions, freshness, failure handling and withdrawal. Require separate authority for any outbound action.
+
+The [local scenarios](../developer/synergy-guyana.md) describe repeatable checks. A passing fixture alone cannot establish real-world impact or release readiness.
+
 ## Broaden useful integration
 
 Qualify concrete native and MCP connectors, retrieval backends, attachment processing/scanners, and host configuration. Publish support claims from actual service/adapter evidence.

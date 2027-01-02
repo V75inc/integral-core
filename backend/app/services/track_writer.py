@@ -121,6 +121,9 @@ async def set_app_track_binding(
         )
         if not decision.allowed:
             raise InsufficientPermissionsError(message="Access denied")
+        from app.services.workspace_features import check_catalog_change
+
+        check_catalog_change(location.workspace_id, app_id)
         track = await Track.find_one({"id": track_id})
         if track is None:
             raise ResourceNotFoundError(message="Track not found")

@@ -1,6 +1,9 @@
+import { useFeedField } from '../components/feed/FeedField';
 import { selectedTagIds, withTagFilters, toggleTagFilter } from '../utils/tagFilters';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Link, useSearchParams, useNavigate } from 'react-router-dom';
+import { EntryProjectionContext } from '../components/workspace/entryProjection';
+import { clearEntryStop, entryStop } from '../components/workspace/fieldJourney';
+import { Link, useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { Inbox, Loader2, MessageSquare } from 'lucide-react';
 import {
   useInfiniteQuery,
@@ -38,6 +41,7 @@ import {
   canCreateEntryForRole,
   resolveTrackRoleForUser,
 } from '../utils/entryEditRights';
+import { hasSynergyField } from '../components/workspace/fieldHome';
 import { isTrackNavVisible } from '../utils/trackNav';
 import {
   FEED_ENTRIES_QUERY_KEY_ROOT,
@@ -213,10 +217,14 @@ export function FeedPage() {
         : tracksApi.list({ limit: 100, skipEntryCounts: true }),
   });
 
-  const navTracks = useMemo(
-    () => (tracks as Track[]).filter(isTrackNavVisible),
+  // Keep the installed App for the Field. Its private records are not Feed
+  // destinations. A separately approved source retains its normal composer.
+  const feedApps = useMemo(() => apps.filter(app => !hasSynergyField(app)), [apps]);
+  const feedTracks = useMemo(
+    () => (tracks as Track[]).filter(track => track.feed_visible !== false),
     [tracks],
   );
+  const navTracks = useMemo(() => feedTracks.filter(isTrackNavVisible), [feedTracks]);
 
   const creatableTracks = useMemo(
     () =>
@@ -261,6 +269,23 @@ export function FeedPage() {
     [feedData, matchedPage]
   );
   const openModalEntryId = entryModal?.entry.id;
+
+  // Feed opens entries in place without changing its URL. On a return from
+  // an insight, reload just that entry under the current principal's access.
+  const { key: feedRoute } = useLocation();
+  useEffect(() => {
+    const stop = entryStop(feedRoute, workspaceId, user?.id);
+    if (!stop?.reader?.modal || !stop.entry) return;
+    let cancelled = false;
+    entriesApi.get(stop.entry).then(fresh => {
+      if (cancelled || fresh.id !== stop.entry) return;
+      setEntryModal(current => current ?? { entry: fresh });
+      window.scrollTo({top:stop.top, behavior:'instant'});
+    }).catch(() => {
+      if (!cancelled) clearEntryStop(feedRoute);
+    });
+    return () => { cancelled = true; };
+  }, [feedRoute, workspaceId, user?.id]);
 
   useEffect(() => {
     if (!openModalEntryId) return;
@@ -646,32 +671,39 @@ export function FeedPage() {
     [queryClient, feedQueryKey, patchMatchingEntries]
   );
 
+  const [feedRoot, setFeedRoot] = useState<HTMLDivElement | null>(null);
+  const fieldView = useFeedField(feedRoot, apps, workspaceId, user?.id, entries,
+    Boolean(appIdFromQuery || filterType || filterTags.length || filterAuthor || filterTrack || retrievalQuery));
+  const newest=(fieldView.reset ? fieldView.shown : entries)[0]?.created_at;
   return (
     /* PageShell owns vertical rhythm; each PageSection re-applies
        the gutter + max-w-page cap so the full-bleed separator below
        can span the main column edge-to-edge. */
-    <PageShell>
-      <PageSection>
+    <PageShell className={fieldView.hasLayout ? "sf-feed-page" : undefined}>
+      <div ref={setFeedRoot} data-layout={fieldView.hasLayout ? fieldView.mode : undefined}>
+      <PageSection className="sf-feed-top">
         <section className="min-w-0">
           {/* Editorial header — display title and a tight meta row. The
               meta row is small, single-line, sits beneath the title like
               a bibliographic note. No prose lede, no hairline divider. */}
           <header className="mb-8 md:mb-10">
-            <PageHeading>
-              {appIdFromQuery ? appName || 'App feed' : 'Feed'}
-            </PageHeading>
+            <div>
+            {fieldView.heading || (
+              <PageHeading>{appIdFromQuery ? appName || 'App feed' : 'Feed'}</PageHeading>
+            )}
             {/* Shared metadata scale, with separators that wrap alongside the facts. */}
-            <PageMeta>
+            {fieldView.mode !== 'field' && <PageMeta>
               <span>
+                {fieldView.reset ? (fieldView.shown.length===1?'1 linked entry':fieldView.shown.length+' linked entries') : <>
                 {appQueryRequired ? entries.length : totalEntryCount ?? entries.length}{' '}
                 {(appQueryRequired ? entries.length : totalEntryCount ?? entries.length) === 1 ? 'entry' : 'entries'}
-                {appQueryRequired ? ' shown' : totalEntryCount === undefined && hasNextPage ? ' loaded' : ''}
+                {appQueryRequired ? ' shown' : totalEntryCount === undefined && hasNextPage ? ' loaded' : ''}</>}
               </span>
-              {entries[0]?.created_at ? (
+              {newest ? (
                 <>
-                  <span aria-hidden>·</span>
-                  <span>
-                    Updated {formatShortRelativeTime(entries[0].created_at)} ago
+                  <span className="sf-date" aria-hidden>·</span>
+                  <span className="sf-date">
+                    Updated {['now','0m'].includes(formatShortRelativeTime(newest)) ? 'just now':formatShortRelativeTime(newest)+' ago'}
                   </span>
                 </>
               ) : null}
@@ -693,7 +725,9 @@ export function FeedPage() {
                   </Link>
                 </>
               ) : null}
-            </PageMeta>
+            </PageMeta>}
+            </div>
+            {fieldView.modes}
           </header>
         </section>
       </PageSection>
@@ -702,19 +736,19 @@ export function FeedPage() {
           edge (sidebar boundary → viewport right edge). */}
       <PageSection.Separator />
 
-      <PageSection className={filterBar.sectionTop}>
-        <section className="min-w-0">
+      <PageSection className={filterBar.sectionTop + " sf-feed-content"} innerClassName="sf-columns">
+        <section key="activity" className="min-w-0" hidden={fieldView.mode === 'field'}>
           {/* Feed load errors surface through the global system-bar
               (axios interceptor → notifyApiFailure). We no longer render
               a duplicate page-level error banner here. */}
 
           {/* Action + filter row — search/filters left, primary create action right (better UX flow). */}
           <FilterActionRow>
-            <div className="w-full max-w-xl min-w-[min(100%,18rem)]">
+            <div className={fieldView.mode === 'hybrid' ? 'flex-1 min-w-[min(100%,17rem)]' : 'w-full max-w-xl min-w-[min(100%,18rem)]'}>
               <FeedFilterStrip
                 appIdFromQuery={appIdFromQuery}
                 setAppFilter={setAppFilter}
-                apps={apps}
+                apps={feedApps}
                 appName={appName}
                 filterTrack={filterTrack}
                 setFilterTrack={setFilterTrack}
@@ -724,8 +758,12 @@ export function FeedPage() {
                 typeOptions={typeOptions}
                 feedSearch={feedSearch}
                 setFeedSearch={setFeedSearch}
-                tagTracks={tracks}
-                tags={workspaceTags.filter(tag => !appIdFromQuery || tag.app_id === appIdFromQuery || tracks.some(track => track.id === tag.track_id))}
+                tagTracks={feedTracks}
+                tags={workspaceTags.filter(tag => {
+                  if (tracks.some(track => track.id === tag.track_id && track.feed_visible === false)) return false;
+                  if (apps.some(app => app.id === tag.app_id && hasSynergyField(app))) return false;
+                  return !appIdFromQuery || tag.app_id === appIdFromQuery || feedTracks.some(track => track.id === tag.track_id);
+                })}
                 tagsError={tagsError}
                 filterTags={filterTags}
                 setFilterTags={setFilterTags}
@@ -789,7 +827,7 @@ export function FeedPage() {
                     ? `No entries matched "${retrievalQuery}". Try different words, or change the search mode in Settings → Search.`
                     : feedSearch.trim() && allEntries.length
                       ? 'Try different words or clear the search box.'
-                      : tracks.length === 0
+                      : feedTracks.length === 0
                         ? 'Create or join a track to start sharing updates here.'
                         : 'Share an update to start the conversation.'
                 }
@@ -879,8 +917,9 @@ export function FeedPage() {
               ) : null}
               {/* Background refresh failures route through the global
                   system-bar; the cached posts below stay visible. */}
-              {entries.map(entry => (
-                <div key={entry.id} className="cv-auto">
+              {fieldView.reset}
+              {fieldView.shown.map(entry => (
+                <div key={entry.id} className="cv-auto" {...fieldView.rowProps(entry.id)}>
                   <EntryCard
                     entry={entry}
                     showTrackChip
@@ -914,18 +953,22 @@ export function FeedPage() {
             </div>
           )}
         </section>
+        {fieldView.field}
       </PageSection>
 
+      </div>
       {entryModal && (
-        <EntryDetail
-          key={entryModal.entry.id}
-          entry={entryModal.entry}
-          initialFocusComments={entryModal.focusComments}
-          initialEditMode={entryModal.initialEditMode}
-          onClose={() => setEntryModal(null)}
-          onUpdate={handleUpdate}
-          onDelete={handleDelete}
-        />
+        <EntryProjectionContext.Provider value={fieldView.entryProjection}>
+          <EntryDetail
+            key={entryModal.entry.id}
+            entry={entryModal.entry}
+            initialFocusComments={entryModal.focusComments}
+            initialEditMode={entryModal.initialEditMode}
+            onClose={() => { clearEntryStop(feedRoute); setEntryModal(null); }}
+            onUpdate={handleUpdate}
+            onDelete={handleDelete}
+          />
+        </EntryProjectionContext.Provider>
       )}
     </PageShell>
   );

@@ -1,3 +1,4 @@
+import {OutcomeField, outcomeField} from '../workspace/OutcomeFields';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pencil } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -558,7 +559,7 @@ export function EntryMetaFields({
         ) : null}
         <div className={`min-w-0 [overflow-wrap:anywhere] ${fullBleed ? 'sm:col-span-2' : ''}`.trim()}>
           <div className="flex items-center gap-1 text-[13px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
-            {row.field.name}
+            {row.field.name.replace(/_/g, ' ')}
             {explicitEditable && !explicitEditing ? (
               <IconButton
                 label={`Edit ${row.field.name}`}
@@ -615,6 +616,8 @@ export function EntryMetaFields({
                 navContext={navContext}
               />
             </div>
+          ) : outcomeField(row.field) ? (
+              <OutcomeField name={row.field.key} value={row.raw} labelled/>
           ) : jsonTable ? (
             <div className="mt-0.5">
               <JsonTableEditor

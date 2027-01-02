@@ -23,7 +23,12 @@ pytestmark = pytest.mark.usefixtures("effect_barriers")
 
 async def provision(c, owner, member, *, installation=None, purpose="operations.v1"):
     """Synthetic trusted installation with a named read-only reviewer and two private Tracks."""
-    if installation is None:
+    goal = None
+    if installation and purpose not in f.p.PURPOSES:
+        from tests.fixtures.synergy_configured import sources
+
+        g, a, goal = await sources(c, owner, installation, purpose)
+    elif installation is None:
         g, a = await f._arm(c, owner, member, purpose=purpose)
         f._drop(g)
         await f.settings(c, g, False)
@@ -48,7 +53,8 @@ async def provision(c, owner, member, *, installation=None, purpose="operations.
     reader = await User.get(actor)
     for subject in (reader, member):
         await subject.connect(app, edge=COLLABORATES_ON, role="viewer")
-    goal = await f.seed(c, g, dispatch="objective")
+    if goal is None:
+        goal = await f.seed(c, g, dispatch="objective")
     root = await Entry.get(goal)
     g = replace(
         g,

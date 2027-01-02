@@ -24,6 +24,7 @@ pytestmark = [pytest.mark.postgres, pytest.mark.contract, pytest.mark.asyncio]
 async def test_signed_optional_app_install_discovery_does_not_create_activation(
     authenticated_client, test_user, tmp_path, monkeypatch
 ):
+    """Confirm a valid signature alone cannot enable the observer."""
     slug = "synthetic-synergy-observer"
     bundle = tmp_path / slug
     bundle.mkdir()
@@ -100,7 +101,26 @@ async def test_signed_optional_app_install_discovery_does_not_create_activation(
 
 
 @pytest.mark.parametrize(
-    "purpose", ["operations.v1", "workshop.v1", "resources.v1", "public-terms"]
+    "purpose",
+    [
+        "operations.v1",
+        "workshop.v1",
+        "resources.v1",
+        "public-terms",
+        "guyana",
+        "network.v1",
+        "archives.v1",
+        "discover-guyana",
+        "discover-archive",
+        "watch-life-archive",
+        "watch-life-guyana",
+        "watch-archive",
+        "watch-guyana",
+        "watch-memory",
+        "watch-delayed-archive",
+        "watch-delayed-guyana",
+        "watch-goals",
+    ],
 )
 async def test_real_optional_provider_chat_with_explicit_review(
     authenticated_client,
@@ -111,6 +131,7 @@ async def test_real_optional_provider_chat_with_explicit_review(
     monkeypatch,
     purpose,
 ):
+    """Exercise signed discovery, consent, scope and delivery via real endpoints."""
     import json
 
     from app.services import chat_threads, native_app_notices, synergy_observer
@@ -118,9 +139,32 @@ async def test_real_optional_provider_chat_with_explicit_review(
     from app.services.synergy_provider import PROVIDER
     from tests import test_workspace_feature as fixture
     from tests import test_workspace_observer as f
+    from tests.fixtures import synergy_configured
     from tests.test_native_notice import enable
     from tests.test_synergy_insights import attach
 
+    discovery = (
+        purpose.removeprefix("discover-") if purpose.startswith("discover-") else None
+    )
+    watching = purpose.startswith("watch-")
+    lifecycle = purpose.startswith("watch-life-")
+    delayed = purpose.startswith("watch-delayed-")
+    memory = purpose == "watch-memory"
+    goals = purpose == "watch-goals"
+    if watching:
+        discovery = (
+            "guyana"
+            if memory or goals
+            else purpose.removeprefix("watch-")
+            .removeprefix("life-")
+            .removeprefix("delayed-")
+        )
+    if discovery:
+        purpose = "discover.v1"
+    configured = purpose if purpose in {"network.v1", "archives.v1"} else None
+    guyana = purpose in {"guyana", "network.v1"}
+    if purpose == "guyana":
+        purpose = "resources.v1"
     catalog = purpose == "public-terms"
     calls = []
     use_live = os.getenv("SYNERGY_LIVE_SYNTHETIC") == "deepseek-public-terms"
@@ -206,7 +250,21 @@ async def test_real_optional_provider_chat_with_explicit_review(
     )
     g = fixture_m.template
     extra = []
-    if purpose != "operations.v1":
+    if discovery:
+        if watching:
+            from tests.fixtures import synergy_stream as stories
+        else:
+            from tests.fixtures import synergy_discovery as stories
+        g, publish_new = await stories.prepare(
+            c, fixture_m, goal, discovery, monkeypatch
+        )
+    elif guyana:
+        from tests.fixtures.synergy_guyana import prepare
+
+        g, publish_new = await prepare(c, fixture_m, goal)
+    elif configured:
+        g, publish_new = await synergy_configured.prepare(c, fixture_m, goal)
+    elif purpose != "operations.v1":
         from app.models.edges import COLLABORATES_ON, IS_MEMBER_OF
         from app.models.nodes import Track
         from app.models.nodes import Workspace as WorkspaceNode
@@ -233,26 +291,41 @@ async def test_real_optional_provider_chat_with_explicit_review(
     root = tmp_path / "approved"
     scope_bundle = root / app
     scope_bundle.mkdir(parents=True)
-    scope = dict(
-        workspace=ws,
-        app=app,
-        owner=g.principal,
-        actor=g.actor,
-        actor_revision=g.profile_version,
-        definition=identity.definition,
-        artifact=identity.artifact,
-        needs=g.needs,
-        offers=g.offers,
-        need_type=g.need_type,
-        offer_type=g.offer_type,
-        objective=goal,
-        objective_revision=g.objective_revision,
-        anchor=fixture_m.anchor,
-        chat_thread=thread.id,
-        chat_title=thread.title,
-        inbox=True,
-        expires=g.expires,
-    )
+    scope = {
+        "workspace": ws,
+        "app": app,
+        "owner": g.principal,
+        "actor": g.actor,
+        "actor_revision": g.profile_version,
+        "definition": identity.definition,
+        "artifact": identity.artifact,
+        "needs": g.needs,
+        "offers": g.offers,
+        "need_type": g.need_type,
+        "offer_type": g.offer_type,
+        "objective": goal,
+        "objective_revision": g.objective_revision,
+        "anchor": fixture_m.anchor,
+        "chat_thread": thread.id,
+        "chat_title": thread.title,
+        "inbox": True,
+        "expires": g.expires,
+    }
+    if discovery:
+        scope.pop("anchor")
+        scope.update(purpose=g.purpose, discovery=g.discovery.model_dump(mode="json"))
+    if guyana:
+        scope.update(
+            purpose=purpose,
+            linked_requests=True,
+            private_operations=["reserve", "flag"],
+        )
+    if configured:
+        scope.update(
+            purpose=g.purpose,
+            relation=synergy_configured.profile(configured),
+            linked_requests=True,
+        )
     if catalog:
         scope.update(public_alias_review=vocab.MODEL, aliases=labels)
     if extra:
@@ -262,24 +335,24 @@ async def test_real_optional_provider_chat_with_explicit_review(
             private_operations=["reserve" if purpose == "workshop.v1" else "flag"],
             aliases={"HTML tutor": "HTML mentor"} if purpose == "workshop.v1" else {},
         )
-    notice = dict(
-        operation="deliver_proposal_notice_v1",
-        workspace=ws,
-        app=app,
-        slug=slug,
-        profile="staff",
-        principal=g.actor,
-        version=g.profile_version,
-        recipient=g.principal,
-        purpose=g.purpose,
-        source_tracks=[g.needs, g.offers],
-        objective=goal,
-        objective_revision=g.objective_revision,
-        retain_existence=True,
-        thread=thread.id,
-        title=thread.title,
-        expires=g.expires,
-    )
+    notice = {
+        "operation": "deliver_proposal_notice_v1",
+        "workspace": ws,
+        "app": app,
+        "slug": slug,
+        "profile": "staff",
+        "principal": g.actor,
+        "version": g.profile_version,
+        "recipient": g.principal,
+        "purpose": g.purpose,
+        "source_tracks": [g.needs, g.offers],
+        "objective": goal,
+        "objective_revision": g.objective_revision,
+        "retain_existence": True,
+        "thread": thread.id,
+        "title": thread.title,
+        "expires": g.expires,
+    }
     for file, content in (("scope.json", scope), ("notice.json", notice)):
         (scope_bundle / file).write_text(json.dumps(content))
     scope_signer = SigningKey.generate()
@@ -291,6 +364,12 @@ async def test_real_optional_provider_chat_with_explicit_review(
         "INTEGRAL_SYNERGY_SCOPE_PUBKEY",
         scope_signer.verify_key.encode(encoder=Base64Encoder).decode(),
     )
+    if watching:
+        from app.services.synergy_discovery import SOURCE_ENV
+
+        monkeypatch.setenv(
+            SOURCE_ENV, json.dumps([compute_bundle_payload(scope_bundle).hex()])
+        )
     try:
         await rehydrate_all_installed_bundles()
         from app.models.nodes import App, EntryType, Track
@@ -317,16 +396,16 @@ async def test_real_optional_provider_chat_with_explicit_review(
         ctx = ToolContext(
             user_id=g.actor, workspace_id=ws, scope="app:" + g.app, read_only=True
         )
-        assert await synergy_observer.read(g, ctx, fixture_m.anchor, "need")
+        if not discovery:
+            assert await synergy_observer.read(g, ctx, fixture_m.anchor, "need")
         assert await synergy_observer.current_goal(g, ctx)
         from app.services.permissions import get_user_node
 
         assert (await App.get(app)).owner_user_id == (
             await get_user_node(g.principal)
         ).id
-        assert all(
-            [await can_view_track(g.principal, tid) for tid in (g.needs, g.offers)]
-        )
+        for tid in (g.needs, g.offers):
+            assert await can_view_track(g.principal, tid)
         authority = native_app_notices.Authority(
             scope_bundle,
             scope_signer.verify_key.encode(encoder=Base64Encoder).decode(),
@@ -344,6 +423,62 @@ async def test_real_optional_provider_chat_with_explicit_review(
             await reviewed_shared_context(
                 {"request": fixture_m.anchor, "offer": goal, "objective": goal}, ctx
             )
+        if goals:
+            from tests.fixtures.synergy_goals import check_goals
+
+            return await check_goals(
+                c,
+                second_user_client,
+                g,
+                thread,
+                url,
+                publish_new,
+                monkeypatch,
+                _browser,
+            )
+        if delayed:
+            from tests.fixtures.synergy_delayed import verify
+
+            return await verify(
+                c,
+                second_user_client,
+                g,
+                thread,
+                url,
+                publish_new,
+                monkeypatch,
+                fixture_m.anchor,
+                discovery,
+            )
+        if memory:
+            from tests.fixtures.synergy_memory import verify
+
+            return await verify(c, g, thread, url, publish_new, monkeypatch)
+        if discovery:
+            await stories.check(
+                c,
+                second_user_client,
+                g,
+                thread,
+                url,
+                publish_new,
+                discovery,
+                monkeypatch,
+                os.getenv("SYNERGY_LIVE_SYNTHETIC")
+                == ("watch-deepseek" if watching else "purpose-deepseek"),
+                **({"exercise": (fixture_m.anchor, _browser)} if lifecycle else {}),
+            )
+            return
+        if guyana:
+            from tests.fixtures.synergy_guyana import check
+
+            await check(c, second_user_client, g, thread, url, publish_new)
+            return
+        if configured:
+            await synergy_configured.check(
+                c, second_user_client, g, thread, url, publish_new
+            )
+            return
         if extra:
             await check_actions(
                 c, second_user_client, fixture_m, goal, thread, unapproved, monkeypatch
@@ -527,6 +662,7 @@ async def _browser(ws, thread, monkeypatch, purpose="operations.v1"):
                                 "purpose": purpose,
                                 "thread": thread,
                                 "chromium": os.environ["OPTIONAL_SYNERGY_CHROMIUM"],
+                                "captures": os.getenv("OPTIONAL_SYNERGY_CAPTURES"),
                                 "email": conftest._DEFAULT_TEST_EMAIL,
                                 "password": conftest._DEFAULT_TEST_PASSWORD,
                             }

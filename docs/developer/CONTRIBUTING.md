@@ -2,6 +2,8 @@
 
 Read the root `AGENTS.md`, local module instructions, and [invariants](../INVARIANTS.md) before changing the substrate. Preserve unrelated work in a shared checkout. Keep domain semantics in App packages and hosts.
 
+For [Synergy on Integral](../product/SYNERGY.md), answer the [design questions](../product/SYNERGY.md#design-test) and identify the evidence a viewer may use. Report [deterministic and live-provider checks](synergy-guyana.md#test-ongoing-observation) separately.
+
 ## Local setup and gates
 
 Install the backend from `uv.lock` with both development and test extras. Install the frontend with `npm ci`. Configure private development settings without committing `.env` files.

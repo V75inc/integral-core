@@ -62,6 +62,8 @@ interface EntryCardProps {
   onDelete?(id: string): void;
   onEdit?(entry: Entry): void;
   showTrackChip?: boolean;
+  entryContext?: string;
+  summaryOnly?: boolean;
   /** When provided, the type pill renders as a button that calls this
    *  with the entry's type slug. Used by the Feed page to filter the
    *  list to a single entry-type without leaving the row. */
@@ -95,6 +97,8 @@ function EntryCardInner({
   onDelete,
   onEdit,
   showTrackChip = true,
+  entryContext,
+  summaryOnly = false,
   onTypeClick,
   activeTypeFilter,
   onTagClick,
@@ -198,7 +202,9 @@ function EntryCardInner({
     }
   };
 
-  const bodyPreview = entry.body || '';
+  // Keep list rows consistent without stripping fields from the record
+  // opened in the normal read/edit dialog.
+  const bodyPreview = summaryOnly ? '' : entry.body || '';
 
   const { data: entryTypes = [] } = useQuery({
     queryKey: entryTypesForTrackQueryKey(entry.track_id),
@@ -290,11 +296,11 @@ function EntryCardInner({
         storedLinkPreview.image ||
         storedLinkPreview.site_name)
   );
-  const hasSecondaryPreviewBlock =
+  const hasSecondaryPreviewBlock = !summaryOnly && (
     hasLinkPreviewBlock ||
     (Boolean(showAttachmentHero) && Boolean(heroImageUrl)) ||
     fileAttachments.length > 0 ||
-    linkChips.length > 0;
+    linkChips.length > 0);
 
   const iconForAttachment = (mimeType?: string, filename?: string) => {
     switch (getAttachmentKind({ mime_type: mimeType, filename })) {
@@ -366,7 +372,7 @@ function EntryCardInner({
     <article
       tabIndex={0}
       role="button"
-      aria-label={entry.title?.trim() || `Entry by ${authorName}`}
+      aria-label={[entry.title?.trim() || `Entry by ${authorName}`, entryContext].filter(Boolean).join(', ')}
       className={
         "relative isolate grid gap-x-[20px] py-[34px] px-3 " +
         "grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1fr)_auto] " +
@@ -408,6 +414,7 @@ function EntryCardInner({
           from the title block top). */}
       <span
         aria-hidden
+        data-entry-dot
         className="block w-2.5 h-2.5 rounded-full mt-[7px] shrink-0 transition-opacity duration-fast"
         style={{ backgroundColor: 'var(--brand-accent)' }}
       />
@@ -415,14 +422,15 @@ function EntryCardInner({
       {/* Main column — title, body, meta row. */}
       <div className="min-w-0">
         <div
+          data-entry-intro
           ref={primaryContentRef}
           className={`${hasSecondaryPreviewBlock ? 'pb-3' : isOverflowing || expanded ? 'pb-2' : ''} ${
             mayNeedClamp && !expanded ? 'max-h-[11rem] overflow-hidden' : ''
-          }`.trim()}
+          } ${!entry.title && ownerActions.length && canEdit ? 'max-sm:pr-11' : ''}`.trim()}
         >
           {entry.title ? (
             <h3
-              className={`text-[17px] font-medium tracking-[-0.012em] text-[var(--text)] leading-[1.35] mb-[5px] ${
+              className={`text-[17px] font-medium tracking-[-0.012em] text-[var(--text)] leading-[1.35] mb-[5px] ${ownerActions.length && canEdit ? 'max-sm:pr-11' : ''} ${
                 !expanded && entry.title.length > FEED_CARD_TITLE_CLAMP_CHARS
                   ? 'line-clamp-2'
                   : ''
@@ -431,14 +439,16 @@ function EntryCardInner({
               {entry.title}
             </h3>
           ) : null}
-          <EntryMetaFields
+          {entryContext && <p className="mb-2 text-sm text-[var(--text-muted)]">{entryContext}</p>}
+          {!summaryOnly && <EntryMetaFields
             fields={profileFields}
             values={(entry.custom_fields || {}) as Record<string, unknown>}
             variant="card"
             expanded={expanded}
-          />
+          />}
           {bodyPreview ? (
             <div
+              data-entry-summary
               className="text-sm text-[var(--text-muted)] leading-[1.55] max-w-[720px] min-w-0"
             >
               <MarkdownContent compact>{bodyPreview}</MarkdownContent>
@@ -795,7 +805,7 @@ function EntryCardInner({
         ) : null}
       </div>
       {canEdit && (onEdit || onDelete) ? (
-        <div className="absolute top-3 right-3 sm:hidden" onClick={e => e.stopPropagation()}>
+        <div className="absolute top-7 right-3 sm:hidden" onClick={e => e.stopPropagation()}>
           <KebabMenu portal ariaLabel="Post actions" items={ownerActions} />
         </div>
       ) : null}

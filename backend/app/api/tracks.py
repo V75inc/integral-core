@@ -149,6 +149,11 @@ async def list_tracks(
             if any(getattr(p, "id", None) == app_id for p in parents)
         ]
 
+    if target_ws and tracks and not include_nav_hidden:
+        from app.services.workspace_features import retained_inputs
+
+        omit = await retained_inputs(target_ws, user_id, app_id=app_id)
+        tracks = [t for t in tracks if t.id not in omit]
     track_ids = [t.id for t in tracks]
     page_tracks, response = await paginate_nodes_by_ids(
         Track,
@@ -213,6 +218,12 @@ async def list_tracks(
         await attach_operational_model_defaults_to_tracks_data(
             list(zip(enriched, page_tracks))
         )
+    from app.services.feed_visibility import internal_tracks
+
+    private = await internal_tracks({t.workspace_id for t in page_tracks}, app_id)
+    for row in enriched:
+        if row["id"] in private:
+            row["feed_visible"] = False
     response["tracks"] = list(enriched)
     return response
 
@@ -364,6 +375,13 @@ async def _track_payload(
     await attach_parent_app_to_track_data(track_data, track)
     await attach_operational_model_defaults_to_track_data(track_data, track)
     await attach_anchor_source_to_track_data(track_data, track)
+    from app.services.track_entry_contract import required_type
+    from app.services.workspace_features import retained_inputs
+
+    if sole_type := await required_type(track.id):
+        track_data["required_entry_type_id"] = sole_type
+    if track.id in await retained_inputs(track.workspace_id, user_id):
+        track_data["reference_only"] = True
     return track_data
 
 

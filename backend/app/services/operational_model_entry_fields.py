@@ -1183,6 +1183,9 @@ async def validate_and_materialize_entry_custom_fields(
         out.pop("_card_preview_attachment_id", None)
 
     out["_cp_index"] = build_entry_index_document(out, spec)
+    from app.services.synergy_outcomes import validate as validate_outcome
+
+    await validate_outcome(track, entry_type, out, actor_user_id, source_entry_title)
     return out, relation_refs
 
 

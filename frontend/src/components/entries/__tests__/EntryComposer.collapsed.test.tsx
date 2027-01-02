@@ -4,6 +4,7 @@
  * Asserts that the collapsed create button opens the compose dialog
  * and that the label reflects the view's default entry type.
  */
+import type { Track } from '../../../types';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
@@ -24,7 +25,11 @@ vi.mock('../EntryFormExpanded', () => ({
       tracksList: [],
       type: 'post',
       typeOptions: ['post'],
-      entryTypes: [],
+      entryTypes: (opts.track as Track | undefined)?.required_entry_type_id ? [
+        { id: 'bound-goal', name: 'Goal', form_schema: { fields: [
+          { key: 'stage', type: 'select', enum: ['Draft', 'Active', 'Paused', 'Retired'] }
+        ] } },
+      ] : [],
       composerRows: [],
       titleEnabled: true,
       bodyEnabled: true,
@@ -69,6 +74,28 @@ describe('<EntryComposer /> create button', () => {
     const button = screen.getByRole('button', { name: 'New Post' });
     expect(button).toBeInTheDocument();
     expect(button).toHaveTextContent('New Post');
+  });
+
+  it.each(['button', 'shortcut'])('seeds an editable Active status only in the native Goals form via %s', action => {
+    const goalTrack = {
+      id: 'track', required_entry_type_id: 'bound-goal',
+      app: { installed_package_slug: 'synergy-observer', source_operational_model_slug: 'synergy-observer', lifecycle_state: 'active' },
+    } as Track;
+    render(<MemoryRouter><ToastProvider><EntryComposer track={goalTrack} /></ToastProvider></MemoryRouter>);
+    if (action === 'button') fireEvent.click(screen.getByRole('button', { name: 'New Goal' }));
+    else fireEvent.keyDown(window, { key: 'n' });
+    expect(screen.getByRole('dialog')).toBeVisible();
+    expect(useEntryExpandedFormMock).toHaveBeenCalledWith(expect.objectContaining({
+      enabled: true, initialType: 'goal', initialCustomFields: { stage: 'Active' }
+    }));
+  });
+
+  it('does not preselect a status by track title', () => {
+    render(<MemoryRouter><ToastProvider><EntryComposer track={{ id: 'ordinary', title: 'Goals' } as Track} /></ToastProvider></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'New Post' }));
+    expect(useEntryExpandedFormMock).not.toHaveBeenCalledWith(expect.objectContaining({
+      initialCustomFields: { stage: 'Active' },
+    }));
   });
 
   it('clicking the button opens the create dialog', () => {

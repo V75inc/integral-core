@@ -80,7 +80,11 @@ class Authority:
                     "version": g.profile_version,
                     "recipient": g.principal,
                     "purpose": g.purpose,
-                    "source_tracks": [g.needs, g.offers],
+                    "source_tracks": (
+                        [src.track for src in g.inputs]
+                        if getattr(g, "inputs", ())
+                        else [g.needs, g.offers]
+                    ),
                     "objective": g.objective,
                     "objective_revision": g.objective_revision,
                     "retain_existence": True,
@@ -288,4 +292,21 @@ async def resolve(user, ws, tid, mid):
     proposal = await host.review(g, receipt.proposal)
     if not proposal:
         return None
-    return {"sender": sender, "reason": proposal["why"], "link": proposal["offer"]}
+    result = {"sender": sender, "reason": proposal["why"], "link": proposal["offer"]}
+    if g.discovery:
+        result.update(
+            linkLabel="Review connected entry",
+            sourceLink=proposal["request"],
+            uncertainty=proposal["uncertainty"],
+            nextDecision=proposal["nextDecision"],
+        )
+    elif g.relation:
+        result["linkLabel"] = "Review " + g.spec.right.label.lower()
+    if g.linked_requests and proposal.get("progress"):
+        result.update(
+            workspace=g.workspace,
+            progress=proposal["progress"],
+            resource=proposal["resource"],
+            available=proposal["available"],
+        )
+    return result

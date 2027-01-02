@@ -144,6 +144,9 @@ def test_non_bumping_scope_callers_are_only_fences_and_content_writes():
         "services/sharing.py",  # list access: read fence
         "services/release_admission.py",  # releases a snapshot under a read fence
         "services/event_access.py",  # notification reference check
+        "services/synergy_observer.py",  # check the current grant before saving findings
+        "services/synergy_decisions.py",  # record a review under existing authority
+        "services/synergy_progress.py",  # record follow-up state under existing authority
         "services/entry_effect_scope.py",  # entry content effects
         "services/attachment_entry_write.py",  # attachment content effects
         "services/kanban_columns.py",  # board column content

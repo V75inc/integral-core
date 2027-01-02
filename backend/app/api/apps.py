@@ -749,6 +749,18 @@ async def list_app_tracks(
         return row
 
     items = list(await asyncio.gather(*(_row(t) for t in sorted_tracks)))
+    if not include_nav_hidden and items:
+        from app.services.workspace_features import retained_inputs
+
+        omit = await retained_inputs(sp.workspace_id, user_id, app_id=app_id)
+        items = [row for row in items if row["id"] not in omit]
+    if items:
+        from app.services.feed_visibility import internal_tracks
+
+        private = await internal_tracks({sp.workspace_id}, app_id)
+        for item in items:
+            if item["id"] in private:
+                item["feed_visible"] = False
     return {"tracks": items, "total": len(items), "app_id": app_id}
 
 

@@ -4,6 +4,8 @@ import { AppSelect } from '../AppSelect';
 
 afterEach(() => {
   cleanup();
+  document.documentElement.style.removeProperty('--system-bar-h');
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -94,4 +96,17 @@ it('keeps toolbar pills compact unless explicitly made fluid', () => {
   rerender(<AppSelect {...props} fluid />);
   expect(container.firstElementChild?.classList.contains('flex-1')).toBe(true);
   expect(screen.getByRole('button').classList.contains('w-full')).toBe(true);
+});
+
+it('keeps an upward menu clear of the fixed system banner in a short window', () => {
+  document.documentElement.style.setProperty('--system-bar-h', '81px');
+  const list = openList({ top: 238, bottom: 278 }, 360);
+  expect(list.style.maxHeight).toBe('149px');
+  expect(list.style.bottom).toBe('126px');
+});
+
+it('opens below when the system banner uses most of the space above', () => {
+  document.documentElement.style.setProperty('--system-bar-h', '99px');
+  const list = openList({ top: 185, bottom: 225 }, 360);
+  expect(list.style.top).toBe('229px');
 });

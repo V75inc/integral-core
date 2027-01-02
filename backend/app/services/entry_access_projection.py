@@ -257,7 +257,13 @@ async def candidate_query(
     # Discovery is deliberately independent of parent permission. Canonical
     # binding and the live principal are checked for every selected raw window.
     if track_id:
-        return {"context.track_id": track_id}
+        from app.services.track_entry_contract import required_type
+
+        selector = {"context.track_id": track_id}
+        required = await required_type(track_id)
+        if required:
+            selector["context.type_id"] = required
+        return selector
     if workspace_id:
         context = get_default_context()
         ids = []

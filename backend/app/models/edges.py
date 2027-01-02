@@ -327,6 +327,12 @@ class REFERENCES(Edge):
     bidirectional: bool = False
 
 
+class HAS_GUARDRAIL(Edge):
+    """Outcome Entry → revision-bound Guardrail index. Grants no read access."""
+
+    bidirectional: bool = False
+
+
 class HAS_COMMENT(Edge):
     """Entry | Comment → Comment."""
 

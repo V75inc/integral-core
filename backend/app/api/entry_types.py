@@ -87,7 +87,14 @@ async def _entry_types_payload(
     else:
         entry_types = await EntryType.find()
 
-    items = [await export_node(et) for et in entry_types]
+    from app.services.track_entry_contract import restricted_types
+
+    required = await restricted_types({t.track_id for t in entry_types if t.track_id})
+    items = [
+        await export_node(et)
+        for et in entry_types
+        if required.get(et.track_id, et.id) == et.id
+    ]
     for item, et in zip(items, entry_types):
         item["key"] = _entry_type_key(et)
     return {"entry_types": items, "total": len(items)}

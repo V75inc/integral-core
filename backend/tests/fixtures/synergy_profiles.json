@@ -1,0 +1,92 @@
+{
+  "network.v1": {
+    "title": "Grow Guyana’s tech ecosystem",
+    "left": {
+      "label": "Request",
+      "plural": "requests",
+      "field": "resource_requested",
+      "context": "goal",
+      "amount": "units"
+    },
+    "right": {
+      "label": "Offer",
+      "plural": "offers",
+      "field": "resource_offered",
+      "context": "goal",
+      "amount": "units"
+    },
+    "unit": "unit",
+    "question": "Confirm availability and timing with the contributor before making plans.",
+    "markers": [
+      {
+        "label": "Web mentors",
+        "icon": "education"
+      },
+      {
+        "label": "Laptops",
+        "icon": "computer"
+      },
+      {
+        "label": "Pilot shops",
+        "icon": "work"
+      },
+      {
+        "label": "Mobile hotspots",
+        "icon": "network"
+      },
+      {
+        "label": "Pitch reviewers",
+        "icon": "presentation"
+      }
+    ]
+  },
+  "archives.v1": {
+    "title": "Connect field notes with the local archive",
+    "left": {
+      "label": "Observation",
+      "plural": "observations",
+      "field": "@body",
+      "context": "district"
+    },
+    "right": {
+      "label": "Reference",
+      "plural": "references",
+      "field": "@title",
+      "context": "collection_area"
+    },
+    "question": "Compare the two dates and locations before drawing a conclusion.",
+    "concepts": [
+      {
+        "label": "Shoreline change",
+        "left": [
+          "shifting shoreline",
+          "shoreline retreat"
+        ],
+        "right": [
+          "coastline survey",
+          "shoreline atlas"
+        ],
+        "exclude": [
+          "fiction",
+          "cancelled",
+          "no shoreline retreat"
+        ]
+      },
+      {
+        "label": "Wetland habitat",
+        "left": [
+          "marsh birds"
+        ],
+        "right": [
+          "wetland census"
+        ]
+      }
+    ],
+    "markers": [
+      {
+        "label": "Shoreline change",
+        "icon": "document"
+      }
+    ]
+  }
+}

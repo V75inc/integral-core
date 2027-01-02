@@ -6,6 +6,69 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Scan Synergy insights in the Field’s List view. Expand evidence for a
+  result, search across cited excerpts or open its connection on the map.
+  Returning from a source restores the expanded list and reading position.
+
+- Read Synergy insights on the entries they cite. Expand the Outcome and
+  paired excerpts, open the connection in the Field and return to the same
+  reading position. The Field and entry share one evidence layout with
+  each excerpt under its source. Insight text in an entry matches the
+  surrounding body text. The Outcome has more space below the map and
+  the entry controls, including on narrow screens.
+
+- Set up a private Outcomes Track in Synergy. Choose Context and Guardrails
+  for each Outcome. Active Outcomes get independent reviews when discovery
+  is authorized. Editing or pausing an Outcome invalidates work for its old
+  revision. Earlier signed installations retain their original scope.
+
+- See parallel Outcomes on one Field. A shared source appears once on the
+  map. Inspect why a connection matters, what could contradict it and which
+  original entries support it. Configuration records stay out of the Feed.
+
+- Let the resident assistant recall current and earlier findings. Recheck
+  the sources and permissions on every read. Looking up a finding does
+  not start another model review.
+
+- Follow the post under the pointer in Hybrid, even when all posts fit
+  on screen. Scrolling away from the feed uses the reading midpoint.
+  Keep the Field in sync as connections appear or are withdrawn.
+
+- Restore Synergy connections when access returns to unchanged sources.
+  Keep old Chat links unavailable after edits or deletion and discard late
+  notice responses that arrive after an access denial.
+
+- Let owners authorize selected Synergy sources once for ongoing DeepSeek
+  discovery. The worker checks for new or edited entries without a prompt,
+  rechecks access on each review and respects the configured budget.
+  Existing approvals for individual excerpts keep their original scope.
+
+- Let a workspace owner give Synergy a purpose in ordinary language. The
+  optional DeepSeek mode discovers connections in approved text without
+  domain matching rules, checks supporting excerpts and returns private
+  suggestions through the existing Field and selected notice channel.
+
+- Configure Synergy relationships through a signed workspace definition.
+  Field and Chat use the configured labels. The same authorized observer
+  connects measured requests and offers or qualitative observations and
+  references. Existing signed presets remain compatible.
+
+- Optionally discover typed needs connected to a reviewed resource goal.
+  The Field shows open needs beside matched offers. Owners can revise a
+  private target, coordinate or record an observation from Chat or the
+  Field. The signed test suite includes a fictional Guyana ecosystem.
+
+- Choose Feed, Hybrid or Field on the existing workspace Feed when Synergy
+  is active. Hybrid places entries on the left and the linked Field on the
+  right. The Field scrolls independently and shows authorized suggestions
+  without duplicating activity or changing notifications. A reading indicator
+  follows the active entry’s title and first row of details.
+
+- Open the interactive Field from Synergy Home. Inspect current suggestions
+  on a map or in a list, follow permitted sources and return to the existing
+  Chat conversation. The workspace overview no longer shows suggestions.
+  Refresh the App and Track lists after a workspace switch.
+
 - Allow a signed, suggestion-only Synergy installation to check named public
   synonyms with DeepSeek through a separately authorized Ollama session.
   Updated the frontend js-yaml and ws locks for security advisories.

@@ -1,3 +1,5 @@
+import { entryTypeSlug } from './entryFormCustomFields';
+import { isNativeGoalTrack } from '../workspace/nativeGoalList';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
@@ -102,6 +104,8 @@ export function EntryComposeModal({
   });
 
   const { composerInviteText: _invite, composerActionLabel: _action, ...formViewProps } = form;
+  const requiredId = track?.required_entry_type_id;
+  const requiredType = requiredId && form.entryTypes.find(t => t.id === requiredId);
   const composeExtraSection = (
     <EntryContributionSlot
       ref={contributionApiRef}
@@ -162,16 +166,19 @@ export function EntryComposeModal({
         </IconButton>
       }
     >
-      <EntryFormExpandedView
+      {requiredId && form.checkTypeId !== requiredId ? (
+        <p role="status">Waiting for the required form…</p>
+      ) : <EntryFormExpandedView
         {...formViewProps}
         composeExtraSection={composeExtraSection}
         titleInputRef={titleInputRef}
         focusTitleOnMount
-        primaryLabel={primaryLabel}
-        primaryIcon={<Send size={13} strokeWidth={LINE_ICON_STROKE} />}
+        typeLocked={Boolean(requiredId)}
+        primaryLabel={requiredType ? `Create ${requiredType.name.toLowerCase()}` : primaryLabel}
+        primaryIcon={requiredId ? undefined : <Send size={13} strokeWidth={LINE_ICON_STROKE} />}
         onPrimary={() => void form.handleSubmitCreate()}
         onCancel={onClose}
-      />
+      />}
     </Modal>
   );
 }
@@ -208,7 +215,9 @@ export function EntryComposer({
     viewDefaultEntryTypeKey,
     showToast
   });
-  const actionLabel = profilePreview.composerActionLabel;
+  const required = track?.required_entry_type_id;
+  const requiredType = required && profilePreview.entryTypes.find(t => t.id === required);
+  const actionLabel = requiredType ? `New ${requiredType.name}` : profilePreview.composerActionLabel;
   const preloadContribution = resolveEntryContribution(profilePreview.entryTypeFormSchema, 'entry_compose');
   const preloadKey = preloadContribution?.component_key;
   const preloadApp = profilePreview.appId;
@@ -233,13 +242,22 @@ export function EntryComposer({
   );
   const [wizardOpen, setWizardOpen] = useState(false);
 
+  // Seed only the visible status of a new, bound Goal. The owner can
+  // still choose Draft before saving. Edits and other Track types retain
+  // their own values. Only the worker can admit a goal for discovery.
+  const defaultActive = isNativeGoalTrack(track, profilePreview.entryTypes);
   const openComposeModal = useCallback(() => {
+    if (required && !requiredType) return;
     flushSync(() => {
-      setComposeSeed({});
+      // Bind the type before hydration so the generic initial post form
+      // cannot consume the seed while the required schema is loading.
+      setComposeSeed(defaultActive && requiredType
+        ? { type: entryTypeSlug(requiredType), custom_fields: { stage: 'Active' } }
+        : {});
       setModalSession(s => s + 1);
       setModalOpen(true);
     });
-  }, []);
+  }, [defaultActive, required, requiredType]);
 
   const closeComposeModal = () => {
     setModalOpen(false);
@@ -318,6 +336,7 @@ export function EntryComposer({
             variant="outline"
             size="sm"
             icon={<Plus size={14} strokeWidth={LINE_ICON_STROKE} />}
+            disabled={Boolean(required && !requiredType)}
             onClick={wizardEntryType ? () => setWizardOpen(true) : openComposeModal}
             aria-label={actionLabel}
             title={`${actionLabel} (N)`}

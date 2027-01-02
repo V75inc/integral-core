@@ -331,7 +331,8 @@ export function useEntryExpandedForm(
   const [fieldOwner, setFieldOwner] = useState<{scope: string; owner: 'app' | 'host'}>();
   const [typeUserTouched, setTypeUserTouched] = useState(false);
   const [selectedTrackId, setSelectedTrackId] = useState(
-    track?.id || initialEntry?.track_id || ''
+    track?.id || initialEntry?.track_id ||
+      (mode === 'create' && needsTrackPicker && tracksList.length === 1 ? tracksList[0].id : '')
   );
   const [loading, setLoading] = useState(false);
   const [typeOptions, setTypeOptions] = useState<string[]>(() => [
@@ -648,15 +649,16 @@ export function useEntryExpandedForm(
   const allowUrlReference = attachmentsBase.allow_url_reference !== false;
   const attachmentsHelp = attachmentsBase.help || '';
 
+  const outcomeForm = selectedType?.form_schema?.fields?.some(f => f.id === 'synergy-synergy_context' && f.key === 'synergy_context');
   const effectiveTitlePlaceholder = useMemo(
     () =>
       buildBaseSlotPlaceholder({
         label: String(titleBase.label || ''),
-        placeholder: String(titleBase.placeholder || ''),
+        placeholder: String(titleBase.placeholder || (outcomeForm ? 'Describe the change you want' : '')),
         canonicalLabel: CANONICAL_TITLE_LABEL,
         slot: 'title'
       }),
-    [titleBase.label, titleBase.placeholder]
+    [titleBase.label, titleBase.placeholder, outcomeForm]
   );
 
   const effectiveBodyPlaceholder = useMemo(
@@ -1878,6 +1880,41 @@ export function EntryFormExpandedView({
   const isWiki = layout === 'wiki';
   const bodyTextareaRef = useRef<HTMLTextAreaElement>(null);
 
+  // Native locked forms keep their primary action anchored. The browser's
+  // default focus scroll includes the space beneath that sticky footer.
+  // Restrict the correction to this dialog's own scrolling body.
+  const actionRow = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const footer = actionRow.current;
+    const form = footer?.parentElement;
+    const body = form?.parentElement;
+    if (!typeLocked || isWiki || !footer || !form || !body) return;
+    let frame = 0;
+    const reveal = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const field = document.activeElement;
+        if (!(field instanceof HTMLElement) || !form.contains(field) || footer.contains(field)) return;
+        const rect = field.getBoundingClientRect();
+        const top = body.getBoundingClientRect().top + 4;
+        const bottom = footer.getBoundingClientRect().top - 4;
+        if (bottom <= top) return;
+        if (rect.top < top || rect.height > bottom - top) body.scrollTop += rect.top - top;
+        else if (rect.bottom > bottom) body.scrollTop += rect.bottom - bottom;
+      });
+    };
+    form.addEventListener('focusin', reveal);
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(reveal);
+    observer?.observe(body);
+    observer?.observe(footer);
+    reveal();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      form.removeEventListener('focusin', reveal);
+    };
+  }, [typeLocked, isWiki, hideActions]);
+
   useLayoutEffect(() => {
     if (!focusTitleOnMount) return;
     const el = titleInputRef?.current;
@@ -2196,10 +2233,13 @@ export function EntryFormExpandedView({
       {!writeCheck.ok && writeCheck.message ? <WriteCheckNotice message={writeCheck.message} /> : null}
       {!hideActions ? (
         <div
+          ref={actionRow}
           className={
             isWiki
               ? 'flex flex-col gap-2 pt-2 border-t border-[var(--panel-border)] sm:flex-row sm:items-center sm:justify-between'
-              : 'flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:items-center sm:justify-end'
+              : typeLocked
+                ? 'sticky bottom-0 z-10 -mx-5 flex justify-end border-t border-[var(--panel-border)] bg-[var(--panel)] px-5 py-3'
+                : 'flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:items-center sm:justify-end'
           }
         >
           {isWiki && statusSlot ? (
@@ -2207,7 +2247,7 @@ export function EntryFormExpandedView({
           ) : null}
           <div
             className={
-              isWiki
+              isWiki || typeLocked
                 ? 'flex flex-row items-center justify-end gap-2'
                 : 'flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end w-full sm:w-auto'
             }
@@ -2217,7 +2257,7 @@ export function EntryFormExpandedView({
                 variant="ghost"
                 size="sm"
                 onClick={onCancel}
-                className="w-full sm:w-auto"
+                className={typeLocked ? 'min-h-11 sm:min-h-0 whitespace-nowrap' : 'w-full sm:w-auto'}
               >
                 Cancel
               </Button>
@@ -2235,7 +2275,7 @@ export function EntryFormExpandedView({
               disabled={!writeCheck.ok && !writeCheck.pending}
               title={!writeCheck.ok && writeCheck.message ? writeCheck.message : undefined}
               onClick={() => void onPrimary()}
-              className="w-full sm:w-auto"
+              className={typeLocked ? 'min-h-11 sm:min-h-0 whitespace-nowrap' : 'w-full sm:w-auto'}
             >
               {primaryLabel}
             </Button>

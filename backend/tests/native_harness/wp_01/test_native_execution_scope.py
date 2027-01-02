@@ -83,6 +83,7 @@ def test_execution_scope_has_json_schema_and_round_trips() -> None:
         "connection_audience",
         "public_web_chat_metering",
     }
+    assert "public_web_chat_metering" not in encoded
     assert "connection_scope_key" not in encoded
     assert "connection_audience" not in encoded
     assert "public_web_chat_metering" not in encoded

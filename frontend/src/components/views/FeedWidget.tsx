@@ -15,9 +15,13 @@ function FeedWidgetInner({
   emptyState,
   track,
   publicPermissions,
-  publicToken
+  publicToken,
+  viewContext,
+  feedRows,
 }: ViewWidgetProps) {
-  if (isLoading && entries.length === 0) {
+  const privateRows = viewContext === 'track-list' && !publicToken && !publicPermissions ? feedRows : undefined;
+  const leading = privateRows?.leading;
+  if (isLoading && entries.length === 0 && !leading) {
     return (
       <div className="space-y-4">
         {[1, 2, 3].map(i => (
@@ -27,7 +31,7 @@ function FeedWidgetInner({
     );
   }
 
-  if (entries.length === 0) {
+  if (entries.length === 0 && !leading) {
     // Public visitors may have no compose affordance at all (create_entries
     // off) — telling them to "create your first entry above" points at
     // nothing. Keep the call-to-action for members / creators only.
@@ -55,11 +59,16 @@ function FeedWidgetInner({
   return (
     <>
       <div className="space-y-4">
+        {leading}
         {entries.map(entry => (
           <div key={entry.id} className="cv-auto">
             <EntryCard
               entry={entry}
               showTrackChip={false}
+              entryContext={privateRows?.goalSummary
+                ? String(entry.custom_fields?.stage || 'No status')
+                : privateRows?.entryContext}
+              summaryOnly={privateRows?.goalSummary}
               track={track}
               onOpen={onEntryOpen}
               onDelete={onEntryDelete}

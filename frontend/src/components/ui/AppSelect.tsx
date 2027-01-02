@@ -107,7 +107,10 @@ export function AppSelect({
     const r = el.getBoundingClientRect();
     const pad = 8;
     const below = window.innerHeight - r.bottom - pad;
-    const above = r.top - pad;
+    // The persistent system bar sits above the listbox portal. Exclude
+    // that covered part of the viewport from both placement and height.
+    const systemBar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--system-bar-h')) || 0;
+    const above = r.top - pad - Math.max(0, systemBar);
     // Open upward when there isn't room below (and more room above) so the list
     // never runs off the bottom of the viewport.
     const placement: 'up' | 'down' =

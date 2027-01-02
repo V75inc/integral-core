@@ -1,0 +1,82 @@
+.insight-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+.insight-tools > :last-child { color: var(--sky); }
+.insight-tools :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+.insight-tools button[aria-expanded] { color: var(--text-muted); }
+.insight-tools button[aria-expanded]:is(:hover,:focus-visible,[aria-expanded=true]) { color: var(--text); }
+.insight-tools button[aria-expanded=true] svg { transform: rotate(180deg); }
+.insight-tools :is(a, button:last-child):hover > span {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .insight-tools button[aria-expanded] svg { transition: transform .16s ease; }
+}
+
+.insight-outcome {
+  display: grid;
+  align-items: start;
+  grid-template-columns: auto minmax(0,1fr);
+  gap: .625rem;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.insight-outcome > svg { color: var(--sky); margin-top: .1rem; }
+.insight-outcome > span:last-child > span { display: block; }
+.insight-outcome > span:last-child > span + span { margin-top: .15rem; }
+.insight-sources a:is(:hover,:focus-visible) > span {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.insight-sources li:has(.sf-chosen)::before {
+  outline: 1px solid var(--sky);
+  outline-offset: 2px;
+}
+.insight-sources .sf-chosen > span { font-weight: 600; }
+.insight-sources { padding: 0; margin: 0; list-style: none; }
+.insight-sources li { position: relative; padding-inline-start: 1.625rem; }
+.insight-sources li:not(:last-child) { padding-block-end: .875rem; }
+.insight-sources li::before {
+  content: "";
+  position: absolute;
+  top: .425rem;
+  inset-inline-start: .25rem;
+  width: .5rem;
+  height: .5rem;
+  border-radius: 50%;
+  border: 1.5px solid var(--sky);
+}
+.insight-sources li:last-child::before { background: var(--sky); }
+.insight-sources li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-block: .925rem -.425rem;
+  inset-inline-start: calc(.5rem - .5px);
+  border-inline-start: 1px solid color-mix(in srgb, var(--sky) 34%, transparent);
+}
+.insight-sources a {
+  color: var(--sky);
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  align-content: start;
+  min-height: 44px;
+  width: fit-content;
+  max-width: 100%;
+}
+.insight-sources a svg { display: inline; margin-inline-start: .25em; vertical-align: -.15em; }
+.insight-sources blockquote {
+  margin: .1875rem 0 0;
+  line-height: 1.5;
+  white-space: pre-line;
+}

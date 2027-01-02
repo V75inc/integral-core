@@ -15,8 +15,9 @@ from app.api.errors import (
 )
 from app.models.nodes import App
 from app.modules.synergy import Policy, choose_channel
+from app.modules.synergy_discovery import BROAD_PURPOSE, SourceDiscovery
 from app.services import native_app_notices as notices
-from app.services import synergy_decisions
+from app.services import synergy_decisions, synergy_discovery, synergy_goals
 from app.services import workspace_feature_lifecycle as feature_lifecycle
 from app.services.app_lifecycle import update_app_settings
 from app.services.authorization_scope import authorization_scope
@@ -39,6 +40,7 @@ class Activation(Object):
     installed: str
     binding: list[str]
     reviewed_policy: dict | None = None
+    goal_ref: dict | None = None
 
 
 async def valid_actor(g):
@@ -56,7 +58,7 @@ async def valid_actor(g):
 
 
 class Workspace:
-    """One bounded source pair and one explicit principal, provisioned by the operator."""
+    """One scoped installation. The signed input ceiling is independent of its records."""
 
     def __init__(
         self,
@@ -90,6 +92,30 @@ class Workspace:
         self.bound = None
         self.lock = asyncio.Lock()
 
+    @property
+    def managed_catalog(self):
+        if self.admission and isinstance(self.template.discovery, SourceDiscovery):
+            return self.template.app
+        return None
+
+    @property
+    def navigation_app_id(self):
+        return self.template.app
+
+    async def navigation_sources(self, user):
+        """Only the reviewed installation can classify its own inputs."""
+        g = self.template
+        if (
+            user != g.principal
+            or not self.admission
+            or not isinstance(g.discovery, SourceDiscovery)
+            or getattr(g, "inputs", ())
+            or not self.reviewed_inputs
+            or not await self.reviewed_inputs()
+        ):
+            return frozenset()
+        return await synergy_goals.source_tracks(g)
+
     def scope(self):
         """Bind the current installation, purpose, source types and operation ceiling."""
         g = self.template
@@ -110,6 +136,12 @@ class Workspace:
             g.notice.digest if g.notice else "",
             str(g.existence_allowed),
             *sorted(g.operations),
+            *(
+                ("context-v2", *(item.app for item in g.inputs))
+                if getattr(g, "inputs", ())
+                else ()
+            ),
+            *(("linked-requests-v1", *g.anchors) if g.linked_requests else ()),
             *(
                 (
                     "optional-provider-v1",
@@ -178,10 +210,25 @@ class Workspace:
             receipt = await Activation.get(rid)
             if not (
                 receipt
+                and (
+                    (receipt.goal_ref is None and g.focus_goal is None)
+                    or (
+                        g.focus_goal is not None
+                        and await synergy_goals.resolve(g, receipt.goal_ref)
+                        == g.focus_goal
+                    )
+                )
                 and receipt.workspace == g.workspace
                 and receipt.installed == g.app
                 and receipt.binding == self.scope()
-                and receipt.reviewed_policy == g.policy.model_dump()
+                and receipt.reviewed_policy is not None
+                and {
+                    "intent": "",
+                    "cloud_review": False,
+                    "watch_sources": False,
+                    **receipt.reviewed_policy,
+                }
+                == g.policy.model_dump()
                 and receipt.reviewer == g.principal == g.recipient
                 and receipt.actor == g.actor
                 and receipt.revision == g.profile_version
@@ -208,6 +255,7 @@ class Workspace:
         if (
             not policy.enabled
             or policy.purpose != g.purpose
+            or not synergy_discovery.compatible(g, policy)
             or not await valid_actor(g)
         ):
             return
@@ -222,7 +270,21 @@ class Workspace:
             or receipt.actor != g.actor
             or receipt.revision != g.profile_version
             or receipt.expires <= time.time()
+            or (getattr(g, "workspace_purpose", False) and receipt.goal_ref is not None)
+            or (
+                getattr(g, "inputs", ())
+                and not getattr(g, "workspace_purpose", False)
+                and receipt.goal_ref
+                != {"id": g.objective, "version": g.objective_revision}
+            )
         ):
+            return
+        focus = (
+            await synergy_goals.resolve(g, receipt.goal_ref)
+            if receipt.goal_ref
+            else None
+        )
+        if receipt.goal_ref and not focus:
             return
         channels = {"inbox"} if g.existence_allowed and self.inbox_allowed else set()
         if policy.chat:
@@ -239,6 +301,7 @@ class Workspace:
                 route, "field"
             ),
             recipient=receipt.reviewer,
+            focus_goal=focus,
             authority_check=self._current_optional_review if self.admission else None,
         )
         if self.admission and not await self._current_optional_review(self.bound):
@@ -254,19 +317,36 @@ class Workspace:
         """Admit only an exact policy version. An administrator can stop a stale binding."""
         g = self.template
         async with self.lock:
+            if update is not None and "progress" in update:
+                from app.services.synergy_progress import record
+
+                return await record(self, user, update)
             if update is not None and "decision" in update:
                 return await synergy_decisions.decide(self, user, update)
+            if update is not None and "setup" in update:
+                await synergy_goals.provision(self, user, update)
+                update = None
             app = await self._app()
             if update is not None:
-                if set(update) not in (
+                if set(update).difference({"goal"}) not in (
                     {"version", "policy"},
                     {"version", "policy", "consent"},
                 ):
                     raise BadRequestError(message="Unexpected configuration")
                 try:
                     policy = Policy.model_validate(update["policy"])
+                    # Only an explicitly empty choice selects the default. Omitted
+                    # intent cannot silently broaden an existing approval.
+                    if (
+                        g.discovery
+                        and not policy.goal_track
+                        and not policy.intent
+                        and "intent" in policy.model_fields_set
+                    ):
+                        policy = policy.model_copy(update={"intent": BROAD_PURPOSE})
                     if (
                         policy.purpose != g.purpose
+                        or not synergy_discovery.compatible(g, policy)
                         or (
                             policy.chat
                             and (
@@ -289,6 +369,13 @@ class Workspace:
                     if update["version"] != app.updated_at:
                         raise ResourceConflictError(
                             message="Settings changed. Reopen this workspace."
+                        )
+                    prior_track = ((app.settings or {}).get("policy") or {}).get(
+                        "goal_track"
+                    )
+                    if prior_track and policy.goal_track != prior_track:
+                        raise BadRequestError(
+                            message="Use the Goals track to change outcomes"
                         )
                     if await can_access_workspace(user, g.workspace) not in (
                         "owner",
@@ -335,6 +422,15 @@ class Workspace:
                         raise InsufficientPermissionsError(
                             message="No authorized conversation"
                         )
+                    previous = await synergy_decisions.fresh(
+                        Activation,
+                        self.observer._identifier(
+                            Activation, g.workspace, g.app, app.updated_at
+                        ),
+                    )
+                    goal_ref = await synergy_goals.approve(
+                        self, policy, update, previous and previous.goal_ref
+                    )
                     self.stop()
                     result = await update_app_settings(
                         app_id=g.app,
@@ -361,6 +457,7 @@ class Workspace:
                             revision=g.profile_version,
                             expires=g.expires,
                             binding=self.scope(),
+                            goal_ref=goal_ref,
                             reviewed_policy=(
                                 policy.model_dump() if self.admission else None
                             ),
@@ -377,7 +474,35 @@ class Workspace:
                 if profile
                 else {}
             )
+            record_options = {}
+            if (
+                self.admission
+                and isinstance(g.discovery, SourceDiscovery)
+                and not getattr(g, "workspace_purpose", False)
+                and user == g.principal
+            ):
+                receipt = await synergy_decisions.fresh(
+                    Activation,
+                    self.observer._identifier(
+                        Activation, g.workspace, g.app, app.updated_at
+                    ),
+                )
+                pin = (
+                    {"id": g.objective, "version": g.objective_revision}
+                    if getattr(g, "inputs", ())
+                    else receipt and receipt.goal_ref
+                )
+                record_options["records"] = await synergy_goals.options(g, pin)
+                if getattr(g, "inputs", ()):
+                    selected = record_options["records"].get("selected")
+                    record_options["records"]["bound"] = True
+                    record_options["records"]["choices"] = [
+                        row
+                        for row in record_options["records"]["choices"]
+                        if row["id"] == selected
+                    ]
             return {
+                **record_options,
                 "policy": policy.model_dump(),
                 "version": app.updated_at,
                 "owner": user == g.principal,
@@ -385,6 +510,22 @@ class Workspace:
                     {"title": g.notice.title, "consent": g.notice.digest}
                     if user == g.principal and g.notice and g.notice.valid(g)
                     else None
+                ),
+                "linkedRequests": g.linked_requests,
+                "labels": (
+                    synergy_discovery.labels() if g.discovery else g.spec.display()
+                ),
+                **(
+                    {
+                        "discovery": {
+                            "model": g.discovery.model,
+                            "defaultIntent": BROAD_PURPOSE,
+                            "calls": g.discovery.calls,
+                            **(await synergy_discovery.settings(g, user)),
+                        }
+                    }
+                    if g.discovery
+                    else {}
                 ),
                 "running": running,
                 "status": status,
@@ -405,6 +546,18 @@ class Workspace:
         g = self.bound
         if not g or not await self.observer.active(g):
             return {"enabled": False}
+        if g.discovery:
+            data = await synergy_discovery.landscape(g, user)
+            if self.bound != g or not await self.observer.active(g):
+                return {"enabled": False}
+            return {"enabled": True, **data}
+        if g.linked_requests:
+            from app.services.synergy_progress import landscape
+
+            context = await landscape(g, user)
+            if self.bound != g or not await self.observer.active(g):
+                return {"enabled": False}
+            return {"enabled": True, **context}
         items = []
         for anchor in g.anchors or (self.anchor,):
             item = await self.observer.view(g, anchor, user, include_chat=True)
@@ -420,6 +573,20 @@ class Workspace:
         """A historical reference may never switch to a different suggestion."""
         if self.bound != g or not await self.observer.active(g):
             return None
+        if g.discovery:
+            return await synergy_discovery.landscape(g, g.recipient, expected=proposal)
+        if g.linked_requests:
+            row = await self.observer.SynergyProposal.get(proposal)
+            if (
+                not row
+                or row.workspace_id != g.workspace
+                or row.app_id != g.app
+                or row.epoch != g.epoch
+            ):
+                return None
+            return await self.observer.view(
+                g, row.anchor_id, g.recipient, expected=proposal
+            )
         for anchor in g.anchors or (self.anchor,):
             item = await self.observer.view(g, anchor, g.recipient, expected=proposal)
             if item:

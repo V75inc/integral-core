@@ -1,3 +1,8 @@
+import { AppSelect } from '../components/ui/AppSelect';
+import { isNativeGoalTrack, goalListStatus, goalListCount, goalStatusOptions } from '../components/workspace/nativeGoalList';
+import { useCurrentGoals } from '../components/workspace/useCurrentGoals';
+import { goalFeedRows, goalNoteFilter } from '../components/workspace/goalFeed';
+import { ActiveGoals, ManageGoals } from '../components/workspace/ActiveGoals';
 import { useRecordNavigation } from '../hooks/useRecordNavigation';
 import { browserFilteredCount } from '../components/tracks/detail/browserFilteredCount';
 import { useDeployment } from '../hooks/useDeployment';
@@ -14,7 +19,8 @@ import {
   useRef,
   type CSSProperties,
 } from 'react';
-import { useParams, Link, useNavigate, useSearchParams, Navigate } from 'react-router-dom';
+import { fromField } from '../components/workspace/fieldJourney';
+import { useLocation, useParams, Link, useNavigate, useSearchParams, Navigate } from 'react-router-dom';
 import {
   Sparkles,
 } from 'lucide-react';
@@ -125,6 +131,7 @@ export function TrackDetailPage() {
   const { collaboration } = useDeployment();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const route = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const entryIdFromQuery = searchParams.get('entry')?.trim() || '';
   const requestedViewId = searchParams.get('view_id')?.trim() || '';
@@ -255,6 +262,10 @@ export function TrackDetailPage() {
     // result must not recreate the sheet after its URL has been cleared.
     deeplinkReqIdRef.current += 1;
     setEntryModal(null);
+    if (fromField(route.state?.fieldReturn, route.pathname+route.search)) {
+      navigate(-1);
+      return;
+    }
     setSearchParams(
       prev => {
         const n = new URLSearchParams(prev);
@@ -266,7 +277,7 @@ export function TrackDetailPage() {
       },
       { replace: true }
     );
-  }, [setSearchParams]);
+  }, [setSearchParams, navigate, route]);
 
   const openEntryModal = useCallback(
     (
@@ -559,10 +570,33 @@ export function TrackDetailPage() {
 
   // Dashboard drill-down filters and the user's field filters go to the server together. The view is sent too, so
   // its entry types and its own filters keep applying.
-  const requestFilters = useMemo(
-    () => [...(dashboardFilters ?? []), ...toRequestFilters(fieldFilters)].slice(0, MAX_FIELD_FILTERS),
-    [dashboardFilters, fieldFilters],
-  );
+  const nativeGoals = Boolean(id && trackDetailQuery.data?.track.id === id &&
+    isNativeGoalTrack(trackDetailQuery.data?.track, trackDetailQuery.data?.entry_types ?? []));
+  const nativeGoalFeed = nativeGoals && activeView?.type === 'feed' && searchParams.get('as') !== 'settings';
+  // Preserve explicit saved views, drill-downs and status filters. The default
+  // Goals feed follows the Field's creation order, with status applied before
+  // pagination. This is a display filter only, never authority for discovery.
+  const useGoalScope = nativeGoalFeed && !dashboardFilters &&
+    !(activeView.config?.filters as unknown[] | undefined)?.length &&
+    !fieldFilters.some(f => f.field === 'custom_fields.stage' || f.field === 'stage') &&
+    fieldFilters.length < MAX_FIELD_FILTERS;
+  const goalScopeStatus = useGoalScope ? goalListStatus(searchParams.get('outcome_status') ?? searchParams.get('goal_status')) : 'All';
+  const chooseGoalStatus = useCallback((value: string) => {
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev);
+      next.delete('goal_status');
+      if (value === 'Active') next.delete('outcome_status');
+      else next.set('outcome_status', value);
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+  const requestFilters = useMemo(() => {
+    const filters = [...(dashboardFilters ?? []), ...toRequestFilters(fieldFilters)];
+    if (goalScopeStatus !== 'All') {
+      filters.push({ field: 'custom_fields.stage', op: 'eq', value: goalScopeStatus });
+    }
+    return filters.slice(0, MAX_FIELD_FILTERS);
+  }, [dashboardFilters, fieldFilters, goalScopeStatus]);
   const pagedMode = activeView?.type === 'table';
   // What the list holds, remembered while paging so each page does not count it again.
   const [totalMemo, setTotalMemo] = useState<{
@@ -571,7 +605,9 @@ export function TrackDetailPage() {
     updatedAt: number;
   } | null>(null);
   const sortParam = sort ? `${sort.dir === 'desc' ? '-' : ''}${sort.path || sort.field}` : '';
+  const fieldOrder = useGoalScope && !(activeView.config?.sort as unknown[] | undefined)?.length;
   const entryFilters = {
+    ...(fieldOrder ? { sort: 'created_at' } : {}),
     ...(requestFilters.length ? { dashboard_filters: JSON.stringify(requestFilters) } : {}),
     ...(activeView?.id ? { view_id: activeView.id } : {}),
     ...(pagedMode && sortParam ? { sort: sortParam } : {}),
@@ -580,7 +616,8 @@ export function TrackDetailPage() {
     ? `${JSON.stringify(requestFilters)}|${activeView?.id ?? ''}`
     : activeView?.id;
   // A page, its size and the order are part of the key: each page is its own cached read.
-  const entryFilterKey = pagedMode ? `${baseFilterKey ?? ''}|${sortParam}|p${page}x${pageSize}` : baseFilterKey;
+  const entryFilterKey = pagedMode ? `${baseFilterKey ?? ''}|${sortParam}|p${page}x${pageSize}`
+    : fieldOrder ? `${baseFilterKey ?? ''}|created_at` : baseFilterKey;
   const totalKey = `${id}|${baseFilterKey ?? ''}`;
   const savedTotal = totalMemo?.key === totalKey ? totalMemo : undefined;
   const knownTotal = savedTotal?.total;
@@ -673,7 +710,7 @@ export function TrackDetailPage() {
     (activeView?.config as { filters?: unknown[] } | undefined)?.filters?.length);
   const { data: trackTotal } = useQuery({
     queryKey: ['track', id, 'entries-total', 'whole-track'],
-    enabled: Boolean(id && narrowed && firstEntryPage
+    enabled: Boolean(id && !nativeGoalFeed && narrowed && firstEntryPage
       && (!detailTrackWorkspaceId || scope?.workspaceId === detailTrackWorkspaceId)),
     queryFn: () => tracksApi.getEntriesTotal(id!, {}),
     retry: false,
@@ -767,8 +804,23 @@ export function TrackDetailPage() {
   /** Pages view (`view_type` alias: `wiki`). */
   const isPagesView = activeView?.type === 'wiki';
 
-  const semanticMode =
-    retrievalMode === 'semantic' || retrievalMode === 'hybrid' || retrievalMode === 'lexical';
+  const purposeStatus = useCurrentGoals(nativeGoals ? null : track, detailTrackWorkspaceId ?? '', user?.id);
+  // Old signed workspaces can still have inline settings. In a native Goals
+  // track, creation, counts, record editing and navigation are Integral's.
+  const goalStatus = purposeStatus?.policy.goal_track || purposeStatus?.discovery?.nativeGoalTrack
+    ? undefined : purposeStatus;
+  const isGoalFeed = nativeGoalFeed || Boolean(purposeStatus && track?.id === id && scope?.workspaceId === detailTrackWorkspaceId &&
+    activeView?.type === 'feed' && searchParams.get('as') !== 'settings');
+  // The policy is private and not in the retrieval index. Keep its search
+  // text local even if permissions expire while a user is typing.
+  const goalScope = JSON.stringify([scope?.workspaceId, user?.id, id]);
+  const [localQuery, setLocalQuery] = useState<{ scope: string; value: string }>();
+  const goalSearch = isGoalFeed && showSearchAndFilters && localQuery?.scope === goalScope
+    ? localQuery.value : '';
+  const setGoalSearch = (value: string) => setLocalQuery({ scope: goalScope, value });
+  const semanticMode = !isGoalFeed && (
+    retrievalMode === 'semantic' || retrievalMode === 'hybrid' || retrievalMode === 'lexical'
+  );
   const retrievalIdOrder = useMemo(
     () => retrievalResults.map(r => r.entry_id),
     [retrievalResults]
@@ -992,18 +1044,25 @@ export function TrackDetailPage() {
       const allowed = new Set(viewTypeKeys.map(k => k.toLowerCase().trim()));
       list = list.filter(e => allowed.has((e.type || '').toLowerCase().trim()));
     }
+    // Also exclude stale cached rows while a managed Track refreshes.
+    if (track?.required_entry_type_id) {
+      list = list.filter(e => e.type_id === track.required_entry_type_id);
+    }
+    if (goalScopeStatus !== 'All') list = list.filter(e => e.custom_fields?.stage === goalScopeStatus);
+    if (isGoalFeed && goalSearch.trim()) list = list.filter(goalNoteFilter(goalSearch));
     return entriesMatchingTags(list, isPagesView ? [] : filterTags);
   }, [
     allEntries,
     filterTags,
     isPagesView,
     filterType,
-    trackSearch,
+    isGoalFeed,
+    goalScopeStatus,
+    track?.required_entry_type_id,
+    goalSearch,
     retrievalQuery,
     semanticMode,
-    retrievalError,
     retrievalIdOrder,
-    retrievalResults.length,
     activeView?.entry_type_keys,
     dashboardFilters,
   ]);
@@ -1193,7 +1252,11 @@ export function TrackDetailPage() {
     [viewsForKanbanLabels, trackEntryTypeFields, activeView?.id]
   );
 
-  const handleEntryCreatedFromComposer = useCallback(() => {
+  const handleEntryCreatedFromComposer = useCallback((created?: Entry) => {
+    if (useGoalScope && goalScopeStatus !== 'All' && created?.track_id === id && created?.custom_fields?.stage) {
+      const status = goalListStatus(created.custom_fields.stage);
+      if (status !== goalScopeStatus) chooseGoalStatus(status);
+    }
     // A committed record is not necessarily a member of the displayed
     // filter, sort position, search selection, or page. Let the server decide.
     invalidateTrackEntries();
@@ -1205,7 +1268,7 @@ export function TrackDetailPage() {
         !queryClient.getQueryCache().find({ queryKey: selected, exact: true })?.isActive()) {
       void refetchEntries({ cancelRefetch: false });
     }
-  }, [invalidateTrackEntries, queryClient, refetchEntries, trackEntriesInfiniteQueryKey]);
+  }, [invalidateTrackEntries, queryClient, refetchEntries, trackEntriesInfiniteQueryKey, useGoalScope, goalScopeStatus, chooseGoalStatus, id]);
 
   const handleEntryDelete = useCallback(
     (entryId: string) => {
@@ -1224,6 +1287,7 @@ export function TrackDetailPage() {
 
   const handleEntryUpdate = useCallback(
     (u: Entry) => {
+      if (nativeGoalFeed && u.track_id === id) invalidateTrackEntries();
       patchEntriesCache(p => ({
         ...p,
         entries: p.entries.map(entry =>
@@ -1233,7 +1297,7 @@ export function TrackDetailPage() {
         )
       }));
     },
-    [entryTypesQuery.data, patchEntriesCache]
+    [entryTypesQuery.data, patchEntriesCache, nativeGoalFeed, id, invalidateTrackEntries]
   );
 
   /** Persist an entry mutation owned by a view widget (Kanban drag,
@@ -1658,7 +1722,7 @@ export function TrackDetailPage() {
   // nothing appearing, until switching to a view where this happened to
   // become true made the stale seed pop up unexpectedly.
   const canCreateEntryViaToolbar =
-    canCreateEntryByRole && !singletonAlreadySatisfied && activeView?.type !== 'operations-ui/settings-hub';
+    !goalStatus && !track?.reference_only && canCreateEntryByRole && !singletonAlreadySatisfied && activeView?.type !== 'operations-ui/settings-hub';
 
   useEffect(() => {
     if (!canViewTrackConfig && rightRailMode === 'config') {
@@ -1962,6 +2026,17 @@ export function TrackDetailPage() {
   // with a way back to the App and none of the track controls (share, watch, pin, counts).
   const settingsMode = searchParams.get('as') === 'settings';
   const settingsApp = track.app;
+  const goalFeed = isGoalFeed && goalStatus && activeView && !appQueryRequired && !entriesListError
+    ? goalFeedRows(
+        goalStatus,
+        goalSearch,
+        narrowed ? trackTotal ?? undefined : entriesTotal,
+        Boolean(filterTags.length || requestFilters.length || dashboardFilters ||
+          (filterType && filterType.toLowerCase() !== 'goal') ||
+          (activeView.entry_type_keys?.length && !activeView.entry_type_keys.some(k => k.toLowerCase().trim() === 'goal')) ||
+          (activeView.config as { filters?: unknown[] } | undefined)?.filters?.length),
+      )
+    : undefined;
 
   return (
     <PageShell>
@@ -1982,6 +2057,9 @@ export function TrackDetailPage() {
         track={track}
         workspaceAccentColor={trackWorkspaceAccentColor}
         entriesTotal={entriesTotal}
+        entrySummary={nativeGoalFeed
+          ? goalListCount(goalSearch.trim() || filterTags.length || filterType ? filteredEntries.length : entriesTotal, goalScopeStatus)
+          : goalFeed?.summary}
         trackTotal={narrowed ? trackTotal ?? undefined : undefined}
         shownEntries={browserFilteredCount(filterType, filterTags, isPagesView, filteredEntries.length)}
         loadedEntries={loadedEntries}
@@ -2072,9 +2150,9 @@ export function TrackDetailPage() {
           tagFilterEntries={allEntries}
           filterTags={filterTags}
           setFilterTags={setFilterTags}
-          trackSearch={trackSearch}
-          setTrackSearch={setTrackSearch}
-          retrievalMode={retrievalMode}
+          trackSearch={isGoalFeed ? goalSearch : trackSearch}
+          setTrackSearch={isGoalFeed ? setGoalSearch : setTrackSearch}
+          retrievalMode={isGoalFeed ? 'graph' : retrievalMode}
           runRetrieval={runRetrieval}
           retrievalLoading={retrievalLoading}
           retrievalError={retrievalError}
@@ -2082,6 +2160,16 @@ export function TrackDetailPage() {
             ? 'The search index is unavailable. Showing limited keyword results.'
             : 'Meaning-based search is unavailable. Showing keyword results.') : null}
           canCreateEntry={canCreateEntryViaToolbar}
+          toolbarAction={useGoalScope
+            ? <AppSelect variant="pill" aria-label="Outcome status" value={goalScopeStatus}
+                options={goalStatusOptions} onValueChange={chooseGoalStatus} />
+            : goalFeed && detailTrackWorkspaceId
+            ? <ManageGoals key={id} workspace={detailTrackWorkspaceId} /> : undefined}
+          feedRows={nativeGoalFeed ? { goalSummary: true } : goalFeed && goalStatus && settingsApp ? {
+            leading: goalFeed.goals.length
+              ? <ActiveGoals goals={goalFeed.goals} app={settingsApp.id} running={goalStatus.running} /> : undefined,
+            entryContext: 'Saved note · For reference only',
+          } : undefined}
           track={track}
           activeView={activeView}
           kanbanCreateCustomFieldFallback={kanbanCreateCustomFieldFallback}
@@ -2120,7 +2208,15 @@ export function TrackDetailPage() {
           fetchNextPage={() => {
             void fetchNextPage();
           }}
-          emptyStateContent={emptyStateContent}
+          emptyStateContent={nativeGoalFeed && !entryResultsLoading
+            ? <EmptyState title={goalSearch.trim() || filterType || filterTags.length || fieldFilters.length
+                ? 'No matching outcomes' : goalScopeStatus === 'All' ? 'No outcomes yet' : `No ${goalScopeStatus.toLowerCase()} outcomes`}
+                description={hasNextPage ? 'Load more outcomes to continue searching.' : undefined} />
+            : goalFeed && !entryResultsLoading
+            ? <EmptyState title={goalSearch.trim() || filterType || filterTags.length || requestFilters.length
+                ? 'No matching goals or notes' : 'No goals to show'}
+                description={hasNextPage ? 'Load more notes to continue searching.' : undefined} />
+            : emptyStateContent}
           recordReadBoundaryNotice={appQueryRequired && !entryResultsLoading ? (
             <RecordReadBoundaryNotice appId={track?.app?.id} searching={Boolean(retrievalQuery)} />
           ) : undefined}
@@ -2172,7 +2268,7 @@ export function TrackDetailPage() {
         />
       )}
 
-      {canCreateEntryByRole && composeModal && track ? (
+      {canCreateEntryByRole && composeModal && track && !track.reference_only ? (
         <EntryComposeModal
           key={JSON.stringify(composeModal)}
           open

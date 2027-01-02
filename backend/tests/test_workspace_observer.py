@@ -105,7 +105,7 @@ async def setup(c, owner, *, installation=None, purpose="operations.v1"):
     app = await App.get(aid)
     if installation is None:
         slug = app.source_operational_model_slug = app.installed_package_slug = (
-            "local-observation"
+            "synergy-observer"
         )
         app.settings_schema = p.SCHEMA
         app.owner_user_id = owner.id

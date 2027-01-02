@@ -1890,6 +1890,17 @@ async def count_user_accessible_entries_for_tracks(
     if not admitted:
         return result
 
+    # Apply the same typed restriction used by single-Track pagination. Never
+    # count a historical note as a Goal or fetch one policy per ordinary Track.
+    from app.services.track_entry_contract import restricted_types
+
+    restricted = await restricted_types({t.id for t in admitted})
+    for track_id in restricted:
+        result[track_id] = await count_user_accessible_entries(user_id, track_id)
+    admitted = [track for track in admitted if track.id not in restricted]
+    if not admitted:
+        return result
+
     # deviation: per-Track exact counts before the shared stream. Admitting
     # every Entry row in Python dominated the App and workspace Track lists
     # (87% of a 29 s Payroll App Track list, 294 Tracks). count_bound_records

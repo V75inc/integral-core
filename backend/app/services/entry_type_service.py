@@ -43,6 +43,14 @@ from app.utils.time import utc_now_iso
 
 async def assert_entry_type_deletable(entry_type: EntryType, profile: Any) -> None:
     """Keep the platform Post shape and the profile's final type available."""
+    from app.services.track_entry_contract import required_type
+
+    if (
+        entry_type.track_id
+        and (required := await required_type(entry_type.track_id))
+        and required == entry_type.id
+    ):
+        raise BadRequestError(message="The required Goal type cannot be deleted.")
     key = str((entry_type.form_schema or {}).get("_manifest_entry_type_key") or "")
     if entry_type.name.strip().casefold() == "post" or key == "post":
         raise BadRequestError(message="The default Post entry type cannot be deleted")
@@ -171,6 +179,9 @@ async def create_entry_type_for_track(
     """
     caller_context = get_default_context()
     async with _entry_type_write_scope(user_id, track_id):
+        from app.services.track_entry_contract import require_entry_type
+
+        await require_entry_type(track_id, None)
         await assert_unique(
             EntryType,
             {"context.track_id": track_id, "context.name_fold": name_fold},
@@ -278,6 +289,36 @@ async def update_entry_type_for_actor(
     async with _admit_existing_entry_type(user_id, entry_type_id) as entry_type:
         prior_snapshot = await export_node(entry_type)  # D-03 before-snapshot
 
+        from app.services.track_entry_contract import required_type
+
+        if (
+            entry_type.track_id
+            and await required_type(entry_type.track_id) == entry_type.id
+        ):
+            from app.modules.synergy_outcomes import outcome_schema
+            from app.services.synergy_outcomes import installed
+
+            migrating = (
+                entry_type.name == "Goal"
+                and name == "Outcome"
+                and form_schema == outcome_schema()
+            )
+            if (
+                installed(entry_type)
+                and form_schema is not None
+                and form_schema != outcome_schema()
+            ):
+                raise BadRequestError(
+                    message="The Outcome context and guardrails must be preserved."
+                )
+            if name is not None and name.strip() != entry_type.name and not migrating:
+                raise BadRequestError(
+                    message="The required record type cannot be renamed."
+                )
+            if form_schema is not None:
+                from app.services.track_entry_contract import check_goal_status
+
+                check_goal_status(form_schema)
         if name is not None:
             safe_name = non_empty_after_strip(name, "name")
             if len(safe_name) > 120:
