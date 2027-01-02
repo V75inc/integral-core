@@ -1,0 +1,865 @@
+"""Opt-in source observer. Uses Core app schedules and private graph receipts."""
+
+import json
+import time
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from typing import Awaitable, Callable
+from uuid import NAMESPACE_URL, uuid5
+
+from jvspatial.core import Object
+from jvspatial.core.context import get_default_context
+
+from app.agentive.services import work_execution, work_items
+from app.middleware.permissions_cache import isolated_permissions_cache
+from app.models.nodes import App, Track
+from app.modules.synergy import PURPOSES, Evidence, Policy, action, fits
+from app.services import native_app_notices as notices
+from app.services import synergy_vocabulary as vocab
+from app.services.app_graph import create_notification_once
+from app.services.app_operations.transaction_scope import (
+    current_graph_transaction_database,
+)
+from app.services.authorization_scope import authorization_scope
+from app.services.entry_listing import fetch_accessible_entries_page
+from app.services.entry_read_time_fields import ReadTimeToolContext
+from app.services.hooks.registry import (
+    ToolContext,
+    register_workspace_hooks,
+    register_workspace_tools,
+)
+from app.services.identity_admission import identity_admission
+from app.services.notification_paths import entry_path
+from app.services.permissions import get_user_node
+from app.services.resource_location import locate_resource
+from app.services.synergy_workspace import valid_actor
+from app.services.workspace_governance import ordinary_authority_only
+from app.services.workspace_insights import (
+    ROUTE,
+    context_tool,
+    insights,
+    shared_context,
+)
+from app.services.workspace_permissions import can_access_workspace
+
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "policy": {"type": "object"},
+        "synergy_enabled": {"type": "boolean", "default": False},
+        "purpose": {"type": "string", "enum": list(PURPOSES)},
+    },
+    "additionalProperties": False,
+}
+FIELDS = ("synergy_suggestion", "synergy_source")
+EMPTY = dict.fromkeys(FIELDS)
+WINDOW = 25
+NOTICE = "Synergy · Review a suggested connection in your workspace."
+admit_effect = work_items.authorized_work_item_effect
+
+
+@dataclass(frozen=True)
+class Grant:
+    """Trusted installation input. No user-specified track, tool or delivery URL."""
+
+    workspace: str
+    app: str
+    slug: str
+    principal: str
+    purpose: str
+    needs: str
+    offers: str
+    need_type: str
+    offer_type: str
+    write_to: str
+    recipient: str
+    epoch: str
+    expires: float
+    destination: str = "private_inbox"
+    existence_allowed: bool = True
+    actor: str = ""
+    profile_version: str = ""
+    policy: Policy | None = None
+    operations: tuple[str, ...] = ()
+    anchors: tuple[str, ...] = ()
+    aliases: tuple[tuple[str, str], ...] = ()
+    vocabulary_model: str = ""
+    notice: notices.Authority | None = None
+    qualify: Callable[..., Awaitable[frozenset]] | None = None
+    objective: str = ""
+    objective_revision: str = ""
+    authority_check: Callable[..., Awaitable[bool]] | None = None
+
+
+class ReviewReceipt(Object):
+    """Private reversible review operation receipt, keyed to the exact pair revision."""
+
+    actor: str
+    reviewer: str
+    job: str
+    epoch: str
+    state: str
+    route: str
+    proposal: str
+    timestamp: float
+
+
+class SynergyProposal(Object):
+    """Private effect receipt. Only the two live authorized Entries supply content."""
+
+    workspace_id: str
+    app_id: str
+    purpose: str
+    epoch: str
+    anchor_id: str
+    anchor_revision: str
+    related_id: str
+    related_revision: str
+    objective: str = ""
+    objective_revision: str = ""
+    state: str = "suggested"
+
+
+_grants: dict[tuple[str, str], Grant] = {}
+
+
+def install(grant: Grant):
+    """Called during trusted workspace registration in each Core host process."""
+    policy = grant.policy
+    if (
+        len(grant.anchors) > 4
+        or (
+            grant.vocabulary_model
+            and (
+                grant.vocabulary_model != vocab.MODEL
+                or not grant.authority_check
+                or grant.operations
+                or not vocab.permitted(grant.aliases)
+            )
+        )
+        or not policy
+        or not policy.enabled
+        or policy.purpose != grant.purpose
+        or not grant.objective
+        or not grant.objective_revision
+        or not grant.actor
+        or grant.actor == grant.principal
+        or not grant.profile_version
+        or grant.expires <= time.time()
+        or (policy.execute and policy.operation not in grant.operations)
+        or grant.destination not in {"field", "private_inbox", "native_chat"}
+        or (
+            grant.destination == "native_chat"
+            and not (policy.chat and grant.notice and grant.notice.valid(grant))
+        )
+        or (
+            grant.destination == "private_inbox"
+            and not (policy.inbox and grant.existence_allowed)
+        )
+    ):
+        raise ValueError("Unapproved workspace observer")
+    _register(grant)
+
+
+def _register(grant):
+    g = grant
+    if (
+        not all(
+            v
+            for k, v in vars(g).items()
+            if k
+            not in (
+                "existence_allowed",
+                "actor",
+                "profile_version",
+                "policy",
+                "notice",
+                "qualify",
+                "authority_check",
+                "operations",
+                "anchors",
+                "aliases",
+                "vocabulary_model",
+                "objective",
+                "objective_revision",
+            )
+        )
+        or g.needs == g.offers
+        or g.write_to != g.needs
+        or g.need_type == g.offer_type
+        or g.purpose not in PURPOSES
+    ):
+        raise ValueError("Invalid workspace grant")
+    common = {"agent_callable": False, "output_schema": {"type": "object"}}
+    if (g.workspace, g.slug) in _grants:
+        raise ValueError("Unregister the previous binding first")
+    register_workspace_tools(
+        g.workspace,
+        g.slug,
+        [
+            {
+                **common,
+                "key": "synergy_observe",
+                "handler_ref": "app.services.synergy_observer:observe",
+                "parameters_schema": {"type": "object", "additionalProperties": False},
+                "schedule": {"cron": "* * * * *", "timezone": "UTC"},
+                "side_effects": "write",
+                "privileged": True,
+            },
+            {
+                **common,
+                "key": "synergy_project",
+                "handler_ref": "app.services.synergy_observer:project",
+                "parameters_schema": {
+                    "type": "object",
+                    "properties": {"entry_id": {"type": "string"}},
+                    "required": ["entry_id"],
+                },
+                "side_effects": "read_only",
+            },
+        ],
+    )
+    register_workspace_hooks(
+        g.workspace,
+        g.slug,
+        [
+            {
+                "key": "synergy_detail",
+                "point": "entry.precompute",
+                "mode": "tool",
+                "tool": "synergy_project",
+                "match": {},
+                "read_time_fields": list(FIELDS),
+            }
+        ],
+    )
+    if g.policy:
+        register_workspace_tools(
+            g.workspace, g.slug, [context_tool(reviewed=g.authority_check is not None)]
+        )
+    _grants[g.workspace, g.slug] = g
+
+
+def revoke(g):
+    """Drop only the fixture grant that is actually bound."""
+    if _grants.get((g.workspace, g.slug)) == g:
+        del _grants[g.workspace, g.slug]
+
+
+async def active(g):
+    """Recheck the installing owner, private parent paths and exact current settings."""
+    if not g or time.time() >= g.expires or _grants.get((g.workspace, g.slug)) != g:
+        return None
+    if g.policy and (not g.actor or not await valid_actor(g)):
+        return None
+    with ordinary_authority_only(), isolated_permissions_cache():
+        await get_default_context()._evict_from_cache(g.app)
+        app = await App.get(g.app)
+        if not (
+            app
+            and app.visibility == "private"
+            and app.workspace_id == g.workspace
+            and app.lifecycle_state == "active"
+            and app.installed_package_slug == g.slug
+            and app.source_operational_model_slug == g.slug
+            and app.updated_at == g.epoch
+            and app.settings.get("synergy_enabled") is True
+            and app.settings.get("purpose") == g.purpose
+        ):
+            return None
+        actor = await get_user_node(g.principal)
+        if (
+            not actor
+            or actor.id != app.owner_user_id
+            or await can_access_workspace(g.principal, g.workspace) != "owner"
+        ):
+            return None
+        for tid in (g.needs, g.offers):
+            await get_default_context()._evict_from_cache(tid)
+            track = await Track.get(tid)
+            loc = await locate_resource("track", tid)
+            if not (
+                track
+                and track.visibility == "private"
+                and loc
+                and loc.workspace_id == g.workspace
+                and loc.app_id == g.app
+            ):
+                return None
+        if g.authority_check is not None and not await g.authority_check(g):
+            return None
+        return app.updated_at
+
+
+def fact(g, entry, role):
+    """Read only typed fields from the explicitly selected private Track."""
+    p = PURPOSES[g.purpose]
+    track, kind, key = (
+        (g.needs, g.need_type, p.needs)
+        if role == "need"
+        else (g.offers, g.offer_type, p.offers)
+    )
+    if (
+        not entry
+        or entry.track_id != track
+        or entry.type_id != kind
+        or entry.status != "active"
+    ):
+        return None
+    data = entry.custom_fields or {}
+    goal, resource, units = data.get(p.goal), data.get(key), data.get("units")
+    if not all(
+        type(x) is str and 1 <= len(x) <= 64 and x.strip() == x
+        for x in (goal, resource)
+    ):
+        return None
+    if type(units) is not int or not 1 <= units <= 1000000:
+        return None
+    aliases = dict(g.aliases)
+    # In model-reviewed scopes, only offers can use a candidate synonym.
+    if g.vocabulary_model and role == "need":
+        aliases = {}
+    return Evidence(
+        entry.id,
+        f"{entry.record_revision}@{entry.updated_at}",
+        role,
+        goal,
+        aliases.get(resource, resource),
+        units,
+        resource if g.vocabulary_model and resource in aliases else "",
+    )
+
+
+async def read(g, ctx, eid, role):
+    """Rehydrate through the authorized caller at the point of use."""
+    if ctx.workspace_id != g.workspace:
+        return None
+    return fact(g, await ctx.get_entry(eid), role)
+
+
+async def current_goal(g, ctx):
+    """Never reuse a relationship under a changed objective."""
+    root = await ctx.get_entry(g.objective)
+    return bool(
+        root
+        and root.status == "active"
+        and root.track_id == g.offers
+        and f"{root.record_revision}@{root.updated_at}" == g.objective_revision
+    )
+
+
+def receipt(g, epoch, a, b):
+    """Pin both source revisions without storing copies of their content."""
+    return {
+        "workspace_id": g.workspace,
+        "app_id": g.app,
+        "purpose": g.purpose,
+        "epoch": epoch,
+        "anchor_id": a.id,
+        "anchor_revision": a.revision,
+        "related_id": b.id,
+        "related_revision": b.revision,
+        "objective": g.objective,
+        "objective_revision": g.objective_revision,
+    }
+
+
+class ObserverPosition(Object):
+    """Private scan state. One bounded set of reviewed requests, multiple pages of offers."""
+
+    last: float = 0
+    last_route: str = ""
+    through: str = ""
+    cursor: str = ""
+    sweep: int = 0
+
+
+class ObserverDisposition(Object):
+    """Minimal local accounting for a committed work item, never a public projection."""
+
+    job: str
+    principal: str
+    workspace: str
+    epoch: str
+    inspected: int
+    matched: int
+    granted: int
+    sweep: int
+    lease_fence: int
+    role: str = "app_schedule"
+    destination: str = "private_inbox"
+
+
+class ObserverInterruption(Object):
+    """One initial signal per reader and request, independent of worker/revision."""
+
+    recipient: str
+    workspace: str
+    actor: str
+    job: str
+    proposal_id: str
+    message_id: str = ""
+
+
+def _identifier(cls, *parts: object):
+    return f"o.{cls.__name__}." + uuid5(NAMESPACE_URL, json.dumps(parts)).hex
+
+
+def _interruption_key(g, anchor):
+    """One claim across Chat, Inbox and policy revisions."""
+    return _identifier(
+        ObserverInterruption,
+        g.workspace,
+        g.app,
+        g.purpose,
+        g.recipient,
+        anchor,
+        "initial",
+    )
+
+
+async def _advance(g, ctx, epoch, item, tx, qualified=None):
+    log_id = _identifier(ObserverDisposition, g.workspace, item.work_item_id)
+    if await ObserverDisposition.get(log_id):
+        return
+    pos_id = _identifier(ObserverPosition, g.workspace, g.app, epoch, g.needs, g.offers)
+    position, _ = await ObserverPosition.create_if_absent(id=pos_id)
+    if g.policy:
+        ctx = ToolContext(
+            user_id=g.actor,
+            workspace_id=g.workspace,
+            scope="app:" + g.app,
+            read_only=True,
+        )
+    async with isolated_for_scan():
+        if g.anchors:
+            # A Track grant never authorizes an unreviewed request.
+            requests = [await read(g, ctx, key, "need") for key in g.anchors]
+        else:
+            needs, more = await fetch_accessible_entries_page(
+                ctx.user_id,
+                workspace_id=g.workspace,
+                track_id=g.needs,
+                limit=2,
+                include_total=False,
+            )
+            if len(needs) != 1 or more.get("has_more"):
+                raise ValueError("Explicit request scope required")
+            requests = [fact(g, needs[0], "need")]
+        if not position.cursor:
+            latest, _ = await fetch_accessible_entries_page(
+                ctx.user_id,
+                workspace_id=g.workspace,
+                track_id=g.offers,
+                order_by=[("created_at", -1)],
+                limit=1,
+                include_total=False,
+            )
+            if latest and not latest[0].created_at:
+                raise ValueError("No stable creation time")
+            position.through = latest[0].created_at if latest else ""
+        offers, meta = await fetch_accessible_entries_page(
+            ctx.user_id,
+            workspace_id=g.workspace,
+            track_id=g.offers,
+            filters=[{"field": "created_at", "op": "lte", "value": position.through}],
+            cursor=position.cursor or None,
+            order_by=[("created_at", 1)],
+            limit=max(1, WINDOW // len(requests)),
+            include_total=False,
+        )
+    if meta.get("has_more") and not meta.get("next_cursor"):
+        raise ValueError("No continuation")
+    if any(not e.created_at or e.created_at > position.through for e in offers):
+        raise ValueError("Offer outside bounded sweep")
+    if len(offers) > WINDOW:
+        raise ValueError("Unbounded page")
+    matched = granted = 0
+    eligible = []
+    pairs = ((a, fact(g, offer, "offer")) for a in requests if a for offer in offers)
+    for a, b in pairs:
+        if not fits(a, b, g.policy.spare if g.policy else 0):
+            continue
+        if g.qualify and (not qualified or (a, b) not in qualified):
+            continue
+        for eid in sorted([a.id, b.id]):
+            if await tx.lock_record("node", eid, shared=True) is None:
+                raise ValueError("Withdrawn evidence")
+        if (
+            await read(g, ctx, a.id, "need") != a
+            or await read(g, ctx, b.id, "offer") != b
+        ):
+            raise ValueError("Source changed")
+        if g.policy:
+            if await tx.lock_record("node", g.objective, shared=True) is None:
+                continue
+            if not await current_goal(g, ctx):
+                continue
+            if not await insights(
+                g.actor,
+                g.workspace,
+                g.app,
+                a.id,
+                b.id,
+                g.objective,
+                reviewed=g.authority_check is not None,
+            ):
+                continue
+            position.last_route = ROUTE
+        if b.alias:
+            # Only use terms from both operator allowlists. Never send Entry content.
+            pair = next((x for x in g.aliases if x == (b.alias, a.resource)), None)
+            if not pair or not g.vocabulary_model or not vocab.permitted(g.aliases):
+                continue
+            key = _identifier(
+                vocab.VocabularyReceipt,
+                g.workspace,
+                g.app,
+                epoch,
+                g.notice.digest,
+                vocab.VERSION,
+                pair,
+            )
+            check, created = await vocab.VocabularyReceipt.create_if_absent(
+                id=key,
+                workspace=g.workspace,
+                installation=g.app,
+                actor=g.actor,
+                epoch=epoch,
+                job=item.work_item_id,
+                model=g.vocabulary_model,
+                version=vocab.VERSION,
+            )
+            if created:
+                if await active(g) != epoch:
+                    raise PermissionError("Binding expired before vocabulary review")
+                return key, pair
+            if check.state != "equivalent":
+                continue
+        eligible.append((a, b))
+    for a, b in eligible:
+        data = receipt(g, epoch, a, b)
+        proposal, _ = await SynergyProposal.create_if_absent(
+            id=_identifier(SynergyProposal, data), **data
+        )
+        if g.policy:
+            decision = action(g.policy, frozenset(g.operations))
+            await ReviewReceipt.create_if_absent(
+                id=_identifier(ReviewReceipt, proposal.id),
+                actor=g.actor,
+                reviewer=g.principal,
+                job=item.work_item_id,
+                epoch=epoch,
+                state=decision,
+                route=ROUTE,
+                proposal=proposal.id,
+                timestamp=time.time(),
+            )
+        matched += 1
+        recipient = ToolContext(
+            user_id=g.recipient,
+            workspace_id=g.workspace,
+            scope="entry:" + a.id,
+            read_only=True,
+        )
+        if (
+            g.destination not in ("private_inbox", "native_chat")
+            or not g.existence_allowed
+            or await can_access_workspace(g.recipient, g.workspace)
+            not in ("owner", "admin", "member")
+            or await read(g, recipient, a.id, "need") != a
+            or await read(g, recipient, b.id, "offer") != b
+            or (
+                g.policy
+                and not (
+                    await shared_context(
+                        {"request": a.id, "offer": b.id, "objective": g.objective},
+                        recipient,
+                    )
+                )["common"]
+            )
+        ):
+            continue
+        key = _interruption_key(g, a.id)
+        claim, created = await ObserverInterruption.create_if_absent(
+            id=key,
+            recipient=g.recipient,
+            workspace=g.workspace,
+            actor=ctx.user_id,
+            job=item.work_item_id,
+            proposal_id=proposal.id,
+        )
+        if created and g.destination == "native_chat":
+            claim.message_id = await notices.deliver(g, item, key, proposal)
+            await claim.save()
+            granted += 1
+        elif created:
+            await create_notification_once(
+                user_id=g.recipient,
+                identity=key.rsplit(".", 1)[1],
+                type="info",
+                content=NOTICE,
+                metadata={},
+            )
+            granted += 1
+    position.cursor = meta.get("next_cursor") or ""
+    if not position.cursor:
+        position.sweep += 1
+    position.last = time.time()
+    await position.save()
+    await ObserverDisposition.create_if_absent(
+        id=log_id,
+        job=item.work_item_id,
+        principal=ctx.user_id,
+        workspace=g.workspace,
+        epoch=epoch,
+        inspected=len(offers),
+        matched=matched,
+        granted=granted,
+        destination=g.destination,
+        lease_fence=item.lease_fence,
+        sweep=position.sweep,
+    )
+    if await active(g) != epoch:
+        raise PermissionError("Binding expired before commit")
+
+
+@asynccontextmanager
+async def isolated_for_scan():
+    """Make the observation use ordinary authority and fresh permission caches."""
+    with ordinary_authority_only(), isolated_permissions_cache():
+        yield
+
+
+async def observe(payload, ctx):
+    """One bounded observation pass. No proposal is emitted by the read hook."""
+    if payload or not ctx.job_id or not ctx.job_lease or ctx.read_only:
+        raise PermissionError("Scheduled work required")
+    g = _grants.get((ctx.workspace_id, ctx.bundle_slug))
+    if not g:
+        return {}
+    item = await work_items._current_work_item(ctx.job_id)
+    if not (
+        item
+        and item.origin == "app_schedule"
+        and item.kind == "app_tool"
+        and item.app_id == g.app
+        and item.workspace_id == g.workspace
+        and item.principal_id == ctx.user_id == g.principal
+        and item.input_payload.get("tool_key") == "synergy_observe"
+        and (item.lease_token, item.lease_fence) == ctx.job_lease
+    ):
+        raise PermissionError("Workspace or lease mismatch")
+    execution = work_execution.build_work_execution_context(
+        work_item=item,
+        logical_step_key=work_execution.logical_step_key_for(kind="app_tool"),
+    )
+    if not await active(g):
+        return {}
+    # A trusted optional preflight can only narrow eligibility. No network
+    # while holding publication locks. The transaction re-reads exact revisions.
+    qualified = await g.qualify(g, item) if g.qualify else None
+    # Claim under the lease before inference. Re-enter admission and re-read the
+    # entire bounded page afterwards. A lost response never grants a match.
+    result = None
+    for _ in range(3):
+        pending = await _pass(g, ctx, item, execution, qualified, result)
+        if not pending:
+            return {}
+        key, pair = pending
+        if not await active(g):
+            return {}
+        result = key, await vocab.evaluate(pair, g.aliases)
+    raise ValueError("Vocabulary budget exceeded")
+
+
+async def _pass(g, ctx, item, execution, qualified, result):
+    async with admit_effect(execution):
+        tx = current_graph_transaction_database()
+        async with identity_admission(
+            (g.principal, g.recipient, g.actor or g.principal), shared=True
+        ):
+            async with authorization_scope(g.workspace, shared=True):
+                await tx.advisory_lock("fixture-workspace-observation", g.app)
+                await tx.lock_record("node", g.app, shared=True)
+                epoch = await active(g)
+                if not epoch:
+                    return {}
+                if result:
+                    key, verdict = result
+                    await get_default_context()._evict_from_cache(key)
+                    check = await vocab.VocabularyReceipt.get(key)
+                    if (
+                        not check
+                        or check.job != item.work_item_id
+                        or check.epoch != epoch
+                        or check.state != "pending"
+                    ):
+                        raise PermissionError("Stale vocabulary receipt")
+                    check.state = verdict
+                    await check.save()
+                return await _advance(g, ctx, epoch, item, tx, qualified)
+
+
+async def project(payload, ctx):
+    """Native read-time field. Never export the proposal store or raw job results."""
+    eid = payload.get("entry_id")
+    if (
+        not eid
+        or not isinstance(ctx, ReadTimeToolContext)
+        or not ctx.read_only
+        or ctx.scope != "entry:" + eid
+        or not ctx.user_id
+    ):
+        return EMPTY.copy()
+    g = _grants.get((ctx.workspace_id, ctx.bundle_slug))
+    epoch = await active(g)
+    if not epoch:
+        return EMPTY.copy()
+    a = await read(g, ctx, eid, "need")
+    if not a or (g.anchors and eid not in g.anchors):
+        return EMPTY.copy()
+    rows = SynergyProposal.find_iter(
+        {
+            "context.workspace_id": g.workspace,
+            "context.app_id": g.app,
+            "context.purpose": g.purpose,
+            "context.epoch": epoch,
+            "context.anchor_id": eid,
+            "context.anchor_revision": a.revision,
+            "context.state": "suggested",
+        },
+        batch_size=WINDOW,
+    )
+    examined = 0
+    async for row in rows:
+        examined += 1
+        if examined > WINDOW:
+            break
+        b = await read(g, ctx, row.related_id, "offer")
+        if (
+            not fits(a, b, g.policy.spare if g.policy else 0)
+            or row.related_revision != b.revision
+        ):
+            continue
+        actor = ToolContext(
+            user_id=g.actor or g.principal,
+            workspace_id=g.workspace,
+            scope="entry:" + eid,
+            read_only=True,
+        )
+        if (
+            await read(g, actor, eid, "need") != a
+            or await read(g, actor, b.id, "offer") != b
+            or await active(g) != epoch
+        ):
+            continue
+        if g.policy:
+            if (
+                row.objective != g.objective
+                or row.objective_revision != g.objective_revision
+            ):
+                continue
+            payload = {"request": a.id, "offer": b.id, "objective": g.objective}
+            if not (
+                await current_goal(g, ctx)
+                and await current_goal(g, actor)
+                and (await shared_context(payload, ctx))["common"]
+                and (await shared_context(payload, actor))["common"]
+            ):
+                continue
+        why = f"Suggested connection · {b.units} available for {a.units} requested. "
+        if b.alias:
+            why += f"DeepSeek suggested that “{b.alias}” means “{a.resource}”. Check the source. "
+        return {
+            FIELDS[0]: why + PURPOSES[g.purpose].question,
+            FIELDS[1]: entry_path(b.id, g.offers),
+        }
+    return EMPTY.copy()
+
+
+async def runtime(g):
+    """Report committed coverage only, never infer progress from web readiness."""
+    pos = await ObserverPosition.get(
+        _identifier(ObserverPosition, g.workspace, g.app, g.epoch, g.needs, g.offers)
+    )
+    return (
+        {"last": pos.last, "sweeps": pos.sweep, "route": pos.last_route}
+        if pos
+        else None
+    )
+
+
+async def view(g, anchor, user, expected=None, *, include_chat=False):
+    """Reuse the admitted read field, including current goal and source ACLs."""
+    ctx = ReadTimeToolContext(
+        user_id=user,
+        workspace_id=g.workspace,
+        scope="entry:" + anchor,
+        bundle_slug=g.slug,
+        read_only=True,
+    )
+    current = await project({"entry_id": anchor}, ctx)
+    if not current[FIELDS[0]]:
+        return None
+    a = await read(g, ctx, anchor, "need")
+    if not a:
+        return None
+    # Control state is a read of the admitted version, never a cached action.
+    rows = SynergyProposal.find_iter(
+        {
+            "context.workspace_id": g.workspace,
+            "context.epoch": g.epoch,
+            "context.anchor_id": anchor,
+            "context.anchor_revision": a.revision,
+        },
+        batch_size=25,
+    )
+    count = 0
+    async for row in rows:
+        count += 1
+        if count > 25:
+            break
+        if expected and row.id != expected:
+            continue
+        if entry_path(row.related_id, g.offers) != current[FIELDS[1]]:
+            continue
+        b = await read(g, ctx, row.related_id, "offer")
+        if not b or b.revision != row.related_revision:
+            continue
+        key = _identifier(ReviewReceipt, row.id)
+        await get_default_context()._evict_from_cache(key)
+        effect = await ReviewReceipt.get(key)
+        if (
+            not effect
+            or effect.actor != g.actor
+            or effect.epoch != g.epoch
+            or not await active(g)
+        ):
+            return None
+        result = {
+            "purpose": g.purpose,
+            "why": current[FIELDS[0]],
+            "request": entry_path(anchor, g.needs),
+            "offer": current[FIELDS[1]],
+            "resource": a.resource,
+            "requested": a.units,
+            "available": b.units,
+            "action": effect.state if user == g.principal else "none",
+        }
+        if (
+            g.authority_check
+            and user == g.principal
+            and effect.state in {"flag", "approval_required", "held"}
+        ):
+            result["reference"] = row.id
+        if include_chat and user == g.recipient and g.destination == "native_chat":
+            claim = await ObserverInterruption.get(_interruption_key(g, anchor))
+            if claim and claim.proposal_id == row.id:
+                thread = await notices.conversation_for(
+                    g, user, claim.message_id, row.id
+                )
+                if thread:
+                    result["conversation"] = thread
+        return result
+    return None

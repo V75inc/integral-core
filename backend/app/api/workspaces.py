@@ -12,7 +12,7 @@ import logging
 from typing import Any, Dict, List, Optional
 
 from fastapi import Request
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from jvspatial.api import endpoint
 from jvspatial.api.exceptions import FileTooLargeError, ValidationError
 
@@ -1451,3 +1451,51 @@ async def reorder_workspace_apps(
         "updated": updated,
         "skipped": skipped,
     }
+
+
+@endpoint(
+    "/workspaces/{workspace_id}/features/{feature_key}",
+    methods=["GET"],
+    auth=True,
+    tags=["Workspaces"],
+)
+async def workspace_feature(
+    request: Request, workspace_id: str, feature_key: str, edit: bool = False
+) -> Response:
+    """Return a freshly authorized projection or the administration surface."""
+    from app.services.workspace_features import access
+
+    user = resolve_principal_id(request)
+    if not user:
+        raise MissingAuthenticationError(message="Authentication required")
+    return JSONResponse(
+        await access(workspace_id, feature_key, user, edit),
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
+@endpoint(
+    "/workspaces/{workspace_id}/features/{feature_key}",
+    methods=["PUT"],
+    auth=True,
+    tags=["Workspaces"],
+)
+async def save_workspace_feature(
+    request: Request, workspace_id: str, feature_key: str
+) -> Response:
+    """Apply a typed workspace configuration to the installed capability."""
+    from app.services.workspace_features import access
+
+    user = resolve_principal_id(request)
+    if not user:
+        raise MissingAuthenticationError(message="Authentication required")
+    try:
+        data = await request.json()
+        if type(data) is not dict or not data:
+            raise ValueError("Expected a document")
+    except ValueError as exc:
+        raise BadRequestError(message="Invalid workspace settings") from exc
+    return JSONResponse(
+        await access(workspace_id, feature_key, user, True, data),
+        headers={"Cache-Control": "private, no-store"},
+    )

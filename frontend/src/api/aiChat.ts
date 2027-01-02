@@ -128,7 +128,7 @@ export interface AgentPreferenceValue {
 export interface AIChatPersistedMessage {
   id: string;
   thread_id: string;
-  role: 'user' | 'assistant' | 'system' | 'tool';
+  role: 'user' | 'assistant' | 'system' | 'tool' | 'app';
   parts: Array<Record<string, unknown>>;
   parent_id?: string | null;
   provider_metadata?: Record<string, unknown>;

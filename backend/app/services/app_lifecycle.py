@@ -503,6 +503,18 @@ async def validate_package_creation_descriptions(
         raise BadRequestError(message=str(exc)) from exc
 
 
+async def _refresh_optional_feature_setup(app_node):
+    """Best-effort inert setup discovery; never start providers from an install."""
+    from app.services.workspace_feature_lifecycle import refresh_host
+
+    try:
+        await refresh_host(app_node.workspace_id, app_node.id)
+    except Exception:
+        logger.exception(
+            "Optional feature setup reconciliation failed for %s", app_node.id
+        )
+
+
 async def _activate_with_profile_drafts(app_node, canonical, *, definition=None):
     """Commit the active installation and any profile drafts together."""
     from contextlib import nullcontext
@@ -1039,6 +1051,7 @@ async def install_app(
             _change_event_sink(event)
         else:
             await emit_change_event(**event)
+        await _refresh_optional_feature_setup(app_node)
         logger.info(
             "install_app: app %s installed (workspace=%s, library=%s, "
             "skills=%d, agents=%d)",
@@ -1541,6 +1554,7 @@ async def finalize_install(
             "via": "finalize_install",
         },
     )
+    await _refresh_optional_feature_setup(app_node)
     logger.info(
         "finalize_install: app %s transitioned awaiting_settings → active",
         app_id,
@@ -1701,6 +1715,10 @@ async def pause_app(*, app_id: str, actor_id: str) -> Dict[str, Any]:
     app_node.lifecycle_state = "paused"
     app_node.updated_at = utc_now_iso()
     await app_node.save()
+    from app.services.workspace_feature_lifecycle import detach_host, lifecycle
+
+    detach_host(app_node.workspace_id, app_id)
+    lifecycle.forget(app_node.workspace_id, app_id)
     return {"app_id": app_id, "status": "paused"}
 
 
@@ -1779,6 +1797,7 @@ async def resume_app(*, app_id: str, actor_id: str) -> Dict[str, Any]:
     app_node.lifecycle_state = "active"
     app_node.updated_at = utc_now_iso()
     await app_node.save()
+    await _refresh_optional_feature_setup(app_node)
     return {"app_id": app_id, "status": "active"}
 
 

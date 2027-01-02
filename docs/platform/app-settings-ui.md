@@ -27,6 +27,126 @@ Do not disguise configuration as an Entry, Track or business action to avoid
 this requirement. Account and workspace settings retain their own Core-owned
 surfaces.
 
+## Synergy on Integral
+
+The optional **Synergy** workspace feature is off until explicitly enabled.
+The workspace owner opens **Workspace Settings → Synergy** and checks the
+reviewer, read sources, Field visibility, minimum spare capacity and channels.
+Chat requires agreement to the named conversation. Until permission to retain
+notice existence is granted, no interruption is allowed. Chat and Inbox share
+one initial claim per request and recipient. An ambiguous send never switches
+channels. Switching off stops new observations and hides current projections.
+An earlier neutral notice may remain. The linked evidence is checked again.
+
+### Review a purpose
+
+The host verifies the installed package and a separately signed scope using
+`INTEGRAL_SYNERGY_SCOPE_DIR` and `INTEGRAL_SYNERGY_SCOPE_PUBKEY`. The
+`synergy-observer` package cannot issue its own grants. For the complete
+scope and sender documents see the executable fixture in
+`backend/tests/contract/test_synergy_signed_optional_install.py`. The signed
+documents must agree on the purpose, owner, actor, objective, Tracks and expiry.
+
+| Purpose | Common goal field | Need and offer fields | Quantity |
+|---|---|---|---|
+| `operations.v1` (default) | `dispatch` | `equipment_needed`, `equipment_available` | items |
+| `workshop.v1` | `initiative` | `skill_needed`, `hours_offered_for` | volunteer hours |
+| `resources.v1` | `goal` | `resource_requested`, `resource_offered` | one agreed unit per resource |
+
+Each installation has one purpose, a private Track pair, one pinned objective
+and an `anchor` request with up to three `additional_requests`. Separate
+workspaces can run different purposes concurrently. Entries must share the
+objective through authorized Insights relationships and have positive integral
+`units`. An operator can sign up to 32 direct `aliases`, for example mapping
+“HTML tutor” to “HTML mentor”. Chains and cycles are rejected. An expression
+of interest cannot stand in for an offer. Matching uses typed data and
+explicit equivalence by default. Inference is off unless both grants below agree.
+
+The worker divides a 25-comparison budget across requests and advances a
+durable offer cursor. The Field displays one current suggestion per visible
+request. Only the recipient sees **Open in Chat**, and only when an exact
+delivery receipt still resolves. A correction does not inherit the old link.
+Read failures hide the evidence immediately. A temporary error can retry three
+times. Denial stops polling until the workspace is reopened or refreshed.
+
+### Ask DeepSeek to check public synonyms
+
+Only enable this on a host authorized to use an existing, signed-in Ollama
+daemon. No model key is read or stored by Synergy. The operator must approve
+the disclosure of the **public catalog terms** and the fact and timing of
+a comparison. Never place personal names, private project details or source
+content in this dictionary.
+
+1. Sign a suggestion-only scope with `public_alias_review` set to
+   `deepseek-v4.1-flash`, no private operations and one or two candidate
+   offer terms in `aliases`, for example `{"barcode scanner":"barcode reader"}`.
+2. Set `INTEGRAL_SYNERGY_PUBLIC_TERMS` on the host to the same JSON dictionary
+   of independently cleared terms. The default is absent. A missing or
+   different dictionary disables the reviewed binding. Do not use wildcard
+   values. Review the workspace settings and enable observation as owner.
+3. A new authorized offer with the correct quantity, objective and Insights
+   relationship can trigger one comparison per term pair per activation.
+   An exact name continues through the ordinary deterministic path. Only
+   the signed catalog pair and a fixed classification prompt are sent. No
+   record ID, goal, quantity, user text, chat or workspace is sent.
+4. The host checks the loopback Ollama catalog at `127.0.0.1:11434` for
+   `deepseek-v4.1-flash:cloud` mapped to the expected model on
+   `https://ollama.com`. Redirects, fallback models and incomplete or
+   malformed answers are rejected. Only an explicit equivalent classification
+   allows the candidate to proceed. The Field labels the suggestion and
+   points to the original offer. It grants no tool or booking rights.
+
+The existing scheduler claims a private vocabulary receipt under the work
+lease after the Insights check. It releases publication locks for inference
+and then repeats authorization and evidence checks before any effect. The
+receipt stores model, version, actor, job, scope and verdict without recording
+prompt text. A timeout or a crash with an uncertain response withholds the
+candidate. No automatic retry spends a second call. An operator must inspect
+the withheld or pending receipt and explicitly renew activation to retry.
+Revoke the scope to stop processing. Bytes already delivered cannot be recalled.
+
+For the optional live browser check, run
+`bash scripts/synergy-local-check.sh 3 --live-public-terms` on a host with
+the above Ollama session. This isolated test makes at most two cloud
+comparisons using fictional catalog terms. It checks a scanner and a stand,
+the signed App, native Chat, Field, replay, removal of the host grant and
+scope withdrawal. Without the flag the same test replaces inference only.
+The fixed loopback adapter binds the approved remote identity and a strict
+enum response. It does not start a second agent or grant the model a tool.
+
+### Authorize a private action
+
+`private_operations` defaults to empty. The signed allowlist and an explicit
+owner grant are both required. Start with **Dry run only**. Neither a match
+nor an enabled channel grants permission to execute.
+
+- `flag` automatically flags the exact proposal for private review. The owner
+  can dismiss the flag.
+- `reserve` automatically opens an approval request. The owner can decline
+  or hold the entire offer for that request and later release it. A hold is
+  local to the installation, policy generation and offer revision. It does
+  not book stock, contact a person or assert that a workshop took place.
+  A competing request cannot hold the same offer revision concurrently.
+  If the original request becomes inaccessible, its hold remains conservative
+  until expiry, an offer revision or a policy change.
+
+Only the owner sees decision controls. Each decision rechecks authority and
+evidence under the graph transaction, records the person and original service
+actor, and deduplicates replays. The normal approval and tool boundaries for
+external or third-party actions remain unchanged.
+
+### Local verification
+
+Install locked backend dependencies with the dev and test extras, run
+`npm ci` in `frontend`, and put PostgreSQL utilities and a Python with
+Playwright on PATH. Install Playwright Chromium or set `CHROMIUM_BIN` to
+its executable. From the Core root, run `bash scripts/synergy-local-check.sh 3`
+then `SYNERGY_PROOF_CHAT=1 bash scripts/synergy-local-check.sh 4`.
+Check that the available quantity changes while the same request and
+permission rules hold. The signed workshop path also exercises keyboard
+approval in a narrow viewport. No Business package, hosted identity or
+model key is required. Keep the private scratch directories off source control.
+
 ## Developer implementation
 
 Declare an object schema under `app.settings_schema`, using the controls the

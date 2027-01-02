@@ -452,6 +452,7 @@ def load_library_operational_models_with_issues(
             signed_static_content = bool(
                 (manifest.get("app") or {}).get("static_reads")
                 or (manifest.get("app") or {}).get("profile_templates")
+                or (manifest.get("app") or {}).get("workspace_features")
             )
             # I-BUNDLE-03: signature gate (only when verify_signatures is on)
             if verify_signatures:

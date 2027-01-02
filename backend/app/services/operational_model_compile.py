@@ -4644,6 +4644,17 @@ def _compile_canonical_manifest(
                 raise OperationalModelValidationError(
                     message="Static read keys must be distinct from executable capabilities"
                 )
+            from app.schemas.workspace_feature_provider import feature_declarations
+
+            try:
+                workspace_features = [
+                    item.model_dump()
+                    for item in feature_declarations({"app": app_node})
+                ]
+            except ValueError as exc:
+                raise OperationalModelValidationError(
+                    message="Invalid app.workspace_features declaration"
+                ) from exc
             profile_templates = []
             if "profile_templates" in app_node:
                 from app.schemas.agentive.app_profile_templates import parse_templates
@@ -4774,6 +4785,11 @@ def _compile_canonical_manifest(
                 **(
                     {"profile_templates": profile_templates}
                     if profile_templates
+                    else {}
+                ),
+                **(
+                    {"workspace_features": workspace_features}
+                    if workspace_features
                     else {}
                 ),
                 "settings_schema": app_settings_schema,
