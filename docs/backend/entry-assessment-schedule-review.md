@@ -52,3 +52,29 @@ committing a result. The process-loss tests for that slice must show both
 (1) a scheduler finding and atomically admitting a missed eligible slot
 and (2) a worker resuming the already-admitted item. Neither is asserted
 by activation approval alone.
+
+## Experimental scheduler admission
+
+The clock is disabled unless both the established internal assessment opt-in
+and `INTEGRAL_INTERNAL_ASSESSMENT_CLOCK=1` are set deliberately for the
+qualified host. Approval itself still writes no cursor or WorkItem. The legacy
+routine sweep is unchanged; a separate bounded clock pass handles only this
+closed Core assessment kind. An activated review is armable only if both
+durable receipts match its exact identity, App, workspace and typed revision.
+
+Each pass reads at most one page of 24 candidate schedules. A later pass
+continues from its cursor. It allows one pending WorkItem per schedule.
+A missed recurrence coalesces to the latest eligible cron occurrence,
+not a replay of the backlog. A one-shot keeps its reviewed due time,
+never runs early and expires when it misses its bounded lateness window.
+Admission and cursor advancement share one PostgreSQL transaction. The
+existing WorkItem recovery kernel runs the admitted work separately.
+
+Before the worker commits a private result, it rechecks the pinned activation
+and schedule revision, source, package, current App definition, scope and current
+lease. Scheduler and worker acquire identity/workspace and schedule locks before
+touching work. An owner stop committed before the worker's effect blocks that
+effect even when the worker claimed a lease earlier. No generic prompts,
+scheduled App callbacks, model, chat write, external delivery or production
+enablement comes with this change. Review and activate only this assessment kind;
+automatic recovery of ordinary or action-bearing routines remains separate.
