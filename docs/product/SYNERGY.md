@@ -23,7 +23,7 @@ A social network can use the same idea to connect people working toward a shared
 
 Open **Synergy → Outcomes → New Outcome**. Describe the change you want. An optional measure tells Synergy how to recognise progress. Select **Context** from the permitted sources and add one or more **Guardrails**. Each Guardrail belongs to this Outcome alone. Save a Draft when you are still working out the scope. Active Outcomes enter the review rotation when the workspace has approved ongoing observation and a model.
 
-**Field** opens first. Its centre joins the active Outcomes. Select a numbered node to focus on one Outcome. Expand its name to inspect the sources and Guardrails. Select a connection to read the explanation, inspect the references and consider what might change the advice. Select **All outcomes** to return. A shared source appears once, even when it informs several Outcomes. The map switches to a top-down layout if the nodes cannot fit around the centre.
+**Field** opens first. The bullseye identifies Synergy throughout Integral. Numbered nodes represent Outcomes and document icons identify sources. Its centre joins the active Outcomes. Select a numbered node to focus on one Outcome. Expand its name to inspect the sources and Guardrails. Select a connection to read the explanation, inspect the references and consider what might change the advice. Select **All outcomes** to return. A shared source appears once, even when it informs several Outcomes. The map switches to a top-down layout if the nodes cannot fit around the centre.
 
 ### Compare insights in a list
 

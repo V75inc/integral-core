@@ -1,7 +1,8 @@
+import { SynergyIcon } from '../../lib/synergyIdentity';
 import { useEffect, useRef, useState } from 'react';
 import { expandedPairs, fieldStop, rememberField } from './fieldJourney';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowUpRight, Boxes, Check, ChevronRight, Users, List, MapPin, MessageCircle, Network, ScanBarcode, Search, Sparkles } from 'lucide-react';
+import { ArrowUpRight, Boxes, Check, ChevronRight, Users, List, MapPin, MessageCircle, Network, ScanBarcode, Search } from 'lucide-react';
 import { identity, orderedNeeds, PurposeField } from './PurposeField';
 import { Button, Skeleton } from '../ui';
 import { AddEvidence } from './SynergyEvidence';
@@ -44,7 +45,7 @@ function Connection({ item, id, part, onExit }: {
 }) {
   const labels = describe(item);
   const heading = part === 'list' ? labels.need : part === 'match' ? 'Why these match' : labels[part];
-  const Icon = part === 'request' ? Search : part === 'offer' ? (item.labels?.notation === 'plural' ? Boxes : Users) : Sparkles;
+  const Icon = part === 'request' ? Search : part === 'offer' ? (item.labels?.notation === 'plural' ? Boxes : Users) : SynergyIcon;
   // The two amounts are already visible on the graph and the source links.
   const explanation = item.labels?.question ?? item.why;
   return (
@@ -122,7 +123,7 @@ function MapView({ items, active, part, select, compact }: {
         <button type="button" key={pairKey(item)} className="sf-match" style={{ top: mid(i) }}
           aria-label={`Suggested connection ${i+1}: ${describe(item).need} · ${describe(item).supply}`}
           data-linked={i === active} aria-pressed={i === active && part === 'match'} onClick={() => select(i, 'match')}>
-          <span className="sf-junction"><Sparkles size={17} aria-hidden /></span>
+          <span className="sf-junction"><SynergyIcon size={17} aria-hidden /></span>
           <span>Suggested</span>
         </button>
       ))}
@@ -238,7 +239,7 @@ export function Explorer({ id, items, list, setList, focusFromFeed, onSelect, co
 
 /** The Field is the location. The purpose is the headline within it. */
 export function FieldLabel({ as: Heading = 'h1' }: { as?: 'h1' | 'h2' }) {
-  return <Heading className="sf-field-label" aria-label="Field"><Network size={17} aria-hidden />Field</Heading>;
+  return <Heading className="sf-field-label" aria-label="Field"><SynergyIcon size={17} aria-hidden />Field</Heading>;
 }
 
 /** Reserve the purpose and map area without inventing evidence or connections. */

@@ -6,6 +6,9 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Recognize Synergy by the same bullseye in the app, Feed, Field, settings
+  and entry insights. Existing custom app icons are preserved.
+
 - Scan Synergy insights in the Field’s List view. Expand evidence for a
   result, search across cited excerpts or open its connection on the map.
   Returning from a source restores the expanded list and reading position.

@@ -309,6 +309,16 @@ describe('Unified purpose map',()=>{
     return {select,update:(items:Suggestion[])=>root.rerender(view(items)),pairs,el:root.container};
   }
 
+  it('uses the Field bullseye for the root and insights, retaining numbered outcomes and document cues',()=>{
+    const {el}=renderNetwork();
+    expect(el.querySelector('.sf-origin .lucide-target')).toHaveAttribute('aria-hidden','true');
+    expect(el.querySelectorAll('[data-vertex="insight"] .lucide-target')).toHaveLength(3);
+    expect(el.querySelectorAll('[data-vertex="goal"] .lucide-target')).toHaveLength(0);
+    expect(el.querySelector('.sf-network .lucide-file-text')).toBeTruthy();
+    expect(el.querySelector('.sf-network .lucide-sparkles')).toBeNull();
+    expect(screen.getByRole('button',{name:'Inspect connection: A'})).toBeEnabled();
+  });
+
   it('keeps the selected goal and its guidance together and returns focus to the disclosure',()=>{
     const {el}=renderNetwork();
     const toggle=screen.getByRole('button',{name:/3 outcomes · 3 insights · Outcome details/});

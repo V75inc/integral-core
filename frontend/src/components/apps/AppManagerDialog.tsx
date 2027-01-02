@@ -1,3 +1,4 @@
+import { appDisplayIcon } from '../../lib/synergyIdentity';
 /**
  * App Manager — install / uninstall library app bundles in one dialog.
  */
@@ -568,7 +569,7 @@ function InstalledRow({
   return (
     <Surface tone="panel-2" border="subtle" radius="card">
       <div className="flex items-start gap-3 px-3 py-2.5">
-        <AppIcon name={app.name} icon={app.icon} color={app.accent_color} />
+        <AppIcon name={app.name} icon={appDisplayIcon(app)} color={app.accent_color} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <Text as="span" variant="body" weight="medium" truncate>

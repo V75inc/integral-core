@@ -1,7 +1,8 @@
+import { SynergyIcon } from '../../lib/synergyIdentity';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { expandedPairs, fieldStop, rememberField } from '../workspace/fieldJourney';
 import { useAssistantDockOptional } from '../../context/AssistantDockContext';
-import { HelpCircle, ChevronRight, Columns, Network, Rows } from 'lucide-react';
+import { HelpCircle, ChevronRight, Columns, Rows } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import type { App, Entry } from '../../types';
 import { hasSynergyField, pairKey } from '../workspace/fieldHome';
@@ -13,7 +14,7 @@ import './FeedField.css';
 
 type Mode = 'feed' | 'hybrid' | 'field';
 const choices = [
-  ['feed', 'Feed', Rows], ['hybrid', 'Hybrid', Columns], ['field', 'Field', Network],
+  ['feed', 'Feed', Rows], ['hybrid', 'Hybrid', Columns], ['field', 'Field', SynergyIcon],
 ] as const;
 
 function readMode(key: string): Mode {
@@ -268,7 +269,7 @@ export function useFeedField(root: HTMLDivElement | null, apps: App[], workspace
       <div className="sf-shell">
         {hybrid && identity}
         {help && <p className="sf-orient">{hybrid && 'Move over an entry or scroll to follow it. '}
-          {data?.goal?.outcomes ? 'Pick a number to focus on a goal. Select a spark for a possible connection or a document to check the evidence.' :
+          {data?.goal?.outcomes ? 'Pick a number to focus on a goal. Select a bullseye for a possible connection or a document to check the evidence.' :
             'Select a point to see how it relates to the goal. Open its source to check the evidence.'}</p>}
         {loading ? <FieldLoading /> : items.length || data?.goal
           ? <Explorer unlinked={hybrid && !overview && !focus?.pair && !!items.length} appId={app.id} goal={data?.goal} gaps={gaps} sourceCount={hybrid?sourceCount:undefined} filter={hybrid?toggle:undefined} filtered={Boolean(chosen)} compact={hybrid} id={workspace} items={items} list={list} setList={setList} focusFromFeed={overview?{pair:'',part:'match'}:focus} onSelect={select} />

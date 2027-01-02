@@ -1,3 +1,4 @@
+import { packageIcon } from '../../lib/synergyIdentity';
 import { useEffect, useRef } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import type { OperationalModelNode } from '../../types';
@@ -11,12 +12,12 @@ import { extractPackageMeta } from './appBundleMatching';
 export function AppPackageDetails({ profile, onBack, kind = 'app' }: { kind?: 'app' | 'track'; profile: OperationalModelNode; onBack(): void }) {
   const heading = useRef<HTMLDivElement>(null);
   useEffect(() => { heading.current?.focus(); }, [profile.id]);
-  const { name, description } = extractPackageMeta(profile);
+  const { name, description, slug } = extractPackageMeta(profile);
   const inspection = buildManifestInspection(profile.manifest);
   const { operational } = inspection;
   return <div className="space-y-5 break-words py-4" data-testid="app-package-details">
     <div ref={heading} tabIndex={-1}><Button variant="ghost" icon={<ArrowLeft size={16} />} onClick={onBack}>Back to library</Button></div>
-    <div className="flex items-start gap-3"><AppIcon name={name} /><div><Text as="h3" variant="heading-md">{name}</Text><Text as="p" variant="meta" tone="muted">{[profile.version && `Version ${profile.version}`, profile.scope && !['app', 'track'].includes(profile.scope) && profile.scope].filter(Boolean).join(' · ')}</Text></div></div>
+    <div className="flex items-start gap-3"><AppIcon name={name} icon={kind === 'app' ? packageIcon(slug) : undefined} /><div><Text as="h3" variant="heading-md">{name}</Text><Text as="p" variant="meta" tone="muted">{[profile.version && `Version ${profile.version}`, profile.scope && !['app', 'track'].includes(profile.scope) && profile.scope].filter(Boolean).join(' · ')}</Text></div></div>
     <Text as="p" className="whitespace-pre-wrap break-words">{description || 'No description supplied.'}</Text>
     {inspection.packageDescription && inspection.packageDescription !== description && <Text as="p" className="whitespace-pre-wrap break-words" tone="muted">{inspection.packageDescription}</Text>}
     {countManifestSeedEntries(profile.manifest || {}) > 0 && <Text as="p" variant="body-sm" tone="muted">{countManifestSeedEntries(profile.manifest || {})} optional example records</Text>}

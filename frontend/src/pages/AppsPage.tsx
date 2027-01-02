@@ -1,3 +1,4 @@
+import { appDisplayIcon } from '../lib/synergyIdentity';
 import { useSingleFlight } from '../hooks/useSingleFlight';
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { usePhantomClickGuard } from '../hooks/usePhantomClickGuard';
@@ -432,7 +433,7 @@ function AppListRow({
         </button>
       )}
       <Link to={`/apps/${app.id}`} className="app-collection-link">
-        <AppIcon name={app.name} icon={app.icon} color={resolveIdentityColor(app.accent_color, workspaces.find(w => w.id === app.workspace_id)?.accent_color)} />
+        <AppIcon name={app.name} icon={appDisplayIcon(app)} color={resolveIdentityColor(app.accent_color, workspaces.find(w => w.id === app.workspace_id)?.accent_color)} />
         <div className="min-w-0 flex-1">
           <Text as="p" variant="body" weight="medium" truncate>{app.name}</Text>
           {app.description && <Text as="p" variant="body-sm" tone="muted" className="mt-1 line-clamp-2">{app.description}</Text>}

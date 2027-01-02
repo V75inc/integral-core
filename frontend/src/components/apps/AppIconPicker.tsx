@@ -3,9 +3,10 @@ import { APP_ICONS, AppIcon, Text } from '../../ui';
 import { Button } from '../ui';
 import { MAX_IMAGE_BYTES } from '../../utils/imageUploadLimits';
 
-export function AppIconPicker({ name, value, onChange, onProcessing }: {
+export function AppIconPicker({ name, value, defaultIcon, onChange, onProcessing }: {
   name: string;
   value: string;
+  defaultIcon?: string;
   onChange(value: string): void;
   onProcessing?(busy: boolean): void;
 }) {
@@ -45,10 +46,10 @@ export function AppIconPicker({ name, value, onChange, onProcessing }: {
     <fieldset className="space-y-3">
       <legend><Text variant="label">App icon or logo</Text></legend>
       <div className="flex flex-wrap items-center gap-3">
-        <AppIcon name={name || 'App'} icon={value} size="lg" />
+        <AppIcon name={name || 'App'} icon={value || defaultIcon} size="lg" />
         <div className="flex flex-wrap gap-1" role="group" aria-label="Built-in app icons">
-          <button type="button" className="app-icon-choice" aria-label="Use initials" aria-pressed={!value} disabled={loading} onClick={() => { setError(''); onChange(''); }}>
-            <AppIcon name={name || 'App'} size="sm" />
+          <button type="button" className="app-icon-choice" aria-label={defaultIcon ? 'Use default app icon' : 'Use initials'} aria-pressed={!value} disabled={loading} onClick={() => { setError(''); onChange(''); }}>
+            <AppIcon name={name || 'App'} icon={defaultIcon} size="sm" />
           </button>
           {Object.keys(APP_ICONS).map(key => (
             <button key={key} type="button" className="app-icon-choice" aria-label={`Use ${key} icon`} aria-pressed={value === key} disabled={loading} onClick={() => { setError(''); onChange(key); }}>

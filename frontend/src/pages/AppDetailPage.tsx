@@ -1,3 +1,4 @@
+import { appDisplayIcon } from '../lib/synergyIdentity';
 import { hasSynergyField } from '../components/workspace/fieldHome';
 import { FieldLabel, FieldLoading, SynergyField } from '../components/workspace/SynergyField';
 import { accessControlApi } from '../api/accessControl';
@@ -770,7 +771,7 @@ function AppDetailContent() {
             mobile so the title gets full width. */}
         <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end md:gap-x-6 md:gap-y-4 min-w-0">
           <PageHeading
-            icon={<AppIcon name={app.name} icon={app.icon} color={resolveIdentityColor(app.accent_color, appWorkspaceColor)} size="lg" />}
+            icon={<AppIcon name={app.name} icon={appDisplayIcon(app)} color={resolveIdentityColor(app.accent_color, appWorkspaceColor)} size="lg" />}
             accentColor={resolveIdentityColor(app.accent_color, appWorkspaceColor)}
             accentLabel={app.name}
           >

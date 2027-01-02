@@ -1,7 +1,8 @@
+import { SynergyIcon } from '../../lib/synergyIdentity';
 import { Link } from 'react-router-dom';
 import { SynergyGoals, type GoalRecords } from './SynergyGoals';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowLeft, Network, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import apiClient from '../../api/client';
 import { Surface, Text, Textarea } from '../../ui';
 import { Button, Modal } from '../ui';
@@ -189,7 +190,7 @@ export function SynergySettings({id, close, back, example}: {id:string; close:()
     snapshot?.discovery && !draft.cloud_review ? 'Allow the DeepSeek review to continue.' :
     !(draft.needs && draft.offers && draft.suggest) ? 'Select both sources and allow suggestions.' : '';
 
-  return <Modal open onClose={close} title={nativeTrack ? "Synergy" : example?.controlled || snapshot?.discovery?.fieldOnly ? "Purpose and access" : "Synergy"} titleIcon={<Network size={17}/>}>
+  return <Modal open onClose={close} title={nativeTrack ? "Synergy" : example?.controlled || snapshot?.discovery?.fieldOnly ? "Purpose and access" : "Synergy"} titleIcon={<SynergyIcon size={17} aria-hidden/>}>
     <Modal.Body>
       {back && <div><Button size="sm" variant="ghost" icon={<ArrowLeft size={14}/>} onClick={back}>Workspace settings</Button></div>}
       {!snapshot && !error && <div role="status">Loading settings…</div>}
