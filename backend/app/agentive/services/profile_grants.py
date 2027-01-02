@@ -337,9 +337,39 @@ async def current_grant(
     Internal host inputs only. No model-provided skill ancestry or principal.
     This check is necessary but insufficient for a command effect.
     """
+    (decision,) = await current_app_grants(
+        workspace,
+        profile,
+        app,
+        ((operation, skill_path),),
+        serving=serving,
+        allow_review=allow_review,
+    )
+    return decision
+
+
+async def current_app_grants(
+    workspace, profile, app, selections, *, serving=False, allow_review=False
+):
+    """Validate one App catalogue at one boundary, then every exact skill path."""
+    saved, source, rows = await _checked_app(
+        workspace, profile, app, selections=selections, serving=serving
+    )
+    return tuple(
+        _decision(saved, source, rows, operation, path, allow_review)
+        for operation, path in selections
+    )
+
+
+async def _checked_app(workspace, profile, app, *, selections, serving, discovery=None):
+    """One fresh owner and installation check. Never retain a decision across calls.
+
+    Discovery derives the selections from the very rows validated here. It
+    requires the original owner record, so a changed selection fails closed.
+    """
     from app.schemas.agentive.connection_profiles import ProfilePermissionChange
 
-    if not _enabled(workspace) or type(skill_path) is not tuple:
+    if not _enabled(workspace) or (not selections and discovery is None):
         _deny()
     with isolated_permissions_cache():
         cfg = await profile_management.record(workspace)
@@ -348,57 +378,74 @@ async def current_grant(
             if cfg
             else None
         )
-        if not saved or operation not in saved["contracts"] or len(skill_path) > 32:
+        if (
+            not saved
+            or (
+                discovery is not None
+                and (cfg.revision != discovery[0] or saved != discovery[1])
+            )
+            or any(
+                type(path) is not tuple
+                or operation not in saved["contracts"]
+                or len(path) > 32
+                for operation, path in selections
+            )
+        ):
             _deny()
-        source, _, rows, binding = await _load(
+        source, fresh, rows, binding = await _load(
             saved["issuer"], workspace, _candidate(cfg, profile, app), serving=serving
         )
+        if fresh.revision != cfg.revision:
+            _deny()
         selection = ProfilePermissionChange(
             app_id=app,
             source_fingerprint=binding,
             modes=saved["modes"],
             within_skill=saved["within_skill"],
         )
+        validate_modes(rows, selection.modes, selection.within_skill)
         if binding != saved["source"] or {
             k: v for k, v in saved.items() if k != "policies"
         } != await _grant(
             source, cfg, rows, binding, selection, saved["revision"], serving=serving
         ):
             _deny()
-        if not allow_review and any(
-            saved["modes"].get(k) != "standing" for k in (*skill_path, operation)
+        return saved, source, rows
+
+
+def _decision(saved, source, rows, operation, skill_path, allow_review):
+    if not allow_review and any(
+        saved["modes"].get(k) != "standing" for k in (*skill_path, operation)
+    ):
+        _deny()
+    parent = None
+    for key in (*skill_path, operation):
+        if key not in saved["contracts"] or (
+            parent and key not in rows[parent]["dependencies"]
         ):
             _deny()
-        parent = None
-        for key in (*skill_path, operation):
-            if key not in saved["contracts"] or (
-                parent and key not in rows[parent]["dependencies"]
-            ):
-                _deny()
-            if key in saved["within_skill"] and saved["within_skill"][key] != parent:
-                _deny()
-            if key != operation and rows[key]["type"] != "skill":
-                _deny()
-            parent = key
-        if rows[operation]["type"] == "skill" or operation in skill_path:
+        if key in saved["within_skill"] and saved["within_skill"][key] != parent:
             _deny()
-        return CurrentGrant(
-            saved["actor"],
-            saved["revision"],
-            skill_path,
-            operation,
-            rows[operation]["type"],
-            source,
-            saved["contracts"][operation],
-            (
-                "review"
-                if any(
-                    saved["modes"].get(k) == "review" for k in (*skill_path, operation)
-                )
-                else "standing"
-            ),
-            saved.get("policies", {}).get(operation, ""),
-        )
+        if key != operation and rows[key]["type"] != "skill":
+            _deny()
+        parent = key
+    if rows[operation]["type"] == "skill" or operation in skill_path:
+        _deny()
+    return CurrentGrant(
+        saved["actor"],
+        saved["revision"],
+        skill_path,
+        operation,
+        rows[operation]["type"],
+        source,
+        saved["contracts"][operation],
+        (
+            "review"
+            if any(saved["modes"].get(k) == "review" for k in (*skill_path, operation))
+            else "standing"
+        ),
+        saved.get("policies", {}).get(operation, ""),
+    )
 
 
 async def read_signed_information(workspace, profile, app, key):

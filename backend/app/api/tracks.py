@@ -760,11 +760,19 @@ async def get_track_entries(
     if view_id and parsed_filters is None:
         view_node = await ViewNode.get(view_id)
 
+    from app.api.utils import is_native_session_request
+    from app.services.entry_listing import exact_field_search_term
+
     page_entries, response = await fetch_accessible_entries_page(
         user_id,
         track_id=track_id,
         view_node=view_node,
         filters=parsed_filters,
+        native_exact_fields=bool(
+            track_id
+            and exact_field_search_term(q)
+            and is_native_session_request(request, user_id)
+        ),
         q=q,
         cursor=cursor,
         limit=limit,

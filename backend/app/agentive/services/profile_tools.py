@@ -7,6 +7,7 @@ from app.api.errors import InsufficientPermissionsError
 from app.contracts.operations import canonical_request_hash
 from app.services.profile_operation_runtime import (
     ProfileInvocation,
+    catalogue_grants,
     current_profile_grant,
     invoke_profile_operation,
 )
@@ -25,9 +26,9 @@ class Requester:
 async def load_profile_operations(workspace, profile, publication):
     """Resolve the exact signed catalogue shared by public and staff hosts."""
     from app.agentive.services import profile_management
-    from app.agentive.services.profile_capability_settings import _load
-    from app.agentive.services.profile_grants import _candidate, _enabled
+    from app.agentive.services.profile_grants import _checked_app, _decision, _enabled
     from app.services.app_operations.registry import get_app_operation
+    from app.services.profile_operation_runtime import _rooted_policy
 
     if not _enabled(workspace):
         return {}, ""
@@ -39,12 +40,15 @@ async def load_profile_operations(workspace, profile, publication):
     )
     bindings, instructions = {}, []
     for app_id, saved in grants.items():
-        _, _, rows, _ = await _load(
-            saved["issuer"],
+        saved, source, rows = await _checked_app(
             workspace,
-            _candidate(config, profile, app_id),
+            profile,
+            app_id,
+            selections=(),
             serving=True,
+            discovery=(config.revision, saved),
         )
+        candidates = []
         for operation in saved.get("contracts", {}):
             row = rows[operation]
             if row["type"] == "skill":
@@ -56,8 +60,8 @@ async def load_profile_operations(workspace, profile, publication):
             ancestry, key = [], operation
             while key in saved["within_skill"]:
                 key = saved["within_skill"][key]
-                if key in ancestry:
-                    raise InsufficientPermissionsError("Cyclic skill")
+                if key in ancestry or len(ancestry) >= 32:
+                    raise InsufficientPermissionsError("Cyclic or overly deep skill")
                 ancestry.append(key)
             invocation = ProfileInvocation(
                 workspace,
@@ -67,7 +71,15 @@ async def load_profile_operations(workspace, profile, publication):
                 operation,
                 tuple(reversed(ancestry)),
             )
-            grant = await current_profile_grant(invocation)
+            candidates.append(invocation)
+        decisions = []
+        for candidate in candidates:
+            decision = _decision(
+                saved, source, rows, candidate.operation, candidate.skill_path, True
+            )
+            decisions.append(await _rooted_policy(candidate, decision))
+        for invocation, grant in zip(candidates, decisions, strict=True):
+            operation = invocation.operation
             spec = get_app_operation(workspace, app_id, operation)
             if not spec or not grant.policy_id:
                 raise InsufficientPermissionsError("Profile operation unavailable")
@@ -163,6 +175,22 @@ def build_profile_operation_tools(bindings, admitted, *, event_id, requester=Non
     return tools
 
 
+async def _verify_catalogue(bindings, admitted):
+    """Check all exact paths in one disclosure or result, never across calls."""
+    by_app = {}
+    for invocation, expected, _ in bindings.values():
+        by_app.setdefault(invocation.app, []).append((invocation, expected))
+    for group in by_app.values():
+        calls, expected = zip(*group, strict=True)
+        if await catalogue_grants(calls) != expected:
+            raise InsufficientPermissionsError("Profile catalogue changed")
+    # No intermediate result is disclosed here. Check the visitor last,
+    # after all App grants and roots, for this single disclosure. Invocation,
+    # effects and subsequent results have their own independent live checks.
+    if not by_app or not await admitted():
+        raise InsufficientPermissionsError("Profile catalogue changed")
+
+
 async def profile_reply(requester, prompt, admitted, complete, *, event_id=""):
     """Run a bounded public turn with its current App tools and skill instructions."""
     from app.agentive.services.web_chat_profile_inference import ProfileModelInput
@@ -195,7 +223,5 @@ async def profile_reply(requester, prompt, admitted, complete, *, event_id=""):
         instructions,
     )
     reply = await complete(enriched)
-    for invocation, expected, _ in bindings.values():
-        if await current_profile_grant(invocation) != expected or not await admitted():
-            raise InsufficientPermissionsError("Profile result release denied")
+    await _verify_catalogue(bindings, admitted)
     return reply
