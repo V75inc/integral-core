@@ -26,3 +26,29 @@ write, model call, App handler or external delivery. The existing internal
 assessment feature flag is a prerequisite, not authority to approve.
 A separate change must implement and qualify atomic due-slot admission and
 live schedule rechecks before any reviewed record can become runnable.
+
+## Separate activation approval
+
+`POST /agentive/staging/assessment-schedule/{review_id}/activation-proposal`
+opens a second explicit card for the original reviewer in the current
+workspace. The card shows the complete schedule and states that approval
+will not start it. The decision is bound to the exact reviewed revision
+digest. Core rechecks the review's current state, package, definition, time
+window and Entry access before committing activation evidence together
+with the second approval receipt. A pending card invalidated by cancel or
+revision drift cannot grant authority. Cancelling a previously approved
+activation preserves both receipts for audit while stopping any future
+consumption of that approval.
+
+Even after the second review, status is `activation_approved_not_enabled`.
+There is still no cursor or runnable WorkItem. Old approvals remain
+`reviewed_not_enabled` and do not carry activation consent.
+
+The runtime slice must gate its first arming on this exact activation
+receipt, fresh scope and digest, and explicit rollout configuration. It
+must pin the resulting schedule identity to one due WorkItem, then recheck
+that identity and owner stop state under a consistent lock order before
+committing a result. The process-loss tests for that slice must show both
+(1) a scheduler finding and atomically admitting a missed eligible slot
+and (2) a worker resuming the already-admitted item. Neither is asserted
+by activation approval alone.

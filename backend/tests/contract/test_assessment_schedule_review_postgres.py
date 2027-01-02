@@ -219,3 +219,113 @@ async def test_lost_review_receipt_rolls_back_the_record(
     assert result["consumed"] is False
     assert await AssessmentScheduleReview.find() == []
     assert await WorkItem.find({"kind": "entry_revision_check"}) == []
+
+
+async def _review_one_schedule(
+    domain: str, recurring: bool = False
+) -> tuple[Any, Any, str]:
+    auth, workspace, app, entry = await _fixture_app(domain)
+    posted = await propose_assessment_schedule_endpoint(
+        _authenticated_request(auth, workspace, _input(app, entry, recurring=recurring))
+    )
+    outcome = await bless_token_endpoint(
+        _authenticated_request(auth, workspace, {}),
+        token=posted["staged_change"]["token"],
+    )
+    assert outcome["consumed"] is True, outcome
+    return auth, workspace, outcome["execute_result"]["schedule_review_id"]
+
+
+@pytest.mark.parametrize(
+    ("domain", "recurring"), [("inventory", True), ("education", False)]
+)
+async def test_separate_card_can_approve_activation_without_enabling(
+    postgres_raw_db: Any, domain: str, recurring: bool
+) -> None:
+    """Only a fresh exact card records bounded activation intent."""
+    from app.agentive.api.staging import propose_assessment_activation_endpoint
+
+    auth, workspace, review_id = await _review_one_schedule(domain, recurring)
+    stranger, _, _, _ = await _fixture_app(f"stranger-{domain}")
+    original = (await postgres_raw_db.get("object", review_id))["context"]
+    assert original["status"] == "reviewed_not_enabled"
+    pending = await propose_assessment_activation_endpoint(
+        _authenticated_request(auth, workspace, {}), review_id=review_id
+    )
+    token = pending["staged_change"]["token"]
+    assert "will not start" in pending["staged_change"]["diff_human"]
+    with pytest.raises(StagingError, match="exact assessment"):
+        await decide_staged_write(
+            principal_id=auth.id, proposal_id=token, decision="approve", source="voice"
+        )
+    denied = await bless_token_endpoint(
+        _authenticated_request(stranger, workspace, {}), token=token
+    )
+    assert not denied["ok"]
+    assert not (await postgres_raw_db.get("object", review_id))["context"][
+        "activation_receipt_id"
+    ]
+    approved = await bless_token_endpoint(
+        _authenticated_request(auth, workspace, {}), token=token
+    )
+    assert approved["consumed"] is True, approved
+    recorded = (await postgres_raw_db.get("object", review_id))["context"]
+    assert recorded["status"] == "activation_approved_not_enabled"
+    assert recorded["activation_receipt_id"] != original["approval_receipt_id"]
+    assert recorded["activation_revision_digest"]
+    assert recorded["revision"] == original["revision"]
+    assert not ({"next_run_at", "work_item_id"} & recorded.keys())
+    assert await WorkItem.find({"kind": "entry_revision_check"}) == []
+    with pytest.raises(ResourceNotFoundError):
+        await propose_assessment_activation_endpoint(
+            _authenticated_request(auth, workspace, {}), review_id=review_id
+        )
+    cancelled = await cancel_assessment_schedule_endpoint(
+        _authenticated_request(auth, workspace, {}), review_id=review_id
+    )
+    assert cancelled["status"] == "cancelled"
+
+
+@pytest.mark.parametrize("invalidate", ["cancel", "revise", "receipt_failure"])
+async def test_stale_or_failed_activation_cannot_grant_authority(
+    postgres_raw_db: Any, monkeypatch: pytest.MonkeyPatch, invalidate: str
+) -> None:
+    """Failed or stale activation leaves no new authority and queues nothing."""
+    from app.agentive.api.staging import propose_assessment_activation_endpoint
+    from app.agentive.services import staging_execution
+
+    auth, workspace, review_id = await _review_one_schedule("inventory")
+    pending = await propose_assessment_activation_endpoint(
+        _authenticated_request(auth, workspace, {}), review_id=review_id
+    )
+    if invalidate == "cancel":
+        await cancel_assessment_schedule_endpoint(
+            _authenticated_request(auth, workspace, {}), review_id=review_id
+        )
+    elif invalidate == "revise":
+        # No product edit route exists. Inject drift in the disposable store
+        # to prove the second card cannot authorize a different revision.
+        await postgres_raw_db.find_one_and_update(
+            "object",
+            {"id": review_id},
+            {"$set": {"context.revision.slot_ttl_seconds": 7200}},
+        )
+    else:
+
+        async def fail_receipt(**kwargs: Any) -> None:
+            raise StagingError("receipt_unavailable", "Synthetic receipt loss")
+
+        monkeypatch.setattr(
+            staging_execution, "record_staging_execution_result", fail_receipt
+        )
+    result = await bless_token_endpoint(
+        _authenticated_request(auth, workspace, {}),
+        token=pending["staged_change"]["token"],
+    )
+    assert result["consumed"] is False, result
+    row = (await postgres_raw_db.get("object", review_id))["context"]
+    assert row["status"] == (
+        "cancelled" if invalidate == "cancel" else "reviewed_not_enabled"
+    )
+    assert not row["activation_receipt_id"]
+    assert await WorkItem.find({"kind": "entry_revision_check"}) == []
