@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -117,10 +118,14 @@ async def test_resolve_create_params_calendar_personal_goals():
         config={"calendar_mapping": {"dateField": "custom_fields.target_date"}},
     )
     track = SimpleNamespace(id="n.Track.goals")
-    with patch(
-        "app.services.view_create_resolution._track_default_entry_type_key",
-        new=AsyncMock(return_value="goal"),
+    with (
+        patch(
+            "app.services.view_create_resolution._track_default_entry_type_key",
+            new=AsyncMock(return_value="goal"),
+        ),
+        patch("app.services.view_create_resolution.datetime", wraps=datetime) as clock,
     ):
+        clock.now.return_value = datetime(2026, 1, 1)
         result = await resolve_create_params_for_view(
             track,
             view,
