@@ -1,3 +1,4 @@
+import { SynergyIcon } from '../../lib/synergyIdentity';
 import { PageSearchInput } from '../ui/FilterBar';
 import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react';
 import { InsightListItem } from './InsightListItem';
@@ -7,7 +8,7 @@ import { Text } from '../../ui';
 import { counterpoint, insightBrief, insightText, observation } from './insightVoice';
 import { InsightQuestions } from './InsightQuestions';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowLeft, ArrowUpRight, Briefcase, Clock3, ChevronDown, ChevronLeft, ChevronRight, FileText, GraduationCap, HeartHandshake, Laptop, List, MapPin, MessageCircle, Network, ScanBarcode, Presentation, Target, Users, Wifi } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Briefcase, Clock3, ChevronDown, ChevronLeft, ChevronRight, FileText, GraduationCap, HeartHandshake, Laptop, List, MapPin, MessageCircle, Network, ScanBarcode, Presentation, Users, Wifi } from 'lucide-react';
 import { discoveryStatus, ReviewActions, type Goal, type Gap, type Suggestion } from './Synergy';
 import { FollowThrough } from './FollowThrough';
 import type { Focus } from './SynergyField';
@@ -337,7 +338,7 @@ export function PurposeField({id,compact,goal,gaps,items,focus,list,setList,sele
       </svg>
       <button className="sf-hub" aria-current={readingGoal || undefined} style={{left:origin[0]+'%',top:origin[1]+'%'}} aria-label={context ? 'Outcome details' : 'Show outcome overview'}
         aria-controls={context ? goalId : undefined} aria-expanded={context ? goalOpen : undefined}
-        title={context ? 'Outcome details' : goal.title} onClick={toggleGoal}><Target aria-hidden size={25}/></button>
+        title={context ? 'Outcome details' : goal.title} onClick={toggleGoal}><SynergyIcon aria-hidden size={25}/></button>
       {points.map((p,i)=>{
         const [x,y]=at(i);const Glyph=symbols.get(p.marker ?? '') ?? (measured?Users:FileText);
         const offset='offer' in p ? spread : 0;

@@ -4,6 +4,7 @@ import { Button, LINE_ICON_STROKE } from '../ui';
 
 interface Props {
   name: string;
+  icon?: string;
   description: string;
   summary: string;
   selected: boolean;
@@ -16,9 +17,9 @@ interface Props {
 }
 
 /** Shared catalog presentation for App and Track templates. */
-export function TemplateCatalogCard({ name, description, summary, selected, installed = false, disabled = false, deleting, onToggle, onDetails, onDelete }: Props) {
+export function TemplateCatalogCard({ name, icon, description, summary, selected, installed = false, disabled = false, deleting, onToggle, onDetails, onDelete }: Props) {
   return <Surface tone="panel-2" border="subtle" radius="card" padding="md" className={`flex h-full flex-col ${selected ? 'ring-1 ring-[var(--brand-accent)]' : ''}`}>
-    <div className="flex items-start gap-3"><AppIcon name={name} /><div className="min-w-0">
+    <div className="flex items-start gap-3"><AppIcon name={name} icon={icon} /><div className="min-w-0">
       <Text as="h3" variant="body" weight="semibold" className="break-words">{name}</Text>
       <Text as="p" variant="meta" tone="subtle">{summary}</Text>
     </div></div>

@@ -1,3 +1,4 @@
+import { appDisplayIcon } from '../lib/synergyIdentity';
 import { useDeployment } from '../hooks/useDeployment';
 import { useCallback, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
@@ -124,7 +125,7 @@ export function MissionControlPage() {
           {snapshot.isPending ? <HomeSkeleton /> : recentApps.length ? <ul>
             {recentApps.map(app => <li key={app.id}>
               <Link to={`/apps/${app.id}`} className="flex min-h-20 items-start gap-3 py-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
-                <AppIcon name={app.name} icon={app.icon} color={resolveIdentityColor(app.accent_color)} />
+                <AppIcon name={app.name} icon={appDisplayIcon(app)} color={resolveIdentityColor(app.accent_color)} />
                 <div className="min-w-0 flex-1">
                   <Text as="p" variant="body" weight="semibold" className="truncate">{app.name}</Text>
                   {app.description && <Text as="p" variant="body-sm" tone="muted" className="line-clamp-1">{app.description}</Text>}

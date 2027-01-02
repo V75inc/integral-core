@@ -1,3 +1,4 @@
+import { packageIcon } from '../../lib/synergyIdentity';
 /** Searchable App library and an explicit, non-destructive installation review. */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Loader2, Package, Plus, Search, Trash2, X } from 'lucide-react';
@@ -171,7 +172,7 @@ function CatalogCard({ profile, installed, selected, disabled, onToggle, onDetai
   const { name, description, slug } = extractPackageMeta(profile);
   const summary = summarizeLibraryManifest(profile.manifest);
   return <div data-testid={`app-manager-row-${slug || profile.id}`} className="min-w-0 flex-1">
-    <TemplateCatalogCard name={name} description={description || 'An App template for your workspace.'}
+    <TemplateCatalogCard name={name} icon={packageIcon(slug)} description={description || 'An App template for your workspace.'}
       summary={`${summary.prescribedTrackCount} ${summary.prescribedTrackCount === 1 ? 'track' : 'tracks'}`}
       selected={selected} installed={installed} disabled={disabled} deleting={deleting}
       onToggle={onToggle} onDetails={onDetails} onDelete={onDelete} />

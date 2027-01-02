@@ -1,5 +1,6 @@
+import { SynergyIcon } from '../../lib/synergyIdentity';
 import { useLayoutEffect, useRef } from 'react';
-import { ChevronDown, Sparkles } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 
 type Props = {
   text: string;
@@ -90,7 +91,7 @@ export function InsightBrief({ text, pair, controls, outside, expanded, toggle }
   return <button ref={node} className="sf-insight" type="button" aria-controls={controls}
     aria-expanded={expanded} aria-label={'Suggested connection. ' + text + ' ' + label + (outside ? '. Two sources outside this feed.' : '. Two sources.')}
     onFocus={finish} onClick={() => { finish(); toggle(); }}>
-    <Sparkles size={17} aria-hidden />
+    <SynergyIcon size={17} aria-hidden />
     <span aria-hidden="true">
       {words(text)}
       <span className="sf-citations">{label}{outside && ' outside this feed'} <ChevronDown size={15} /></span>

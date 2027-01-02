@@ -1,8 +1,9 @@
+import { appDisplayIcon, SynergyIcon } from '../../lib/synergyIdentity';
 import { useEffect, useMemo } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { hasSynergyField } from '../workspace/fieldHome';
-import { ChevronLeft, Home, LayoutDashboard, Settings, Network } from 'lucide-react';
+import { ChevronLeft, Home, LayoutDashboard, Settings } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { appsApi, entriesApi, tracksApi } from '../../api';
 import type { App, Entry, Track } from '../../types';
@@ -169,7 +170,7 @@ export function AppMenuPanel({
       <div className="flex items-center gap-2 px-3 pt-4 pb-3">
         <AppIcon
           name={name}
-          icon={app?.icon}
+          icon={appDisplayIcon(app)}
           color={resolveIdentityColor(app?.accent_color, activeWorkspace?.accent_color)}
           size="xs"
         />
@@ -189,7 +190,7 @@ export function AppMenuPanel({
 
       <div className="flex-1 overflow-y-auto px-2 pb-3">
         <div className="flex flex-col gap-0.5">
-          <PageLink to={`/apps/${appId}?section=home`} label={purposeApp ? 'Field' : 'Home'} icon={purposeApp ? Network : Home} active={homeActive} />
+          <PageLink to={`/apps/${appId}?section=home`} label={purposeApp ? 'Field' : 'Home'} icon={purposeApp ? SynergyIcon : Home} active={homeActive} />
           <PageLink
             to={`/apps/${appId}?section=dashboards`}
             label="Dashboards"

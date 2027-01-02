@@ -1,3 +1,4 @@
+import { appDisplayIcon } from '../../lib/synergyIdentity';
 import { useVoiceDepartureGuard } from "../../features/ai-chat/useVoiceDepartureGuard";
 import { useDeployment } from '../../hooks/useDeployment';
 import { AppIcon } from '../../ui';
@@ -486,7 +487,7 @@ function renderPinnedEntry(
           onClick={closeMobile}
           collapsed={railCollapsed}
           leading={
-            <AppIcon name={s.name} icon={s.icon} color={s.accent_color} size="xs" />
+            <AppIcon name={s.name} icon={appDisplayIcon(s)} color={s.accent_color} size="xs" />
           }
           trailing={pinTrailing}
         />
@@ -499,7 +500,7 @@ function renderPinnedEntry(
         <PinnedAppCollapsibleRow
           appId={s.id}
           appName={appName}
-          icon={s.icon}
+          icon={appDisplayIcon(s)}
           accentColor={s.accent_color}
           trackCount={entry.tracks.length}
           expanded={expanded}
@@ -1151,7 +1152,7 @@ export function Sidebar({
                       onClick={closeMobile}
                       collapsed
                       leading={
-                        <AppIcon name={s.name} icon={s.icon} color={resolveIdentityColor(s.accent_color, activeWorkspace?.accent_color)} size="xs" />
+                        <AppIcon name={s.name} icon={appDisplayIcon(s)} color={resolveIdentityColor(s.accent_color, activeWorkspace?.accent_color)} size="xs" />
                       }
                       trailing={
                         <PinButton

@@ -211,7 +211,7 @@
   --brief-indent: 28px;
   padding-inline:var(--brief-indent);
 }
-/* Align the evidence markers with the spark. At phone widths the spark
+/* Align the evidence markers with the connection icon. At phone widths the icon
    is absent, so keep the complete thread inside the available column. */
 .sf-selected [data-brief] .insight-sources {
   margin-inline-start: calc(-1 * min(var(--brief-indent), 1.625rem));

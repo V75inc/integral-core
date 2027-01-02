@@ -1,9 +1,10 @@
+import { SYNERGY_PACKAGE } from '../../lib/synergyIdentity';
 import type { App } from '../../types';
 
 // Route only the installed package. Names are editable and confer no authority.
 // The feature projection checks the viewer, current grant and both sources.
 export function hasSynergyField(app: App | null) {
-  return app?.installed_package_slug === 'synergy-observer'
+  return app?.installed_package_slug === SYNERGY_PACKAGE
     && app.source_operational_model_slug === app.installed_package_slug
     && app.lifecycle_state === 'active';
 }

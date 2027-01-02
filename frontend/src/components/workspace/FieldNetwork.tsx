@@ -1,5 +1,6 @@
+import { SynergyIcon } from '../../lib/synergyIdentity';
 import { Fragment, useId, useEffect, useState } from 'react';
-import { FileText, Orbit, Sparkles, Target } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import type { Suggestion } from './Synergy';
 import type { Focus } from './SynergyField';
 import { fieldGraph, fieldLayout } from './fieldGraph';
@@ -79,7 +80,7 @@ export function FieldNetwork({states,compact,labels,items,width,active,current,l
     </svg>
     {hasCenter && <button type="button" className="sf-origin" style={at('field')} aria-label="View all outcome details"
       title="All outcomes in this Field" onClick={overview} aria-expanded={goalOpen} aria-controls={goalId}>
-      <Orbit size={23} aria-hidden/>
+      <SynergyIcon size={23} aria-hidden/>
     </button>}
     {goals.map(g=>{
       const name=(hasCenter ? 'Focus on outcome ' : lens!==undefined ? 'All outcomes · Return from outcome ' : 'Outcome details · Outcome ')+(g.index+1)+' · '+g.label;
@@ -87,7 +88,7 @@ export function FieldNetwork({states,compact,labels,items,width,active,current,l
       return <button type="button" key={g.index} className="sf-hub" data-vertex="goal" style={at(g)}
         title={name} aria-label={status ? name+' · '+status : name} aria-pressed={current===g.index}
         onClick={()=>hasCenter ? zoom(g.index) : overview()}>
-        {labels.length>1 ? <span aria-hidden>{g.index+1}</span> : <Target size={22} aria-hidden/>}
+        {labels.length>1 ? <span aria-hidden>{g.index+1}</span> : <SynergyIcon size={22} aria-hidden/>}
         {status && <span className="sr-only">{status}</span>}
       </button>;
     })}
@@ -95,7 +96,7 @@ export function FieldNetwork({states,compact,labels,items,width,active,current,l
       className="sf-star" style={at(item)} aria-label={'Inspect connection: '+item.resource}
       title={item.resource} aria-controls={detailId} aria-expanded={item===detail}
       aria-pressed={item===active} onClick={()=>choose(item,'match')}>
-      <Sparkles size={18} aria-hidden/>
+      <SynergyIcon size={18} aria-hidden/>
     </button>)}
     {records.map(record=>{
       const ref=record.citations.find(c=>c.item===active)??record.citations[0];

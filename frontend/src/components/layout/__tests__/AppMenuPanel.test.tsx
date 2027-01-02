@@ -57,6 +57,8 @@ describe('App menu', () => {
     render(<AppMenuPanel appId="syn" activeTrackId="track-3" onClose={() => {}} />,
       { wrapper: wrap('/tracks/track-3') });
     await screen.findByText('Evidence');
+    expect(screen.getByRole('link', {name: 'Field'}).querySelector('.lucide-target')).toHaveAttribute('aria-hidden','true');
+    expect(document.querySelector('.app-icon .lucide-target')).toBeInTheDocument();
     expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual([
       'Field', 'Dashboards', ...titles, 'Settings',
     ]);

@@ -1,3 +1,4 @@
+import { appDefaultIcon } from '../../lib/synergyIdentity';
 import { useState, useEffect, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Modal } from '../ui/Modal';
@@ -202,7 +203,7 @@ export function AppModal({ open, onClose, onSaved, editApp, mode }: AppModalProp
           onChange={e => setDescription(e.target.value)}
         />
       </div>
-      <AppIconPicker name={name} value={icon} onChange={setIcon} onProcessing={setIconLoading} />
+      <AppIconPicker name={name} defaultIcon={appDefaultIcon(editApp)} value={icon} onChange={setIcon} onProcessing={setIconLoading} />
       <div className="rounded-[var(--radius-card)] border border-[var(--panel-border)] bg-[var(--panel-2)]/25 p-4 space-y-3">
         <label className="text-sm font-medium text-[var(--text)] block">
           Visibility

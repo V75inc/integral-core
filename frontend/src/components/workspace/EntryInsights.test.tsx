@@ -45,6 +45,7 @@ afterEach(() => {
 it('reuses the live Feed, joins either source exactly and preserves parallel Outcomes across replay', () => {
   const {rerender} = render(shared({...feed, data:{...data, others:[one,two,two]}}));
   expect(screen.getByText('1 of 2')).toBeVisible();
+  expect(screen.getByText('Synergy').querySelector('.lucide-target')).toHaveAttribute('aria-hidden','true');
   expect(screen.getByText('A delayed release.')).toBeVisible();
   expect(screen.queryByText('Gate log')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:/View evidence/}));

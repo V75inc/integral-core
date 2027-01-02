@@ -1,7 +1,8 @@
+import { SynergyIcon } from '../../lib/synergyIdentity';
 import { useContext, useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowUpRight, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import { ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { appsApi } from '../../api';
 import { appsListQueryKey } from '../../queryKeys';
 import { IconButton, Text } from '../../ui';
@@ -138,7 +139,7 @@ function Related({workspace, viewer, entry, track, projection, inFeed = false}:
   return <section className="entry-insights" aria-label="Synergy insights" ref={root}>
     <div className="entry-insights-heading">
       <Text as="h3" variant="heading-sm" tone="muted" weight="semibold" className="inline-flex items-center gap-2">
-        <Sparkles size={18} aria-hidden />Synergy
+        <SynergyIcon className="entry-insights-mark" size={18} aria-hidden />Synergy
       </Text>
       {rows.length > 1 && <div className="entry-insights-pager" role="group" aria-label="Browse insights">
         <IconButton size="md" shape="circle" className="min-h-11 min-w-11"

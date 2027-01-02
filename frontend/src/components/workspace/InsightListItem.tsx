@@ -1,5 +1,6 @@
+import { SynergyIcon } from '../../lib/synergyIdentity';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { MapPin, Sparkles } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import { Text } from '../../ui';
 import { EntryBrief } from './InsightBrief';
 import { InsightOutcome, InsightTools } from './InsightEvidence';
@@ -56,7 +57,7 @@ export function InsightListItem({ item, outcome, summary, query, initiallyOpen, 
     }}>
     <div className="sf-list-title">
       <Text as="h3" id={id} variant="heading-sm" weight="semibold">
-        <Sparkles size={18} aria-hidden />{title}
+        <SynergyIcon size={18} aria-hidden />{title}
       </Text>
       {outcome && item.goalIndex !== undefined &&
         <Text variant="body-sm" tone="muted" numeric>Outcome {item.goalIndex + 1}</Text>}
