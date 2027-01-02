@@ -34,7 +34,7 @@ function ApprovedPolicySelection({ scope, channel, publication, profileRevision,
   policies: readonly ManagedChannelApprovedEmbedPolicy[];
 }) {
   const id = useId();
-  const [origin, setOrigin] = useState('');
+  const [origin, setOrigin] = useState(policies.length === 1 ? policies[0].parent_origin : '');
   const policy = policies.find(choice => choice.parent_origin === origin && isCanonicalManagedEmbedOrigin(choice.parent_origin));
   return (
     <div className="flex min-w-0 flex-col items-start gap-2">
@@ -44,7 +44,7 @@ function ApprovedPolicySelection({ scope, channel, publication, profileRevision,
         {policies.map(choice => <option key={choice.parent_origin} value={choice.parent_origin}>{choice.parent_origin}</option>)}
       </Select>
       {policy && (
-        <ManagedChannelEmbedShareControl scope={scope} channel={channel} publication={publication} profileRevision={profileRevision}
+        <ManagedChannelEmbedShareControl readOnOpen={policies.length === 1} scope={scope} channel={channel} publication={publication} profileRevision={profileRevision}
           policy={{ parentOrigin: policy.parent_origin, policyRevision: policy.embed_policy_revision }}
           source={{ scope, read: readManagedChannelEmbedShare }} canInteract />
       )}

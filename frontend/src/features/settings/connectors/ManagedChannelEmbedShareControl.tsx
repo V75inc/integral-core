@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 import type { ManagedChannel } from '../../../api/managedChannels';
 import { Button } from '../../../components/ui/Button';
@@ -29,6 +29,7 @@ interface EmbedShareProps {
   policy: ManagedEmbedPolicy | null;
   profileRevision: number;
   canInteract: boolean;
+  readOnOpen?: boolean;
 }
 
 function identity(value: unknown, max = 256): value is string {
@@ -47,7 +48,7 @@ function positive(value: number): boolean {
  * interaction permission, not retain stale successful evidence.
  */
 export function ManagedChannelEmbedShareControl({
-  scope, source, channel, publication, policy, profileRevision, canInteract,
+  scope, source, channel, publication, policy, profileRevision, canInteract, readOnOpen = false,
 }: EmbedShareProps) {
   if (canInteract !== true || !scope || !source?.scope || typeof source.read !== 'function' ||
       !identity(scope.principalId) || !identity(scope.workspaceId) || !identity(scope.sessionFence) ||
@@ -75,10 +76,11 @@ export function ManagedChannelEmbedShareControl({
     owner.publication.profileKey, owner.publication.publishedVersion, profileRevision, owner.policy.parentOrigin,
     owner.policy.policyRevision,
   ]);
-  return <CurrentEmbedShare key={key} owner={owner} channel={channel} reader={source.read} />;
+  return <CurrentEmbedShare readOnOpen={readOnOpen} key={key} owner={owner} channel={channel} reader={source.read} />;
 }
 
-function CurrentEmbedShare({ owner, channel, reader }: {
+function CurrentEmbedShare({ owner, channel, reader, readOnOpen }: {
+  readOnOpen: boolean;
   owner: ManagedEmbedOwner;
   channel: ActiveChannel;
   reader: ManagedChannelEmbedShareReader;
@@ -90,6 +92,25 @@ function CurrentEmbedShare({ owner, channel, reader }: {
     setPreviousReader(() => reader);
     setRead(null);
   }
+
+  // The enclosing key covers every field on the immutable owner, including policy revision.
+  const [mountedOwner] = useState(owner);
+  const refresh = useCallback(async () => {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setRead({ state: 'checking' });
+    let proof: ManagedChannelEmbedRead = { state: 'unavailable' };
+    try {
+      const result = await reader(mountedOwner, controller.signal);
+      if (result && currentManagedEmbedSnippet(result, mountedOwner)) proof = result;
+    } catch {
+      // Never display diagnostics or an unverified snippet.
+    }
+    if (controller.signal.aborted || pending.current !== controller) return;
+    pending.current = null;
+    setRead(proof);
+  }, [reader, mountedOwner]);
 
   useLayoutEffect(() => {
     function abort() {
@@ -109,6 +130,7 @@ function CurrentEmbedShare({ owner, channel, reader }: {
     function visibility() {
       if (document.hidden) invalidate();
     }
+    if (readOnOpen) void refresh();
     const events = ['integral:tokens-updated', 'integral:logout', 'integral:records-changed', 'offline', 'pagehide'];
     events.forEach(event => window.addEventListener(event, invalidate));
     window.addEventListener('storage', storage);
@@ -119,24 +141,7 @@ function CurrentEmbedShare({ owner, channel, reader }: {
       window.removeEventListener('storage', storage);
       document.removeEventListener('visibilitychange', visibility);
     };
-  }, [reader]);
-
-  async function refresh() {
-    if (pending.current) return;
-    const controller = new AbortController();
-    pending.current = controller;
-    setRead({ state: 'checking' });
-    let proof: ManagedChannelEmbedRead = { state: 'unavailable' };
-    try {
-      const result = await reader(owner, controller.signal);
-      if (result && currentManagedEmbedSnippet(result, owner)) proof = result;
-    } catch {
-      // Never display diagnostics or an unverified snippet.
-    }
-    if (controller.signal.aborted || pending.current !== controller) return;
-    pending.current = null;
-    setRead(proof);
-  }
+  }, [refresh, readOnOpen]);
 
   return (
     <div className="flex min-w-0 flex-col items-start gap-2">

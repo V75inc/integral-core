@@ -196,6 +196,14 @@ managedChannelShareSource to SettingsPage. Embed controls require their own
 server-discovered approved_embed_policies. Neither reader mounts a route or
 authorizes new origins and neither makes an unconfigured host serve.
 
+For [separate dashboard and visitor processes](web-chat-standalone-host.md#sharing-from-a-separate-dashboard-process),
+use the connector's scoped delivery reader at trusted startup. Opening
+**Full-page chat** checks the issued URL. Opening **Website embed** checks the
+code for a single approved site or prompts for a selection when several sites
+are approved. **Developer API** documents the server-side protocol even before
+a client host is ready. It offers a copyable endpoint only for a verified
+client origin. None of these actions issues a grant.
+
 The detached [public request budget](../../backend/app/agentive/services/web_chat_request_budget.py)
 requires an explicitly supplied PostgreSQL adapter and identical fixed-window
 policy across its workers. It atomically charges deployment, workspace, and

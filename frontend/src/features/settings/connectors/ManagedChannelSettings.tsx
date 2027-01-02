@@ -390,31 +390,45 @@ export function ManagedChannelSettings({ selection, query, principalId, workspac
                   <Text as="h3" variant="heading-sm" weight="semibold" className="mb-1">Sharing and publishing</Text>
                   {channel.state !== 'active' && <Text as="p" variant="body-sm" tone="muted">Publishing requires an enabled channel with a saved profile and approved hosting.</Text>}
                   <div className="divide-y divide-[var(--border-subtle)]">
-                  <SharingGroup icon={Braces} description="View the API specification for server integrations." setupLabel="Endpoint setup required" title="Developer API" available={Boolean(currentManagerScope && profile?.client_api_origin)}>
-                  {currentManagerScope && profile?.client_api_origin
-                    ? <ClientEndpoint key={JSON.stringify([scopeKey, generationKey, currentPublication, profile.client_api_origin])}
-                        origin={profile.client_api_origin} />
-                    : <Text as="p" variant="body-sm" tone="muted">A copyable endpoint requires an enabled installation and a separately approved HTTPS client API host for this publication.</Text>}
-                  <div>
-                    <Text as="h4" variant="body-sm" weight="medium">Developer specification</Text>
-                    <Text as="p" variant="body-sm">Call from your application's server. Exchange a scoped grant using POST /api/v1/web-chat/sessions with bearer authentication and an empty body. Keep the grant and returned session_token on the server.</Text>
-                    <Text as="p" variant="body-sm">With the session bearer, GET /api/v1/web-chat/session reads history. POST /api/v1/web-chat/session/messages accepts JSON with id (1–128 letters, digits, underscores or hyphens) and text (up to 1,000 characters). Reuse the same id and text to retry a pending turn. Handle 202 as pending, 409 as conflicting reuse and 401 as expired or revoked access.</Text>
-                  </div>
-                  </SharingGroup>
-                  <SharingGroup icon={Code2} description="Add a popup launcher to an approved website." title="Website embed" available={Boolean(currentEmbedPolicies)}>
-                    {!currentEmbedPolicies && <Text as="p" variant="body-sm" tone="muted">Approve the website’s exact HTTPS origin and a distinct embed host for the enabled publication to get its launcher code.</Text>}
-              {currentManagerScope && currentPublication && currentEmbedPolicies && profile && channel.connected && (
-                <ManagedChannelApprovedEmbedSharing scope={currentManagerScope} channel={channel}
-                  publication={currentPublication} profileRevision={profile.profile_revision} policies={currentEmbedPolicies} />
-              )}
-                  </SharingGroup>
-                  <SharingGroup mountOnOpen icon={ExternalLink} description="Open or share a standalone visitor page." title="Full-page chat" available={Boolean(currentShareSource)}>
-                    {!currentShareSource && <Text as="p" variant="body-sm" tone="muted">Enable Web Chat with a verified visitor host and an issued full-page link for the saved publication.</Text>}
-              {currentShareSource && currentPublication && profile && channel.connected && (
-                <ManagedChannelShareControl readOnOpen channel={channel} source={currentShareSource}
-                  profileRevision={profile.profile_revision} publication={currentPublication} />
-              )}
-                  </SharingGroup>
+                    <SharingGroup mountOnOpen icon={ExternalLink} description="Open or share a standalone visitor page." title="Full-page chat" available={Boolean(currentShareSource)}>
+                      {!currentShareSource && <Text as="p" variant="body-sm" tone="muted">{channel.state === 'active'
+                        ? 'Chat is running, but the host hasn’t verified a share link for this profile. Check the dashboard’s connection to the visitor service.'
+                        : 'Enable Web Chat with a verified visitor host and an issued full-page link for the saved publication.'}</Text>}
+                      {currentShareSource && currentPublication && profile && channel.connected && (
+                        <ManagedChannelShareControl readOnOpen channel={channel} source={currentShareSource}
+                          profileRevision={profile.profile_revision} publication={currentPublication} />
+                      )}
+                    </SharingGroup>
+                    <SharingGroup mountOnOpen icon={Code2} description="Add a popup launcher to an approved website." title="Website embed" available={Boolean(currentEmbedPolicies)}>
+                      {!currentEmbedPolicies && <Text as="p" variant="body-sm" tone="muted">Approve the website’s exact HTTPS origin and a distinct embed host for the enabled publication to get its launcher code.</Text>}
+                      {currentManagerScope && currentPublication && currentEmbedPolicies && profile && channel.connected && (
+                        <ManagedChannelApprovedEmbedSharing scope={currentManagerScope} channel={channel}
+                          publication={currentPublication} profileRevision={profile.profile_revision} policies={currentEmbedPolicies} />
+                      )}
+                    </SharingGroup>
+                    <SharingGroup icon={Braces} description="Copy the session endpoint and review authentication, messages and retries." setupLabel="Endpoint setup required" title="Developer API" available={Boolean(currentManagerScope && profile?.client_api_origin)}>
+                      {currentManagerScope && profile?.client_api_origin
+                        ? <ClientEndpoint key={JSON.stringify([scopeKey, generationKey, currentPublication, profile.client_api_origin])}
+                            origin={profile.client_api_origin} />
+                        : <Text as="p" variant="body-sm" tone="muted">A copyable endpoint requires an enabled installation and a separately approved HTTPS client API host for this publication.</Text>}
+                      <div>
+                        <Text as="h4" variant="body-sm" weight="medium">Developer specification</Text>
+                        <Text as="p" variant="body-sm">Keep the grant and session token on your server. Never include them in a website or embed.</Text>
+                        <dl className="mt-2 grid gap-2">
+                          {[
+                            ['POST /api/v1/web-chat/sessions', 'Start a session with a bearer grant and an empty body. Save the returned session_token.'],
+                            ['GET /api/v1/web-chat/session', 'Read conversation history with the session token as the bearer.'],
+                            ['POST /api/v1/web-chat/session/messages', 'Send JSON with id and text using the session bearer. Use 1–128 letters, digits, underscores or hyphens for id and up to 1,000 characters for text.'],
+                          ].map(([path, help]) => (
+                            <div key={path}>
+                              <dt className="break-all"><Text as="span" variant="body-sm" weight="medium"><code>{path}</code></Text></dt>
+                              <dd><Text as="span" variant="body-sm" tone="muted">{help}</Text></dd>
+                            </div>
+                          ))}
+                        </dl>
+                        <Text as="p" variant="body-sm" className="mt-2">For 202, retry with the same id and text. A 409 means the id was reused with different content. A 401 means the credential is missing, expired or revoked.</Text>
+                      </div>
+                    </SharingGroup>
                   </div>
                 </section>
               )}
