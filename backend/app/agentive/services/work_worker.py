@@ -71,6 +71,7 @@ HANDLED_KINDS = frozenset(
         "attachment_analysis",
         "resident_assignment",
         "mandate_entry_read",
+        "entry_revision_check",
     }
 )
 
@@ -1532,6 +1533,12 @@ async def _execute_claimed_work(
                 expected_status="running",
                 target="succeeded",
             )
+        if kind == "entry_revision_check":
+            from app.agentive.services.entry_revision_check import (
+                execute_entry_revision_check,
+            )
+
+            return await execute_entry_revision_check(item)
         if kind == "mandate_entry_read":
             from app.agentive.services.work_mandate_entry_execution import (
                 publish_entry_read_mandate,
