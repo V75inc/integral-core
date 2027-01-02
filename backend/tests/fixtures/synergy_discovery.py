@@ -4,13 +4,10 @@ import json
 from dataclasses import replace
 
 from app.models.nodes import Entry
-from app.modules.synergy_discovery import Discovery, Excerpt, Output
+from app.modules.synergy_discovery import CheckedAudit, Discovery, Excerpt, Output
 from app.services import chat_threads
 from app.services import synergy_discovery as d
 from app.services import synergy_vocabulary as v
-from tests import test_workspace_observer as f
-from tests.test_native_notice import enable
-from tests.test_synergy_insights import attach
 
 STORIES = {
     "guyana": (
@@ -96,6 +93,9 @@ def clearance(rows):
 
 async def prepare(c, m, goal, name, monkeypatch):
     """Only plain title/body and collection membership. No subject, quantity or candidate pairs."""
+    from tests import test_workspace_observer as f
+    from tests.test_synergy_insights import attach
+
     title, intent, rows = STORIES[name]
     scope = clearance(rows)
     monkeypatch.setenv(d.ENV, json.dumps(scope.excerpts))
@@ -145,14 +145,23 @@ async def prepare(c, m, goal, name, monkeypatch):
 
 async def check(c, other, g, thread, url, publish, story, monkeypatch, live):
     """Only inference may be substituted. Real auth, graph, scheduler, Field and Chat."""
+    from tests import test_workspace_observer as f
+    from tests.test_native_notice import enable
+
     _, intent, rows = STORIES[story]
     original = v._complete
     sent = []
     reviewed = []
 
     async def run(prompt, packet, schema, budget):
-        if schema is d.Audit:
-            assert set(packet) == {"purpose", "candidates"}
+        if schema is CheckedAudit:
+            assert set(packet) == {"purpose", "candidates", "observations"}
+            assert {(x["title"], x["body"]) for x in packet["observations"]} == set(
+                rows
+            )
+            assert all(
+                set(x) == {"id", "title", "body"} for x in packet["observations"]
+            )
             assert all(
                 (x[k]["title"], x[k]["body"]) in rows
                 for x in packet["candidates"]
@@ -161,7 +170,7 @@ async def check(c, other, g, thread, url, publish, story, monkeypatch, live):
             reviewed.append(packet["purpose"])
             if live:
                 return await original(prompt, packet, schema, budget)
-            return d.Audit(
+            return CheckedAudit(
                 decisions=[
                     {
                         "index": 0,
@@ -169,6 +178,7 @@ async def check(c, other, g, thread, url, publish, story, monkeypatch, live):
                         "purpose_fit": "direct",
                         "support": "usable",
                         "grounded": True,
+                        "countercheck": "If either date changes, check that the two records still overlap.",
                     }
                 ]
             )

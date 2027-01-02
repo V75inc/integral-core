@@ -216,7 +216,7 @@ export function FeedFilterStrip({
             onKeyDown={handleSearchKeyDown}
             placeholder={
               retrievalActive
-                ? 'Search across the workspace'
+                ? 'Search workspace'
                 : 'Search the feed…'
             }
             aria-label="Search the feed"

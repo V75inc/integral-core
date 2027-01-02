@@ -17,15 +17,33 @@ const page = {
   total: undefined, hasMore: true, nextCursor: 'more',
 };
 
+const nativeGoalTrack = {
+  ...track, id: 'goals', required_entry_type_id: 'type-goal',
+  app: { id: 'synergy', installed_package_slug: 'synergy-observer',
+    source_operational_model_slug: 'synergy-observer', lifecycle_state: 'active', workspace_id: 'w1' },
+};
+const goalTypes = [{ id: 'type-goal', name: 'Goal', form_schema: { fields: [
+  { key: 'stage', type: 'select', enum: ['Draft', 'Active', 'Paused', 'Retired'] },
+] } }];
+const goalQuery = vi.fn((params: { dashboard_filters?: string; sort?: string }) => {
+  const status = JSON.parse(params.dashboard_filters ?? '[]')[0]?.value;
+  const entries = ['Draft', 'Active', 'Active', 'Active']
+    .map((stage, i) => ({ ...entry(i, 'goal', []), track_id: 'goals', custom_fields: { stage } }))
+    .filter(e => !status || e.custom_fields.stage === status);
+  return { entries, hasMore: false };
+});
+
 vi.mock('../../api', async original => ({
   ...(await original<typeof import('../../api')>()),
   tracksApi: {
-    getDetail: async () => ({ track, collaborators: [] }),
+    getDetail: async (id: string) => id === 'goals'
+      ? { track: nativeGoalTrack, entry_types: goalTypes, collaborators: [], views: [] }
+      : { track, collaborators: [] },
     get: async () => track,
     getCollaboratorsDetailed: async () => ({ collaborators: [] }),
     getWatchers: async () => ({ watchers: [] }),
-    getEntriesPage: async (_id: string, params: { cursor?: string }) =>
-      params.cursor ? new Promise(() => {}) : page,
+    getEntriesPage: async (_id: string, params: { cursor?: string; dashboard_filters?: string; sort?: string }) =>
+      _id === 'goals' ? goalQuery(params) : params.cursor ? new Promise(() => {}) : page,
     getEntriesTotal: async () => 12,
     list: async () => [],
   },
@@ -62,9 +80,11 @@ vi.mock('../../components/tracks/detail', async original => ({
   TrackCollaboratorsModal: () => null,
   // Stands in for the filter controls: the page owns the selections.
   TrackDetailMainColumn: (props: {
+    toolbarAction?: import('react').ReactNode;
     filteredEntries: Entry[]; onEntryPersist: (item: Entry) => Promise<unknown>; setFilterType: (v: string) => void; setFilterTags: (v: string[]) => void;
   }) => (
     <div>
+      {props.toolbarAction}
       <button type="button" onClick={() => {
         const current = props.filteredEntries[0];
         if (current) void props.onEntryPersist({ ...current, custom_fields: { stage: 'contacted' } });
@@ -130,5 +150,29 @@ describe('TrackDetailPage entry count on a paginated Track', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(screen.getByText(/12 entries/)).not.toHaveTextContent('shown');
+  });
+
+  it('counts native Goals by lifecycle before paging and keeps the draft reachable', async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/tracks/goals']}>
+          <Routes><Route path="/tracks/:id" element={<TrackDetailPage />} /></Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByText('3 active outcomes');
+    expect(screen.getByTestId('rows')).toHaveTextContent('3');
+    expect(goalQuery.mock.calls[0][0]).toMatchObject({
+      sort: 'created_at',
+      dashboard_filters: JSON.stringify([{ field: 'custom_fields.stage', op: 'eq', value: 'Active' }]),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Outcome status' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Draft' }));
+    await screen.findByText('1 draft outcome');
+    expect(screen.getByTestId('rows')).toHaveTextContent('1');
+    fireEvent.click(screen.getByRole('button', { name: 'Outcome status' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'All outcomes' }));
+    await screen.findByText('4 outcomes');
+    expect(screen.getByTestId('rows')).toHaveTextContent('4');
   });
 });

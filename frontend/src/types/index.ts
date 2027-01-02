@@ -524,6 +524,8 @@ export interface TrackAnchorSource {
 }
 
 export interface Track {
+  /** Internal records keep ordinary navigation and detail access. */
+  feed_visible?: boolean;
   resident_permission_eligible?: boolean;
   id: string;
   title: string;
@@ -549,6 +551,9 @@ export interface Track {
    * Defaults true when omitted (legacy tracks).
    */
   nav_visible?: boolean;
+  reference_only?: boolean;
+  /** The only type allowed by the Track's managed catalogue binding. */
+  required_entry_type_id?: string;
   /** Workspace/app ordering position when one has been assigned. */
   position?: number | null;
   attached_operational_model_id?: string;

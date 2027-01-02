@@ -8,9 +8,6 @@ from pathlib import Path
 from app.models.nodes import Entry
 from app.modules.synergy import Purpose, Source
 from app.services import chat_threads
-from tests import test_workspace_observer as f
-from tests.test_native_notice import enable
-from tests.test_synergy_insights import attach
 
 
 def profile(name):
@@ -21,7 +18,9 @@ def profile(name):
 
 
 async def sources(c, owner, installation, purpose):
-    """Create both Tracks from the supplied contract, without a legacy preset."""
+    """Replay the original two-input installation for signed v1 compatibility only."""
+    from tests import test_workspace_observer as f
+
     ws, app, slug = installation
     spec = (
         None if purpose == "discover.v1" else Purpose.model_validate(profile(purpose))
@@ -101,6 +100,9 @@ async def sources(c, owner, installation, purpose):
 
 async def prepare(c, m, goal):
     """Observe a journal entry and connect it to a later archive reference."""
+    from tests import test_workspace_observer as f
+    from tests.test_synergy_insights import attach
+
     g = m.template
     spec = g.spec
     root = await Entry.get(goal)
@@ -145,6 +147,9 @@ async def prepare(c, m, goal):
 
 async def check(c, other, g, thread, url, post):
     """Test a new signed purpose with no shared quantity, role labels or input field names."""
+    from tests import test_workspace_observer as f
+    from tests.test_native_notice import enable
+
     before = await enable(c, g)
     assert before["labels"]["left"] == "Observation"
     assert before["labels"]["unit"] is None

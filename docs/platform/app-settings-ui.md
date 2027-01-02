@@ -41,6 +41,16 @@ one initial claim per request and recipient. An ambiguous send never switches
 channels. Switching off stops new observations and hides current projections.
 An earlier neutral notice may remain. The linked evidence is checked again.
 
+### Configure Outcomes and Guardrails
+
+The current Outcome-based workspace has one Synergy configuration Track. **Set up Outcomes** creates it once under a records-only approval. Discovery requires a separate signed workspace activation. In **Synergy → Outcomes**, use **New Outcome**, choose Context, then use **Add guardrail** for each boundary. An active Outcome needs at least one selected source and one Guardrail. Drafts can wait. The current form accepts up to twelve Guardrails of 180 characters each. Capture your work in the selected sources. Those records can support multiple Outcomes without granting access to any other source.
+
+The native Outcome Entry binds its source IDs and Guardrails to the same revision. Each graph Guardrail is an index with a parent, local ID and revision. Resolve it through the currently permitted parent before reading the rule. Old revisions do not authorize work. The worker reviews one active Outcome at a time, retaining independent progress and rechecking the sources for both discovery and challenge. **Last check** is the most recent completed check across current Outcomes. It does not certify that every Outcome has completed its scan.
+
+The local upgrade retains Entry IDs and earlier source records. Older signed scope keys such as `goal_track` are compatibility identifiers. A signed preset does not gain permission to activate Outcomes by installing new code. The following sections also cover earlier purpose-only installations and restricted fixtures.
+
+**Review budget.** For private workspace discovery, an operator may set an explicit ceiling of 2, 4, 6 or 8 calls per UTC day. The owner can choose a lower review limit. Only a signed private workspace scope with an explicit `calls: null` and the owner’s `daily_reviews: "unlimited"` selection allow uncapped reviews. Omitting the signed field is invalid. This changes neither the approved Context nor the authority to notify or act. Model charges can still apply.
+
 ### Review a purpose
 
 The host verifies the installed package and a separately signed scope using
@@ -50,16 +60,21 @@ scope and sender documents see the executable fixture in
 `backend/tests/contract/test_synergy_signed_optional_install.py`. The signed
 documents must agree on the purpose, owner, actor, objective, Tracks and expiry.
 
-The following existing signed presets remain supported. New purposes use
-the relationship contract below and do not require adding a preset.
+For new installations, [set up the four records](#give-synergy-a-goal)
+and [choose authorized sources](#watch-selected-sources-continuously).
+No vocabulary of needs or offers is required.
+
+#### Compatibility with signed resource presets
+
+The following presets remain available to existing signed installations.
 
 | Purpose | Common goal field | Need and offer fields | Quantity |
 |---|---|---|---|
-| `operations.v1` (default) | `dispatch` | `equipment_needed`, `equipment_available` | items |
+| `operations.v1` (legacy default) | `dispatch` | `equipment_needed`, `equipment_available` | items |
 | `workshop.v1` | `initiative` | `skill_needed`, `hours_offered_for` | volunteer hours |
 | `resources.v1` | `goal` | `resource_requested`, `resource_offered` | one agreed unit per resource |
 
-Each installation has one purpose, a private Track pair, one pinned objective
+Each preset installation has a purpose, a private Track pair, a pinned objective
 and an `anchor` request with up to three `additional_requests`. Separate
 workspaces can run different purposes concurrently. Entries must share the
 objective through authorized Insights relationships. These three presets use
@@ -84,8 +99,8 @@ with this scope. Track membership alone cannot activate discovery.
 In **Workspace Settings → Synergy**, choose what to look for and where to look.
 
 - Leave **Purpose** blank for **Broad discovery**, or choose **Use broad discovery**
-  to return to it. The default looks for useful connections such as common needs,
-  complementary work, dependencies and risks. The exact purpose shown is saved
+  to return to it. Synergy looks for connections that may change a decision,
+  expose a risk or reveal an opportunity. The exact purpose shown is saved
   with the approval. A new default cannot change an existing mission.
 - Enter a mission to narrow the search, for example “Help young people gain
   practical experience in technology.” Synergy evaluates connections against
@@ -95,11 +110,11 @@ In **Workspace Settings → Synergy**, choose what to look for and where to look
 
 Enable observation and authorize DeepSeek to review current and future entries.
 Allow the Field and save. Chat and Inbox remain optional. This permission covers future edits. Changing the
-purpose or source selection requires new consent. Stop observation by
+purpose, guidance, follow-up setting or source selection requires new consent. Stop observation by
 disabling Synergy. Removing a host grant also stops authorized processing.
 
-This option requires its own signed installation. Follow the purpose setup
-below with `discovery` set to
+This option requires a [separate discovery approval](#give-synergy-a-goal)
+with `discovery` set to
 `{"mode":"sources","model":"deepseek-v4.1-flash","calls":8}`.
 Use a ceiling of 2, 4, 6 or 8 calls per UTC day. Independently approve the
 exact installation payload digest (`compute_bundle_payload(scope_bundle).hex()`)
@@ -127,6 +142,17 @@ worker checks at most 24 candidate IDs under both identities and requires a
 previously observed revision. It uses the goal when ranking evidence. A
 shared word alone cannot authorize a suggestion. It may find none.
 
+**Look for counterexamples between arrivals** is optional and off by default.
+With continuous discovery enabled, the worker can take one extra look at
+the first suggestion after a review. It checks the original revisions and
+uses at most two words from the condition that would change the advice
+to search each approved source locally. The worker checks access for
+both identities and may bring one previously observed revision into the next
+review. It keeps both original entries and stays within the twelve-text
+limit. Follow-ups share the daily allowance and cannot start a recursive
+chain. No additional evidence means no extra model call. A word match
+only helps locate a source. It cannot establish or overturn a conclusion.
+
 The Field shows
 up to four current connections and can retain up to four more from three
 earlier reviews under the same activation. This window does not compare every
@@ -149,50 +175,95 @@ fit the daily limit. A lost response cannot
 authorize publication or automatic resubmission of that same packet.
 The worker can move on to later input after the uncertainty window.
 
+### Private Field with an editable purpose
+
+An operator can authorize a separate Field-only mode for an owner who wants to choose an outcome directly. This mode needs a new signed scope. Never reinterpret an existing goal-pinned certificate or a records-only installation.
+
+- Sign the existing typed `inputs` and `discover.v1` source plan with `workspace_purpose: true`. Bind `objective` to the installed App ID and `objective_revision` to the approved artifact. Keep the exact workspace, owner, actor, actor revision, source IDs, type IDs, expiry and call ceiling. Require empty `chat_thread` and `chat_title`, no `notice.json`, no Inbox and no operations. The server must independently admit the signed disclosure digest.
+- Only the current owner may activate discovery. Guidance and source edits clear cloud consent in the editor. Saving an enabled configuration needs that consent. The saved policy version determines which judgments remain usable. Both the owner and the scoped observer need current access. A request to pin a Goal or switch the destination to a channel fails closed.
+- For the approved native Evidence source the Field exposes **Add evidence**. This uses the standard authenticated entry creation API and the installed Evidence type. The observation and optional details can enter a review. The required source reference and other custom fields stay local. The longer form remains available on the **Evidence** Track, including when the owner also selects an external private Track.
+- Keep the Feed independent from disclosure. The durable installation binding excludes managed configuration Tracks before Feed pagination, counting and ID hydration. This covers the current Outcomes Track and earlier four-Track installations. External source Tracks keep their ordinary visibility. The worker independently checks current authority under both identities. Its read grant never gives the observer permission to add a post.
+- A signed Field-only source amendment can use `budget_parent` to keep the original ledger digest. Carry the original ledger forward on every amendment. The server still has to authorise the new disclosure digest and the owner must review the changed sources. A budget reference grants no access. Verify the remaining slots before and after reconfiguration.
+- With a finite budget, each UTC day has a fixed number of review slots. Reserve two calls before a review, even if only one is needed. Neither restart nor a purpose change refunds a slot. The second pass sees the same approved observations and tries to overturn the candidate. It can withhold all suggestions.
+- The private Field shows the reviewed sources for a verified no-match. A previous suggestion can be labelled withdrawn when the immediately preceding same-day review in this configuration produced a single verifiable suggestion, all its exact input revisions are present, and additional evidence has arrived. Only its title and earlier test return. Never restore the old advice as a current insight. A changed source, revoked input, different policy or missing receipt prevents this comparison. A withdrawal alone does not establish a cause.
+
 ### Give Synergy a goal
 
-The workspace purpose sets the direction. A goal describes one measurable
-change worth looking for within that purpose. For continuous discovery, the
-reviewing workspace owner can open **Apps → Synergy → Goals & purpose**.
-**Set up goal tracking** creates four private Tracks once inside that App.
-It leaves source permissions, model approval and the current schedule alone.
+**Earlier installations only.** For current setup, see [Configure Outcomes and Guardrails](#configure-outcomes-and-guardrails). The previous controls below document saved installations and older signed presets.
 
-| Track | What to record | How it connects |
+Start with the outcome. A team could aim to reduce loading delays without
+knowing whether shifting a delivery slot, changing a route or doing nothing
+is the right decision. The mission guides discovery. Only the approved scope
+determines what Synergy can read.
+
+Open **Synergy → Field → Purpose & access**. In discovery mode use
+**Purpose** for the desired outcome, **What matters** for priorities and
+**Signs of progress** for an optional measure. The last two fields each
+accept up to 180 printable characters. Leave them blank if you have no
+preference. A broader purpose still respects all the signed limits.
+A read-only example shows its existing purpose and access instead of
+offering to change them.
+
+Open the relevant Track in the sidebar for older entries or a documented Goal.
+The following steps apply to optional record keeping or installations
+whose signed scope explicitly binds a Goal.
+
+| Track | What belongs here | Optional context |
 | --- | --- | --- |
-| Goals | The change, beneficiaries, steward, baseline or measurement plan, target, review date and optional search guidance | Each Goal is a measurable outcome. Choose one to guide discovery. |
-| Strategies | A proposed approach, version, decision and reasons | Link the goal and any supporting or conflicting evidence. Save a new entry for a revised approach. |
-| Actions | A step, responsible person, due date, progress and receipt | Link the strategy version. Record acceptance and completion separately. |
-| Evidence | An observation, date, source, comparison and degree of certainty | Link the goal and optionally the related action or a corrected observation. |
+| Goals | The intended outcome and its discovery status | Intent and boundaries, success measure and review date |
+| Strategies | A possible approach | Link a goal and evidence for or against the approach. Record a decision and its rationale. |
+| Actions | A decision or test | Link a goal or strategy, record progress and capture the result. These records grant no execution authority. |
+| Evidence | An observation and its source | Identify the connection it supports or contradicts, uncertainty, the time of observation, a related decision or a correction. |
 
-For example, if ten learners should independently publish a web page,
-an offer of mentors is a lead. A workshop can be completed. The attendance
-sheet alone leaves the effect on learners' ability inconclusive. These
-entries document decisions and observations. They do not attest to anyone's
-consent, authorize execution or certify a result.
+1. In **Workspace Settings → Synergy**, the owner previously selected **Set up goal tracking**
+   under a reviewed installation. This created four private Tracks once. It
+   does not enable observation, send a notification or authorize a model.
+2. Select **Open Goals** and create a Goal. Use a one-line outcome up to 130
+   characters. Intent and boundaries and a success measure each allow up to
+   180 characters. Put additional private notes in the body. Choose **Ready**
+   when the outcome is suitable for review. No strategy or action is required.
+3. After the operator binds the exact Goal revision and permitted sources,
+   review the outcome and settings, select sources and confirm any disclosure
+   before saving. The Field and resident assistant use the same approved Goal
+   and live evidence. Inspect the excerpts, uncertainty and next decision.
+   A proposed relationship never establishes causality or adoption.
 
-1. Select **Open Goals → New Goal**. Enter a one-line title of up to 130
-   characters. Give the target and optional search guidance up to 180
-   characters each on one line. Add more context in the body. Set the
-   discovery status to **Ready** and save.
-2. Return to **Goals & purpose**. Choose the goal, check the target and
-   search guidance, review the sources, confirm the DeepSeek review and
-   select **Save Synergy**. The selector considers the 25 most recently
-   updated active Goal entries and the current selection. An older goal
-   can be updated after reviewing it. Choose **Use purpose only** to
-   deliberately return to discovery without a goal.
-3. Open the Field or ask the resident assistant. Both use the currently
-   approved goal. Follow the goal link for the original record. Open
-   **How discovery works** to see the scope, purpose and any search guidance.
-   Select a connection to inspect **Still uncertain**, **Next decision** and
-   **Supporting excerpts**. With purpose only, the mission is plain text.
+**Operator setup.** In the reviewed, installed private App's scope directory,
+the records-only stage uses a signed `scope.json` plus `signature.bin`. Set
+`mode` to `records-v1` and supply the exact `workspace`, `app`, `definition`,
+`artifact`, `owner` and `expires` (Unix seconds). The normal provider
+admission and owner checks still apply. This grant has no observation or
+delivery authority. Provisioning is idempotent and leaves existing forms alone.
 
-Only the selected title, target and guidance join the purpose for both model
-passes. This is separate from the existing authorized input excerpts. The
-four Tracks do not become watched sources. Approval binds the exact Goal
-revision. Editing it, losing access, leaving Ready or passing the end of
-the review day in UTC blocks discovery under that approval. Reopen settings
-and review the selection. The previous activation cannot silently resume
-under a different purpose. Signed source and provider limits still apply.
+**Separate discovery approval.** Use the normal signed scope and notice bundle
+with `purpose` set to `discover.v1`, the source discovery policy above, and the
+Ready Goal's exact Entry ID and revision in `objective` and `objective_revision`.
+Provide `inputs` as an ordered list of one or two distinct private Track bindings,
+each with `app`, `track` and `type_id`. A binding identifies Synergy's own
+Evidence type or an approved type in a different active private App in this
+workspace. In `notice.json`, `source_tracks` must exactly match that order.
+Omit the legacy need and offer slots, anchors, aliases and operations. Require
+the separate host disclosure grant and explicit owner consent. Never reuse a
+records-only signature. See `backend/tests/test_synergy_four_tracks.py`
+for synthetic examples and the signer and policy checks.
+
+The purpose, priorities and signs of progress guide the review.
+From a linked Goal, only the title and any measure and intent join them.
+The Goal body and structured evidence metadata stay local. Only eligible
+source titles and bodies enter the excerpt window. Put the observation itself
+in those fields. A correction link by itself does not withdraw the earlier
+record. Edit or withdraw that source to invalidate its dependent suggestion.
+Editing the Goal, losing access, leaving Ready or passing the optional review
+day in UTC also invalidates eligibility. Review a new revision explicitly.
+
+**Existing installations.** Older approvals may pin an objective and two
+source IDs under the original App. Where all four roles are bound, the
+reviewing owner can open those Tracks in the App sidebar and use permitted creation controls. Existing
+source entries retain their original parents, access checks, Feed, search
+and citation routes. Historical forms keep their saved requirements.
+Do not move or recreate them to change a label. Changing their schema or
+the signed bindings is a separate reviewed transition. Older approvals
+that permit a purpose without selecting a Goal retain that option.
 
 ### Ask the workspace assistant about Synergy
 
@@ -207,8 +278,9 @@ The signed discovery installation registers the read-only workspace tool
 `integral_call_workspace_tool` with an empty input object for the overview.
 For an earlier connection ask, for example, “What did Synergy find about
 the shoreline?” The tool input `{"query":"shoreline"}` matches all supplied
-words as case-insensitive substrings of the title, reason, uncertainty or
-decision. Use 1–100 printable characters. Search returns at most four
+words as case-insensitive substrings of the title, reason, uncertainty,
+decision or condition that could change the advice. New suggestions can
+return that condition as `would_change`. Older results may omit it. Use 1–100 printable characters. Search returns at most four
 currently readable results. Only the authorized owner who receives the
 suggestions can read them. The lookup
 reuses the Field projection. It cannot start a new review, deliver an alert,
@@ -342,12 +414,21 @@ cannot activate a workspace by itself.
 
 ### Inspect connections
 
-Open **Apps → Synergy → Home**. The Field replaces the generic track shortcuts
+Open **Apps → Synergy → Field**. The Field replaces the generic track shortcuts
 on this App's Home. The workspace overview neither fetches nor renders it.
 Select either source or a dashed suggestion to inspect the reason and
 follow the source links. **List** presents the same evidence in reading order.
 **Show on map** returns keyboard focus to that connection. **App details**
 opens the native track and administration controls.
+
+For parallel goals, the centre groups the goals in this Field. Its spokes
+only indicate membership. Each sparkle represents an insight for the
+numbered goal beside it. Dashed lines lead to the cited entries. A source
+with a double ring informs more than one visible insight. Choose a sparkle
+to see its explanation and citations, or choose a goal number to explore
+just that goal. **All goals** restores the wider view. Escape closes details
+first, then leaves the focused goal. One source can serve different goals
+without implying agreement, causation or a new relationship between them.
 
 When Synergy is active, the native workspace **Feed** also offers **Feed**,
 **Hybrid** and **Field** layouts. Wide screens start in Hybrid. Narrow screens
@@ -361,7 +442,7 @@ entry is outside the loaded pages, follow its authorized source link.
 
 This layout uses the existing feed and the same permission-checked Synergy
 projection. It does not grant Synergy permission to read other Tracks or
-send the feed to a model. The Field displays one current suggestion per visible primary record. A suggested
+send the feed to a model. The map and list use the same current, authorized suggestions. A suggested
 connection does not reserve resources or establish an agreement. Chat and
 Inbox deliver notifications under the configured policy. Visiting the Field
 never sends another notification. Only the recipient sees **Open in Chat**, and only when an exact

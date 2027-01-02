@@ -196,7 +196,8 @@ with sync_playwright() as pw:
     assert owner.locator("[data-suggested]").count() == 2
     # In Hybrid the existing dot draws a line only beside the active
     # introduction. This browser context runs with reduced motion.
-    owner.wait_for_function("""() => {
+    owner.wait_for_function(
+        """() => {
           const rows = document.querySelectorAll('[data-reading]');
           if (rows.length !== 1 || rows[0].dataset.suggested !== 'selected') return false;
           const dot = rows[0].querySelector('[data-entry-dot]');
@@ -211,7 +212,8 @@ with sync_playwright() as pw:
             && Math.abs(top - title.getBoundingClientRect().top) < 1
             && Math.abs(end - first.getBoundingClientRect().bottom) < 1
             && end < rows[0].getBoundingClientRect().bottom;
-        }""")
+        }"""
+    )
     shot(owner, "hybrid")
     layouts.get_by_role("button", name="Field", exact=True).click()
     assert not owner.locator("[data-feed-row]").first.is_visible()

@@ -80,7 +80,11 @@ class Authority:
                     "version": g.profile_version,
                     "recipient": g.principal,
                     "purpose": g.purpose,
-                    "source_tracks": [g.needs, g.offers],
+                    "source_tracks": (
+                        [src.track for src in g.inputs]
+                        if getattr(g, "inputs", ())
+                        else [g.needs, g.offers]
+                    ),
                     "objective": g.objective,
                     "objective_revision": g.objective_revision,
                     "retain_existence": True,

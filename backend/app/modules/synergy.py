@@ -5,7 +5,14 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 
 from app.modules.synergy_presets import BUILTINS, DEFAULT
 
@@ -285,15 +292,65 @@ def fits(a: Evidence | None, b: Evidence | None, spare: int = 0) -> bool:
     return b.units >= a.units + spare
 
 
+class GoalGuidance(BaseModel):
+    """Bound to an outcome so reordering cannot silently transfer its constraints."""
+
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
+    outcome: str = Field(min_length=5, max_length=180)
+    priorities: str = Field(default="", max_length=180, exclude_if=lambda v: not v)
+    measure: str = Field(default="", max_length=180, exclude_if=lambda v: not v)
+
+    @model_validator(mode="after")
+    def validate_guidance(self):
+        if not (self.priorities or self.measure) or any(
+            value and (not value.isprintable() or value != value.strip())
+            for value in (self.priorities, self.measure)
+        ):
+            raise ValueError("Use single-line guidance for this outcome")
+        return self
+
+
 class Policy(BaseModel):
     """Closed opt-in policy. A request never self-issues a grant."""
 
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
     enabled: bool = False
     purpose: PurposeId = DEFAULT
+    goal_track: str = Field(default="", max_length=128, exclude_if=lambda v: not v)
     intent: str = Field(default="", max_length=280)
+    # Guidance is independent of model authorization, observed resources and execution.
+    # Preserve the wire shape of every previously signed policy when unset.
+    priorities: str = Field(default="", max_length=180, exclude_if=lambda v: not v)
+    measure: str = Field(default="", max_length=180, exclude_if=lambda v: not v)
+    # Extra outcomes are part of the same reviewed policy and source boundary.
+    # Do not change the serialized shape of existing single-purpose receipts.
+    parallel_goals: tuple[str, ...] = Field(default=(), exclude_if=lambda v: not v)
+
+    parallel_guidance: tuple[GoalGuidance, ...] = Field(
+        default=(), exclude_if=lambda v: not v
+    )
+
+    @field_serializer("parallel_guidance")
+    def guidance_json(self, value):
+        return [row.model_dump() for row in value]
+
+    @field_validator("parallel_goals", "parallel_guidance", mode="before")
+    @classmethod
+    def goal_tuple(cls, value) -> object:
+        return tuple(value) if isinstance(value, list) else value
+
+    @field_serializer("parallel_goals")
+    def goals_json(self, value):
+        return list(value)
+
+    # A workspace cannot lift the independently signed operator ceiling.
+    daily_reviews: Literal[1, 2, 3, 4, "unlimited"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     cloud_review: bool = False
     watch_sources: bool = False
+    # A new autonomous follow-up is opt-in even on an existing source grant.
+    revisit: bool = Field(default=False, exclude_if=lambda v: not v)
     identity: Literal["scoped-reviewer"] = "scoped-reviewer"
     needs: bool = False
     offers: bool = False
@@ -310,6 +367,58 @@ class Policy(BaseModel):
     @model_validator(mode="after")
     def limits(self):
         """Fail closed before registering any recurring work."""
+        if self.goal_track and (
+            not self.goal_track.startswith("n.Track.")
+            or self.purpose != "discover.v1"
+            or self.intent
+            or self.priorities
+            or self.measure
+            or self.parallel_goals
+            or self.parallel_guidance
+            or self.chat
+            or self.inbox
+            or self.execute
+            or self.operation != "none"
+        ):
+            raise ValueError(
+                "A private Goals track replaces inline purposes, never grants actions"
+            )
+        if self.daily_reviews is not None and (
+            self.purpose != "discover.v1" or self.chat or self.inbox or self.execute
+        ):
+            raise ValueError("A review limit is only available in the private Field")
+        if self.parallel_guidance:
+            covered = {row.outcome for row in self.parallel_guidance}
+            if len(covered) != len(self.parallel_guidance) or not covered.issubset(
+                self.parallel_goals
+            ):
+                raise ValueError(
+                    "Each constraint must belong to exactly one active goal"
+                )
+        if self.parallel_goals:
+            goals = (self.intent, *self.parallel_goals)
+            if (
+                self.purpose != "discover.v1"
+                or self.chat
+                or self.execute
+                or self.inbox
+                or len({x.casefold() for x in goals}) != len(goals)
+                or any(
+                    not x.isprintable() or x.strip() != x or not 5 <= len(x) <= 180
+                    for x in self.parallel_goals
+                )
+                or not self.intent.strip()
+            ):
+                raise ValueError("Use distinct private discovery goals")
+        if self.revisit and (self.purpose != "discover.v1" or not self.watch_sources):
+            raise ValueError("Follow-up requires an approved discovery source")
+        for part in (self.priorities, self.measure):
+            if part and (
+                self.purpose != "discover.v1"
+                or not part.isprintable()
+                or part != part.strip()
+            ):
+                raise ValueError("Use a single line of discovery guidance")
         if self.enabled and not (
             self.suggest
             and (

@@ -721,6 +721,10 @@ async def list_workspace_tracks(request: Request, workspace_id: str) -> Dict[str
         for tr in await get_user_accessible_tracks(user_id)
         if (getattr(tr, "workspace_id", "") or "") == workspace_id
     ]
+    from app.services.workspace_features import retained_inputs
+
+    omit = await retained_inputs(workspace_id, user_id)
+    tracks = [tr for tr in tracks if tr.id not in omit]
     # One shared count for every Track (the same counter the App and Tracks
     # lists use) instead of a separate count per Track, which was 81% of a
     # 22 s request on a 313-Track workspace.

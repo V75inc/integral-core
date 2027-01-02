@@ -201,6 +201,9 @@ async def update_entry_in_track(
                 raise InsufficientPermissionsError(
                     message="Entry type does not belong to this track"
                 )
+            from app.services.track_entry_contract import require_entry_type
+
+            await require_entry_type(track.id, entry_type.id)
             type_changed = entry_type.id != old_type.id
             requested_status = status if status is not None else entry.status
             if (
@@ -434,6 +437,9 @@ async def update_entry_in_track(
                     update={"synced_at": datetime.fromisoformat(entry.updated_at)}
                 )
             await entry.save()
+            from app.services.synergy_outcomes import index_guardrails
+
+            await index_guardrails(entry)
             if validated is not None:
                 # Nested hooks must see the admitted fields and new revision.
                 # Publishing after hooks creates false CAS conflicts and can

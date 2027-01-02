@@ -1,5 +1,5 @@
 import { hasSynergyField } from '../components/workspace/fieldHome';
-import { SynergyField } from '../components/workspace/SynergyField';
+import { FieldLabel, FieldLoading, SynergyField } from '../components/workspace/SynergyField';
 import { accessControlApi } from '../api/accessControl';
 import { useDeployment } from '../hooks/useDeployment';
 import { useAppDeletionNavigation } from '../hooks/useAppDeletionNavigation';
@@ -504,7 +504,8 @@ function AppDetailContent() {
   // Adding or linking a track is app.update, not the workspace create flag.
   // A workspace owner can open this App as a commenter and still holds
   // canCreateTracks; showing New track in that case returns 403.
-  const canAddTrackToThisApp = canAdmin && canCreateTracks;
+  const canExtend = !fieldApp && canAdmin;
+  const canAddTrackToThisApp = canExtend && canCreateTracks;
   const canEditDashboard =
     authorityReady && (isAppOwner || ['admin', 'editor'].includes(myRole));
 
@@ -737,7 +738,12 @@ function AppDetailContent() {
       {fieldHome ? (
         homeScopeMatches && app.workspace_id ? (
           <SynergyField key={appId} id={app.workspace_id} appId={appId} />
-        ) : <PageSection><Text role="status">Opening Field…</Text></PageSection>
+        ) : (
+          <div className="sf-shell">
+            <div className="sf-title"><FieldLabel /></div>
+            <FieldLoading />
+          </div>
+        )
       ) : <>
       <PageSection>
         {accessError ? <div role="alert">
@@ -827,7 +833,7 @@ function AppDetailContent() {
             <KebabMenu
               ariaLabel="More app actions"
               items={[
-                ...(canAdmin
+                ...(canExtend
                   ? [
                       {
                         key: 'link-track',
@@ -994,7 +1000,7 @@ function AppDetailContent() {
       </SearchRow>
 
       {/* Track-level "Apply template" lives on the Track page menu (appsApi.applyTrackTemplateToTrack). */}
-      {canAdmin && trackTemplates.length > 0 && <section aria-label="Track templates" className="mb-6 space-y-2">
+      {canExtend && trackTemplates.length > 0 && <section aria-label="Track templates" className="mb-6 space-y-2">
         <Text as="h2" variant="heading-sm">Track templates</Text>
         {trackTemplates.map(template => <div key={template.id} className="flex items-center justify-between gap-3">
           <Text>{template.name}</Text>
@@ -1020,14 +1026,14 @@ function AppDetailContent() {
               }
               title="No tracks in this App"
               description={
-                canAdmin
+                fieldApp ? 'Start with your purpose in the Field. Supporting records can be added later.' : canAdmin
                   ? 'Create a new track or link an existing one.'
                   : myRole === 'editor'
                     ? 'Tracks in this App are managed by its owner or an admin. Once tracks exist, you can add entries.'
                     : 'Tracks in this App are managed by its owner or an admin. You can view and comment.'
               }
               action={
-                canAdmin ? (
+                canExtend ? (
                 <div className="flex flex-wrap justify-center gap-2">
                   <Button
                     variant="outline"
@@ -1066,7 +1072,7 @@ function AppDetailContent() {
               {primaryTracks.length > 0 && (
                 <SortableTrackList
                   tracks={primaryTracks}
-                  canAdmin={canAdmin}
+                  canAdmin={canExtend}
                   appId={appId || ''}
                   app={app}
                   confirm={confirm}

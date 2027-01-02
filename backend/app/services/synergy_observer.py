@@ -3,7 +3,7 @@
 import json
 import time
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Awaitable, Callable
 from uuid import NAMESPACE_URL, uuid5
 
@@ -42,6 +42,7 @@ from app.services.identity_admission import identity_admission
 from app.services.notification_paths import entry_path
 from app.services.permissions import get_user_node
 from app.services.resource_location import locate_resource
+from app.services.synergy_provider import FieldAuthority
 from app.services.synergy_workspace import valid_actor
 from app.services.workspace_governance import ordinary_authority_only
 from app.services.workspace_insights import (
@@ -97,11 +98,15 @@ class Grant:
     discovery: Discovery | SourceDiscovery | None = None
     aliases: tuple[tuple[str, str], ...] = ()
     vocabulary_model: str = ""
-    notice: notices.Authority | None = None
+    notice: notices.Authority | FieldAuthority | None = None
     qualify: Callable[..., Awaitable[frozenset]] | None = None
     objective: str = ""
     objective_revision: str = ""
+    workspace_purpose: bool = False
     focus_goal: dict | None = None
+    # Request-local, never registered as a grant or used as permission.
+    goal_snapshot: tuple[dict, ...] | None = None
+    inputs: tuple = ()
     authority_check: Callable[..., Awaitable[bool]] | None = None
 
     @property
@@ -211,6 +216,42 @@ def install(grant: Grant):
     _register(grant)
 
 
+def valid_inputs(g):
+    """Context sources can never become an operation destination."""
+    return bool(
+        isinstance(g.discovery, SourceDiscovery)
+        and g.authority_check
+        and (
+            (
+                isinstance(g.notice, FieldAuthority)
+                and g.notice.permits_read(g)
+                and g.destination == "field"
+                and not g.policy.chat
+                and not g.policy.inbox
+            )
+            if g.workspace_purpose
+            else (
+                g.focus_goal
+                and g.focus_goal["id"] == g.objective
+                and g.focus_goal["version"] == g.objective_revision
+            )
+        )
+        and not g.operations
+        and not g.write_to
+        and len(g.inputs) in (1, 2)
+        and (g.needs, g.need_type) == (g.inputs[0].track, g.inputs[0].type_id)
+        and (
+            (g.offers, g.offer_type)
+            == (
+                (g.inputs[1].track, g.inputs[1].type_id)
+                if len(g.inputs) == 2
+                else ("", "")
+            )
+        )
+        and (len(g.inputs) == 2 or not g.policy.offers)
+    )
+
+
 def _register(grant):
     g = grant
     if (
@@ -219,6 +260,7 @@ def _register(grant):
             for k, v in vars(g).items()
             if k
             not in (
+                "workspace_purpose",
                 "existence_allowed",
                 "actor",
                 "profile_version",
@@ -236,14 +278,18 @@ def _register(grant):
                 "objective",
                 "objective_revision",
                 "focus_goal",
+                "goal_snapshot",
+                "inputs",
+                *(("write_to", "offers", "offer_type") if g.inputs else ()),
             )
         )
         or (
             g.focus_goal is not None
             and (not isinstance(g.discovery, SourceDiscovery) or not g.authority_check)
         )
+        or g.goal_snapshot is not None
         or g.needs == g.offers
-        or g.write_to != g.needs
+        or (g.write_to != g.needs if not g.inputs else not valid_inputs(g))
         or g.need_type == g.offer_type
         or sum((g.purpose in PURPOSES, g.relation is not None, g.discovery is not None))
         != 1
@@ -311,7 +357,11 @@ def revoke(g):
 
 async def active(g):
     """Recheck the installing owner, private parent paths and exact current settings."""
-    if not g or time.time() >= g.expires or _grants.get((g.workspace, g.slug)) != g:
+    if not g or time.time() >= g.expires:
+        return None
+    captured = getattr(g, "goal_snapshot", None)
+    grant = replace(g, goal_snapshot=None) if captured is not None else g
+    if _grants.get((g.workspace, g.slug)) != grant:
         return None
     if g.policy and (not g.actor or not await valid_actor(g)):
         return None
@@ -337,7 +387,12 @@ async def active(g):
             or await can_access_workspace(g.principal, g.workspace) != "owner"
         ):
             return None
-        for tid in (g.needs, g.offers):
+        if g.inputs:
+            from app.services.synergy_stream import inputs_current
+
+            if not await inputs_current(g):
+                return None
+        for tid in () if g.inputs else (g.needs, g.offers):
             await get_default_context()._evict_from_cache(tid)
             track = await Track.get(tid)
             loc = await locate_resource("track", tid)
@@ -349,8 +404,20 @@ async def active(g):
                 and loc.app_id == g.app
             ):
                 return None
-        if g.authority_check is not None and not await g.authority_check(g):
+        if g.authority_check is not None and not await g.authority_check(grant):
             return None
+        if captured is not None:
+            from app.modules.synergy_outcomes import single_scope
+            from app.services.synergy_goals import active_outcomes
+
+            current = await active_outcomes(grant)
+            selected = single_scope(g)
+            if (
+                not getattr(grant.policy, "goal_track", "")
+                or current is None
+                or (selected not in current if selected else captured != current)
+            ):
+                return None
         return app.updated_at
 
 
@@ -387,7 +454,39 @@ async def read(g, ctx, eid, role):
 
 async def current_goal(g, ctx):
     """Never reuse a relationship under a changed objective."""
+    if getattr(g, "workspace_purpose", False):
+        from app.services.permissions import can_view_app
+        from app.services.synergy_decisions import fresh
+
+        if not (
+            isinstance(g.notice, FieldAuthority)
+            and g.notice.permits_read(g)
+            and ctx.user_id in (g.actor, g.principal)
+            and ctx.workspace_id == g.workspace
+        ):
+            return False
+        installation = await fresh(App, g.app)
+        return bool(
+            installation
+            and installation.workspace_id == g.workspace
+            and installation.lifecycle_state == "active"
+            and installation.visibility == "private"
+            and await can_view_app(ctx.user_id, g.app)
+        )
     root = await ctx.get_entry(g.objective)
+    if getattr(g, "inputs", ()):
+        from app.services.synergy_goals import resolve
+
+        pin = {"id": g.objective, "version": g.objective_revision}
+        selected = await resolve(g, pin)
+        return bool(
+            selected
+            and root
+            and root.id == g.objective
+            and root.status == "active"
+            and f"{root.record_revision}@{root.updated_at}" == g.objective_revision
+            and (not g.focus_goal or selected == g.focus_goal)
+        )
     return bool(
         root
         and root.status == "active"
@@ -422,9 +521,12 @@ class ObserverPosition(Object):
     cursor: str = ""
     sweep: int = 0
     discovery_status: str = ""
+    goal_window: str = ""
     watch_ids: list[str] = []
     watch_pages: dict[str, str] = {}
     watch_snapshot: str = ""
+    # At most one independent search per newly reviewed observation set.
+    challenged_snapshot: str = ""
     watch_resume: list[str] = []
     # Older verified links, newest first. References only, rechecked on read.
     insight_history: list[dict] = []
@@ -764,6 +866,21 @@ async def observe(payload, ctx):
     )
     if not await active(g):
         return {}
+    if getattr(g.policy, "goal_track", ""):
+        from app.services.synergy_goals import active_outcomes
+
+        goals = await active_outcomes(g)
+        if goals is None:
+            return {}
+        if goals and "context" in goals[0]:
+            # Exactly one Outcome per scheduled job. Prioritize new/changed
+            # definitions, then rotate by the last *committed* page. Never
+            # merge inputs across Outcomes, including on retry.
+            from app.services.synergy_discovery import next_outcome
+
+            g = await next_outcome(g, goals)
+        else:
+            g = replace(g, goal_snapshot=goals)
     # A trusted optional preflight can only narrow eligibility. No network
     # while holding publication locks. The transaction re-reads exact revisions.
     qualified = await g.qualify(g, item) if g.qualify else None
@@ -918,9 +1035,28 @@ async def _project(payload, ctx, *, expected=None):
 
 async def runtime(g):
     """Report committed coverage only, never infer progress from web readiness."""
-    pos = await ObserverPosition.get(
-        _identifier(ObserverPosition, g.workspace, g.app, g.epoch, g.needs, g.offers)
-    )
+    from app.services.synergy_decisions import fresh
+    from app.services.synergy_discovery import position_key
+    from app.services.synergy_goals import active_outcomes
+
+    # Per-Outcome reads must never inherit a pre-migration timestamp.
+    # Settings shows the latest committed check among current revisions,
+    # without implying that a sweep has completed for every Outcome.
+    scopes = [g]
+    if (
+        getattr(getattr(g, "policy", None), "goal_track", "")
+        and g.goal_snapshot is None
+    ):
+        rows = await active_outcomes(g)
+        if not rows:
+            return None
+        if "context" in rows[0]:
+            scopes = [replace(g, goal_snapshot=(row,)) for row in rows]
+    pos = None
+    for scope in scopes:
+        current = await fresh(ObserverPosition, position_key(scope))
+        if current and (not pos or current.last > pos.last):
+            pos = current
     return (
         {
             "last": pos.last,

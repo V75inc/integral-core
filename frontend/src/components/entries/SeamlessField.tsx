@@ -1,3 +1,4 @@
+import {OutcomeField, outcomeField} from '../workspace/OutcomeFields';
 import { RemoteRelationField, type RelationSource } from './relations/RemoteRelationField';
 import { useContext, useState, type ReactNode } from 'react';
 import { Pencil, X } from 'lucide-react';
@@ -1047,6 +1048,10 @@ function SeamlessFieldInner(props: SeamlessFieldProps) {
   // 1. Plugin / composite override: if the field-type registry has an
   //    explicit renderer for ``field.type`` (or for the composite's
   //    ``base``), let that win regardless of legacy / seamless mode.
+  if (outcomeField(rawField)) {
+    return <OutcomeField name={rawField.key} value={value} onChange={rawField.readonly?undefined:onChange}
+      labelled={props.externalLabel}/>;
+  }
   const registered = resolveFieldType(rawField);
   if (registered) {
     const Renderer = rawField.readonly && registered.renderer ? registered.renderer : registered.editor;
@@ -1079,7 +1084,9 @@ function SeamlessFieldInner(props: SeamlessFieldProps) {
   }
 
   // 3. Built-in primitive dispatch (unchanged).
-  const placeholder = buildFieldPlaceholder(field);
+  const placeholder = field.id === 'synergy-target' && field.name === 'How will you know?'
+    ? 'How will you know?'
+    : buildFieldPlaceholder(field);
   const readonly = Boolean(field.readonly);
   // Selects are searchable by default (one search+select control); pass
   // ``searchable={false}`` on a specific field to opt out.

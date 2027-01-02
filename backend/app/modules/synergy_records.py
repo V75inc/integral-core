@@ -4,26 +4,34 @@ Relations express working context only. Recording a plan, an acceptance or
 a result does not grant authority, dispatch work or verify achievement.
 """
 
+# Native Integral icon IDs keyed by purpose, independent of editable track titles.
+TRACK_ICONS = {
+    "goal": "target",
+    "strategy": "compass",
+    "action": "list-checks",
+    "evidence": "file-stack",
+}
+
 TRACKS = {
     "goal": (
         "Goals",
         "Goal",
-        "Describe the change, how to measure it and when to review it.",
+        "Describe the outcome you want and any limits on discovery.",
     ),
     "strategy": (
         "Strategies",
         "Strategy",
-        "Compare approaches and document the version people chose.",
+        "Compare possible approaches and the evidence behind each.",
     ),
     "action": (
         "Actions",
         "Action",
-        "Record the steps people agree to take and what they did.",
+        "Record decisions, tests and what happened. This grants no authority to act.",
     ),
     "evidence": (
         "Evidence",
         "Evidence",
-        "Track observations, sources and uncertainty against a goal.",
+        "Trace observations to sources, including uncertainty and counterevidence.",
     ),
 }
 
@@ -41,9 +49,9 @@ def field(key, name, kind="text", *, required=False, help_text="", **extra):
     }
 
 
-def choice(key, name, *options: str):
+def choice(key, name, *options: str, required=False):
     """Record an explicit human assessment without a default."""
-    return field(key, name, "select", enum=list(options), required=True)
+    return field(key, name, "select", enum=list(options), required=required)
 
 
 def link(key, name, role, *, required=False, many=False):
@@ -64,98 +72,82 @@ def link(key, name, role, *, required=False, many=False):
 
 
 def schemas():
-    """Use one native editor per record. No owner or decision is preselected."""
+    """Only an explicit Ready state makes an outcome eligible for review."""
     return {
         "goal": (
-            "What should change?",
-            "Context and constraints",
+            "What outcome do you want?",
+            "Private context",
             [
-                field("beneficiaries", "Who should benefit?", required=True),
-                field("steward", "Accountable person or team", required=True),
                 field(
-                    "baseline", "Starting point or plan to measure it", required=True
+                    "focus",
+                    "Intent and boundaries",
+                    help_text="Optional. What matters or is out of scope? Up to 180 characters. This cannot grant access.",
+                ),
+                choice(
+                    "stage",
+                    "Discovery status",
+                    "Draft",
+                    "Ready",
+                    "Paused",
+                    "Retired",
+                    required=True,
                 ),
                 field(
                     "target",
-                    "How will you know it worked?",
-                    required=True,
-                    help_text="Give a measurable target and time window. Use up to 180 characters.",
+                    "Success measure",
+                    help_text="Optional. Up to 180 characters.",
                 ),
-                field("review", "Review by", "date", required=True),
-                field(
-                    "focus",
-                    "What should Synergy look for?",
-                    help_text="Optional. Describe useful leads in up to 180 characters. Leave private details out.",
-                ),
-                choice(
-                    "stage", "Discovery status", "Draft", "Ready", "Paused", "Retired"
-                ),
+                field("review", "Review by", "date"),
             ],
         ),
         "strategy": (
-            "Proposed approach",
-            "Why it might work and what could go wrong",
+            "Possible approach",
+            "What connection makes this worth exploring? What could disprove it?",
             [
-                link("goal", "Goal", "goal", required=True),
-                field("version", "Version", required=True),
-                link(
-                    "basis", "Supporting or conflicting evidence", "evidence", many=True
-                ),
+                link("goal", "Goal", "goal"),
+                link("basis", "Evidence for or against", "evidence", many=True),
                 choice(
                     "stage", "Decision", "Proposed", "Adopted", "Declined", "Superseded"
                 ),
-                field(
-                    "decision",
-                    "Decision record",
-                    help_text="Record who decided, when and why. Create a new version to revise the approach.",
-                ),
+                field("decision", "Reason for the decision"),
             ],
         ),
         "action": (
-            "Next step",
-            "Scope and completion criteria",
+            "Decision or test",
+            "What did you decide or try? Recording this does not authorize execution.",
             [
-                link("strategy", "Strategy version", "strategy", required=True),
-                field("responsible", "Responsible person or team", required=True),
+                link("goal", "Goal", "goal"),
+                link("strategy", "Approach", "strategy"),
                 choice(
                     "stage",
-                    "Progress",
+                    "Status",
                     "Proposed",
+                    "Decided",
                     "Accepted",
                     "In progress",
                     "Completed",
                     "Withdrawn",
                 ),
-                field("due", "Due date", "date"),
-                field(
-                    "receipt",
-                    "Commitment or completion record",
-                    help_text="Record the person's own confirmation or what was delivered.",
-                ),
+                field("receipt", "Result or decision record"),
             ],
         ),
         "evidence": (
             "Observation",
-            "Details and limitations",
+            "What does the source show?",
             [
-                link("goal", "Goal assessed", "goal", required=True),
-                link("action", "Related action", "action"),
-                field("observed", "Observed on", "date", required=True),
                 field("source", "Source or reference", required=True),
-                field(
-                    "finding",
-                    "What changed relative to the starting point?",
-                    required=True,
-                ),
+                field("finding", "Connection or assumption being tested"),
                 choice(
-                    "strength",
-                    "Assessment",
-                    "Reported",
-                    "Checked",
-                    "Inconclusive",
-                    "Disputed",
-                    "Withdrawn",
+                    "bearing",
+                    "Effect on the connection",
+                    "Supports",
+                    "Contradicts",
+                    "Unclear",
                 ),
+                field("uncertainty", "Limits or uncertainty"),
+                field("observed", "Observed on", "date"),
+                link("goal", "Goal", "goal"),
+                link("action", "Related test or decision", "action"),
                 link("corrects", "Corrects earlier evidence", "evidence"),
             ],
         ),
@@ -172,3 +164,15 @@ def schema(role):
         },
         "fields": [{**f, "order": i} for i, f in enumerate(fields, 1)],
     }
+
+
+def native_goal_schema():
+    """Use native state transitions for a workspace that monitors Goals."""
+    model = schema("goal")
+    stage = next(x for x in model["fields"] if x["key"] == "stage")
+    stage.update(
+        name="Status",
+        enum=["Draft", "Active", "Paused", "Retired"],
+        help="Active goals guide discovery automatically. The owner’s outcome, intent and measure may be reviewed by the approved model. Private context stays here.",
+    )
+    return model

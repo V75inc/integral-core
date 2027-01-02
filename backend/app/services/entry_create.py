@@ -172,6 +172,9 @@ async def _create_entry_in_track(
             raise ExclusiveEntryCreateRequired()
     else:
         await assert_track_schema_writable(track)
+    from app.services.track_entry_contract import require_entry_type
+
+    await require_entry_type(track_id, entry_type.id if entry_type else type_id)
     resolved_type = entry_type
 
     if resolved_type is None and type_id:
@@ -497,6 +500,9 @@ async def _create_entry_in_track(
         if tag:
             await entry.connect(tag, edge=TAGGED_WITH, tagged_at=now, tagged_by=user_id)
 
+    from app.services.synergy_outcomes import index_guardrails
+
+    await index_guardrails(entry)
     await sync_relation_edges(source_entry=entry, relation_refs=relation_refs)
     if shared_create and get_workspace_hooks(ws_id, "entry.create"):
         raise ExclusiveEntryCreateRequired()

@@ -1,0 +1,49 @@
+/* Match the reading measure below the map without narrowing the map. */
+.sf-insight-search,
+.sf-ecosystem .sf-list:has(.sf-list-insight) {
+  max-width: 46rem;
+  margin-inline: auto;
+}
+.sf-ecosystem .sf-list > .sf-insight-row {
+  padding-block: 1.5rem .875rem;
+  border-bottom: 0;
+}
+.sf-insight-row + .sf-insight-row { border-block-start: 1px solid var(--panel-border); }
+.sf-list-insight {
+  text-wrap: pretty;
+  min-width: 0;
+}
+.sf-list-title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: .75rem;
+}
+.sf-list-title h3 {
+  min-width: 0;
+  position: relative;
+  padding-inline-start: 1.625rem;
+}
+.sf-list-title svg {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: calc(.5lh - 9px);
+  color: var(--sky);
+  filter: drop-shadow(0 0 6px color-mix(in srgb,var(--sky) 34%,transparent));
+}
+.sf-list-insight .sf-insight {
+  color: var(--text-muted);
+  padding-block: .625rem .25rem;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+.sf-list-insight .insight-outcome { margin-block-start: 1.25rem; }
+.sf-list-insight .insight-outcome + .sf-references { padding-top: .875rem; }
+.sf-list-insight .sf-references + .sf-checks { max-width: 66ch; }
+.sf-list-insight .sf-decide:empty { display: none; }
+@media (max-width: 520px) {
+  .sf-list-insight .insight-tools { column-gap: .5rem; }
+  .sf-ecosystem .sf-list:has(.sf-list-insight) {
+    padding-inline-end: calc(56px + env(safe-area-inset-right,0px));
+  }
+}

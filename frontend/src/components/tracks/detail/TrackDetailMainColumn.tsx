@@ -37,6 +37,8 @@ export interface TrackDetailMainColumnProps {
   retrievalError: string | null;
   retrievalDegraded: string | null;
   canCreateEntry: boolean;
+  toolbarAction?: ReactNode;
+  feedRows?: import('../../../views/types').ViewWidgetProps['feedRows'];
   track: Track;
   activeView: SavedView | null;
   kanbanCreateCustomFieldFallback:
@@ -103,6 +105,8 @@ export function TrackDetailMainColumn({
   retrievalError,
   retrievalDegraded,
   canCreateEntry,
+  toolbarAction,
+  feedRows,
   track,
   activeView,
   kanbanCreateCustomFieldFallback,
@@ -160,7 +164,7 @@ export function TrackDetailMainColumn({
         <>
           {/* A track that hides search and Filters, with nothing to add here,
               gets no toolbar row at all: an empty row only left a gap. */}
-          {showSearchAndFilters || canCreateEntry ? (
+          {showSearchAndFilters || canCreateEntry || toolbarAction ? (
           <FilterActionRow>
             {showSearchAndFilters ? (
             <div className="w-full max-w-xl min-w-[min(100%,18rem)]">
@@ -188,6 +192,7 @@ export function TrackDetailMainColumn({
               <div className="min-w-0 flex-1" />
             )}
             <div className="flex items-center gap-2 shrink-0">
+              {toolbarAction}
               {canCreateEntry ? (
                 <EntryComposer
                   track={track}
@@ -245,6 +250,7 @@ export function TrackDetailMainColumn({
           <ViewRenderer
             view={activeView}
             viewContext="track-list"
+            feedRows={feedRows}
             entries={filteredEntries}
             isLoading={entriesPending}
             onEntryOpen={onEntryOpen}

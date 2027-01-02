@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, Home, LayoutDashboard, Settings } from 'lucide-react';
+import { hasSynergyField } from '../workspace/fieldHome';
+import { ChevronLeft, Home, LayoutDashboard, Settings, Network } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { appsApi, entriesApi, tracksApi } from '../../api';
 import type { App, Entry, Track } from '../../types';
@@ -148,6 +149,7 @@ export function AppMenuPanel({
 
   const onAppPage = location.pathname === `/apps/${appId}`;
   const section = new URLSearchParams(location.search).get('section');
+  const purposeApp=app?.id===appId && hasSynergyField(app);
   const homeActive = onAppPage && section !== 'dashboards' && section !== 'tracks';
   const dashboardsActive = onAppPage && section === 'dashboards';
   const name = app?.name?.trim() || 'App';
@@ -187,7 +189,7 @@ export function AppMenuPanel({
 
       <div className="flex-1 overflow-y-auto px-2 pb-3">
         <div className="flex flex-col gap-0.5">
-          <PageLink to={`/apps/${appId}?section=home`} label="Home" icon={Home} active={homeActive} />
+          <PageLink to={`/apps/${appId}?section=home`} label={purposeApp ? 'Field' : 'Home'} icon={purposeApp ? Network : Home} active={homeActive} />
           <PageLink
             to={`/apps/${appId}?section=dashboards`}
             label="Dashboards"
@@ -196,6 +198,7 @@ export function AppMenuPanel({
           />
         </div>
 
+        {app && <>
         <Text as="p" variant="label" tone="muted" className="px-2 pt-4 pb-1.5 uppercase tracking-wide">
           Tracks
         </Text>
@@ -232,6 +235,7 @@ export function AppMenuPanel({
             })}
           </div>
         )}
+        </>}
       </div>
 
       <div className="border-t border-[var(--panel-border)] px-2 py-2">

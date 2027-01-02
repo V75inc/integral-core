@@ -13,8 +13,8 @@ projection and native Chat. Only inference is deterministic. Each starts
 with an incomplete record set. Insert matching text under an unauthorized
 type, then add a previously unknown authorized entry without a reference.
 Expect one private suggestion and one interruption, no Inbox duplicate and
-no second alert on replay. One owner narrows the grant to Journal. A matching Update must stay
-out of that review. Both tests cover correction, withdrawal and resumption
+no second alert on replay. In the historical fixture the owner narrows the
+grant to one source. A match in the excluded Track must stay out of that review. Both tests cover correction, withdrawal and resumption
 after daily exhaustion with the original settings version. The Guyana test
 also moves the retry clock past a temporary failure. The archive test
 resumes beyond a full page of ineligible entries after rehydration.
@@ -41,15 +41,34 @@ and the configured Ollama Cloud route, `bash scripts/synergy-local-check.sh 3 --
 runs the two fictional arrival, replay and withdrawal cases with real
 DeepSeek. It skips the deterministic budget and correction scenarios.
 For a manual check with a disposable authorized installation, open
-**Workspace Settings → Synergy**. Save the purpose and consent once for
-**Journal · Post** and **Update · Post**. Use **Feed → New Post**, choose
-one of those Tracks and keep **Post** as the entry type. Publish one short
+**Workspace Settings → Synergy**. Review the [Goal and input bindings](../platform/app-settings-ui.md#give-synergy-a-goal).
+The historical fixture keeps its original source IDs for replay. New
+installations need only the four native Tracks. Save the purpose and
+consent for the exact source, then open the approved private Track in
+its original App. Choose the signed entry type and publish one short
 fictional entry that complements an older record. Close the browser before
 the next worker cycle. Reopen **Feed → Hybrid** to inspect the original
 excerpts if a useful connection was found. Compare the settings version and
 notice count before and after another idle sweep. Change one input to a
 withdrawal. The earlier explanation must become inaccessible even before
 the next model call. No provider key belongs in a fixture or browser.
+
+## Challenge a connection offline
+
+From `backend` use the normal test environment with
+`INTEGRAL_TEST_DB_TYPE=json python -m pytest -o addopts= -q tests/test_synergy_inquiry.py tests/test_synergy_four_tracks.py`.
+No model key or external source is required. The fictional dispatch and
+software reliability cases exercise the same search, review, history and
+replay paths with controlled responses. In each case the reviewer sees
+an older observation that can overturn its first suggestion. Withhold
+access to that observation and confirm the worker omits it. Verify that
+an invalidated finding disappears from both current and earlier results,
+even if another link survives.
+
+These tests exercise the worker functions with controlled data and
+inference. They do not establish live model quality, scheduling under
+load or provider availability. The read-only dispatch example in the
+Field is a separate demonstration of sensitivity to a clock offset.
 
 ## Recover an earlier observation
 

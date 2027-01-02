@@ -117,7 +117,7 @@ async def interrupted(
     """Current-read fencing must withhold stale inference without wedging this input."""
     from types import SimpleNamespace
 
-    from app.modules.synergy_discovery import Audit, Output
+    from app.modules.synergy_discovery import CheckedAudit, Output
     from app.services import synergy_discovery as d
     from app.services import synergy_vocabulary as v
 
@@ -146,10 +146,10 @@ async def interrupted(
     assert not (await c.get(url)).json()["proposal"]
     stamp += 2
     await f._run(g, 13)
-    assert seen[start:] == [Output, Output, Audit]
+    assert seen[start:] == [Output, Output, CheckedAudit]
     assert replacement in str((await c.get(url)).json()["proposal"])
     await f._run(g, 14)
-    assert seen[start:] == [Output, Output, Audit]
+    assert seen[start:] == [Output, Output, CheckedAudit]
     assert (await c.get(path, headers=headers)).json() == {"notice": None}
     messages = await chat_threads.list_messages(thread)
     assert len(messages) == 2 and all(m.role == "app" and not m.parts for m in messages)
@@ -234,7 +234,8 @@ async def restart(g, seq):
 
 async def restarted_worker():
     """Only safe in the dedicated, disposable test database with inference forbidden."""
-    from urllib.parse import urlsplit
+    from pathlib import Path
+    from urllib.parse import unquote, urlsplit
 
     from jvspatial.core.context import GraphContext, set_default_context
     from jvspatial.db import get_database_manager
@@ -245,7 +246,16 @@ async def restarted_worker():
 
     assert os.environ.get("TEST_LOCAL_ONLY") == "1"
     assert os.environ.get("INTEGRAL_TEST_DB") == "postgres"
-    assert urlsplit(conftest._PG_TEST_DSN).hostname in {"127.0.0.1", "localhost", "::1"}
+    dsn = urlsplit(conftest._PG_TEST_DSN)
+    assert not dsn.query and not dsn.fragment
+    if dsn.hostname not in {"127.0.0.1", "localhost", "::1"}:
+        # A disposable PostgreSQL cluster may have TCP completely disabled.
+        # Preserve path case, reject other hosts and require a private local socket.
+        folder = Path(unquote(dsn.netloc.rsplit("@", 1)[-1].split(":", 1)[0]))
+        assert folder.is_absolute() and folder.resolve(strict=True) == folder
+        assert folder.stat().st_uid == os.getuid() and not folder.stat().st_mode & 0o077
+        socket = folder / f".s.PGSQL.{dsn.port or 5432}"
+        assert socket.is_socket() and socket.stat().st_uid == os.getuid()
     calls = 0
 
     async def forbidden(prompt, data, schema, limit):

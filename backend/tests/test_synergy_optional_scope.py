@@ -203,15 +203,14 @@ def test_custom_plan_has_no_implicit_authority():
         ("stage", "Paused"),
         ("stage", "Draft"),
         ("stage", "Retired"),
-        ("steward", " "),
-        ("beneficiaries", ""),
-        ("baseline", ""),
+        ("target", 123),
+        ("focus", 123),
         ("target", "a" * 181),
         ("focus", "two\nlines"),
     ],
 )
 def test_goal_eligibility_and_minimum_disclosure(field, value):
-    """Only ready, measurable, current goals may supplement a purpose."""
+    """Only explicitly ready, current goals may supplement a purpose."""
     from datetime import datetime, timezone
 
     from app.services.synergy_goals import describe

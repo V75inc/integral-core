@@ -3,7 +3,7 @@
 from app.agentive.tooling.dispatch import dispatch_tool
 from app.models.edges import EXCLUDED_FROM
 from app.models.nodes import Entry
-from app.modules.synergy_discovery import Audit, Output
+from app.modules.synergy_discovery import CheckedAudit, Output
 from app.services import chat_threads
 from app.services import synergy_stream as stream
 from app.services import synergy_vocabulary as provider
@@ -43,11 +43,11 @@ async def verify(c, other, g, thread, url, publish, monkeypatch, anchor, story):
 
     async def complete(prompt, data, schema, limit):
         assert data["purpose"] == mission
-        if schema is Audit:
+        if schema is CheckedAudit:
             (pair,) = data["candidates"]
             if pair["counterpart"]["title"] == rows[near][0]:
                 rejected.append(pair["counterpart"]["title"])
-                return Audit(
+                return CheckedAudit(
                     decisions=[
                         {
                             "index": 0,
@@ -57,13 +57,14 @@ async def verify(c, other, g, thread, url, publish, monkeypatch, anchor, story):
                             "purpose_fit": "tangential",
                             "support": "contradicted" if coast else "withdrawn",
                             "grounded": False,
+                            "countercheck": "If either date changes, check that the two records still overlap.",
                         }
                     ]
                 )
             assert (
                 pair["next_decision"] == decision and pair["uncertainty"] == uncertainty
             )
-            return Audit(
+            return CheckedAudit(
                 decisions=[
                     {
                         "index": 0,
@@ -71,6 +72,7 @@ async def verify(c, other, g, thread, url, publish, monkeypatch, anchor, story):
                         "purpose_fit": "direct",
                         "support": "usable",
                         "grounded": True,
+                        "countercheck": "If either date changes, check that the two records still overlap.",
                     }
                 ]
             )
@@ -198,7 +200,7 @@ async def verify(c, other, g, thread, url, publish, monkeypatch, anchor, story):
     assert (await other.get(url)).status_code in (403, 404)
     assert (await ask({"query": title}, g.actor)).is_error
     assert (await ask({"query": " "})).is_error and (
-        await ask({"query": "x" * 101})
+        await ask({"query": "x" * 181})
     ).is_error
     (msg,) = await chat_threads.list_messages(thread)
     assert msg.role == "app" and not await f._inbox(c)
@@ -244,6 +246,8 @@ async def verify(c, other, g, thread, url, publish, monkeypatch, anchor, story):
         assert title not in str((await c.get(url)).json())
         assert len(await chat_threads.list_messages(thread)) == 5
     await rehydrate_all_installed_bundles()
+    if coast:
+        item = dict(item, historical=True)
     retrieved = await search(title)
     assert retrieved == [item], [e["title"] for e in retrieved]
     assert await notice()

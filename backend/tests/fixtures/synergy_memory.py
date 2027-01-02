@@ -3,7 +3,7 @@
 from app.agentive.tooling.dispatch import dispatch_tool
 from app.models.edges import EXCLUDED_FROM
 from app.models.nodes import Entry
-from app.modules.synergy_discovery import BROAD_PURPOSE, Audit, Output
+from app.modules.synergy_discovery import BROAD_PURPOSE, CheckedAudit, Output
 from app.services import chat_threads
 from app.services import synergy_vocabulary as model
 from app.services.authorization_scope import authorization_scope
@@ -22,8 +22,8 @@ async def verify(c, g, thread, url, publish, monkeypatch):
 
     async def respond(prompt, data, schema, limit):
         calls.append(schema)
-        if schema is Audit:
-            return Audit(
+        if schema is CheckedAudit:
+            return CheckedAudit(
                 decisions=[
                     {
                         "index": 0,
@@ -31,6 +31,7 @@ async def verify(c, g, thread, url, publish, monkeypatch):
                         "purpose_fit": "direct",
                         "support": "usable",
                         "grounded": True,
+                        "countercheck": "If either date changes, check that the two records still overlap.",
                     }
                 ]
             )
@@ -111,7 +112,7 @@ async def verify(c, g, thread, url, publish, monkeypatch):
     assert field["proposal"]["resource"] == "Inventory pilot"
     assert [s["resource"] for s in field["others"]] == ["Linden workshop"]
     assert "conversation" not in str(data) and "evidence" not in str(data)
-    assert calls == [Output, Audit] * 2
+    assert calls == [Output, CheckedAudit] * 2
     assert len(await chat_threads.list_messages(thread)) == 2
     # Deny an input to the prior suggestion which is also part of the later
     # review. The latter used it as context, even though its endpoints differ.
@@ -123,19 +124,20 @@ async def verify(c, g, thread, url, publish, monkeypatch):
     assert not restricted.get("proposal") and not restricted.get("others")
     await restore(actor, g, first)
     assert (await read()) == data
-    assert calls == [Output, Audit] * 2
+    assert calls == [Output, CheckedAudit] * 2
     await f.request(c, "PUT", "entries/" + second, body="We have withdrawn our offer.")
-    assert (await read())["suggestions"] == [item]
+    assert (await read())["suggestions"] == [dict(item, historical=True)]
     assert (await c.delete("/api/entries/" + first)).is_success
     assert (await read())["suggestions"] == []
     assert not (await c.get(url)).json()["proposal"]
-    assert calls == [Output, Audit] * 2
+    assert calls == [Output, CheckedAudit] * 2
     narrow = await enable(c, g, intent=mission, watch_sources=True, cloud_review=True)
     assert narrow["running"] and (await read())["purpose"] == mission
     await f._run(g, 4)
-    assert (await read())["suggestions"] == [] and calls == [Output, Audit] * 2 + [
-        Output
-    ]
+    assert (await read())["suggestions"] == [] and calls == [
+        Output,
+        CheckedAudit,
+    ] * 2 + [Output]
     await enable(
         c, g, enabled=False, chat=False, cloud_review=False, watch_sources=False
     )

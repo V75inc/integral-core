@@ -97,7 +97,7 @@ describe('Feed read coverage', () => {
       boundary: appRestricted ? { declared_query_required: true } : null });
     mount();
     await screen.findByText('Nothing here yet');
-    const input = screen.getByPlaceholderText('Search across the workspace');
+    const input = screen.getByRole('textbox', { name: 'Search the feed' });
     fireEvent.change(input, { target: { value: 'receipt' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     await waitFor(() => expect(retrieve).toHaveBeenCalledTimes(1));
@@ -115,7 +115,7 @@ describe('Feed read coverage', () => {
 it('ranks within the selected App before hydrating matching records', async () => {
   mount('/feed?app=installed-app');
   await screen.findByText('Nothing here yet');
-  const input = screen.getByPlaceholderText('Search across the workspace');
+  const input = screen.getByRole('textbox', { name: 'Search the feed' });
   fireEvent.change(input, { target: { value: 'designer' } });
   fireEvent.keyDown(input, { key: 'Enter' });
   await waitFor(() => expect(retrieve).toHaveBeenCalledWith(
@@ -134,7 +134,7 @@ it('displays installed-App search hits after ranked hydration', async () => {
   });
   mount('/feed?app=installed-app');
   await screen.findByText('Nothing here yet');
-  const input = screen.getByPlaceholderText('Search across the workspace');
+  const input = screen.getByRole('textbox', { name: 'Search the feed' });
   fireEvent.change(input, { target: { value: 'designer' } });
   fireEvent.keyDown(input, { key: 'Enter' });
   expect(await screen.findByRole('heading', { name: 'App designer' })).toBeVisible();

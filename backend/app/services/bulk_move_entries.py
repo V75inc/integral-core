@@ -237,7 +237,12 @@ async def prepare_bulk_move(
 
     _, target_tier, _ = await resolve_track_runtime_profile(target_track)
     target_schema_state = await _track_schema_state(target_track)
+    from app.services.track_entry_contract import required_type
+
+    required = await required_type(target_track.id)
     target_types = await _entry_types_for_track(target_track)
+    if required:
+        target_types = [item for item in target_types if item.id == required]
     target_type_by_key: Dict[str, EntryType] = {}
     for item in target_types:
         key = _type_key(item)

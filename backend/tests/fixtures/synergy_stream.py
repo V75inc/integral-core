@@ -4,7 +4,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 
 from app.models.nodes import Entry, EntryType
-from app.modules.synergy_discovery import Audit, Output, SourceDiscovery
+from app.modules.synergy_discovery import CheckedAudit, Output, SourceDiscovery
 from app.services import chat_threads
 from app.services import synergy_discovery as d
 from app.services import synergy_vocabulary as v
@@ -80,7 +80,10 @@ async def check(
             assert all(set(x) == {"body", "title", "id"} for x in data["entries"])
             assert data["purpose"] == intent
         else:
-            assert schema is Audit
+            assert schema is CheckedAudit
+            assert {(x["title"], x["body"]) for x in data["observations"]} == set(
+                expected
+            )
             assert all(
                 (pair[k]["title"], pair[k]["body"]) in expected[:2]
                 for pair in data["candidates"]
@@ -92,8 +95,8 @@ async def check(
         if live:
             assert exercise is None
             return await original(prompt, data, schema, limit)
-        if schema is Audit:
-            return Audit(
+        if schema is CheckedAudit:
+            return CheckedAudit(
                 decisions=[
                     {
                         "index": 0,
@@ -101,6 +104,7 @@ async def check(
                         "purpose_fit": "direct",
                         "support": "usable",
                         "grounded": True,
+                        "countercheck": "If either date changes, check that the two records still overlap.",
                     }
                 ]
             )
@@ -191,7 +195,7 @@ async def check(
         len(seen),
         flush=True,
     )
-    assert seen == [Output, Audit] and field["proposal"] and not field["others"]
+    assert seen == [Output, CheckedAudit] and field["proposal"] and not field["others"]
     assert {field["proposal"][k] for k in ("requestTitle", "offerTitle")} == {
         r[0] for r in rows[:2]
     }
@@ -205,7 +209,7 @@ async def check(
         await restart(g, 3)
     else:
         await f._run(g, 3)
-    assert seen == [Output, Audit]
+    assert seen == [Output, CheckedAudit]
     (msg,) = await chat_threads.list_messages(thread)
     assert msg.role == "app" and not msg.parts and not await f._inbox(c)
     headers = {"X-Integral-Scope": "ws:" + g.workspace}
@@ -237,7 +241,7 @@ async def check(
         expected.append(rows[2])
         await publish(2, first=narrow)
         await f._run(g, 4)
-        assert seen == [Output, Audit] * 2
+        assert seen == [Output, CheckedAudit] * 2
         assert len(await chat_threads.list_messages(thread)) == 1
         assert (await c.get(path, headers=headers)).json()["notice"]
         assert (await c.get(url)).json()["proposal"].get("conversation") == thread.id
@@ -248,7 +252,7 @@ async def check(
         assert (await c.get(path, headers=headers)).json() == {"notice": None}
         await f._run(g, 5)
         assert (await c.get(url)).json()["discovery"] == "no_match"
-        assert seen == [Output, Audit] * 2 + [Output]
+        assert seen == [Output, CheckedAudit] * 2 + [Output]
         expected.pop(1)
     assert (await c.delete("/api/entries/" + item)).is_success
     assert not (await c.get(url)).json().get("proposal")
@@ -256,9 +260,9 @@ async def check(
     await f._run(g, 6)
     assert len(await chat_threads.list_messages(thread)) == 1
     if live:
-        assert seen == [Output, Audit]
+        assert seen == [Output, CheckedAudit]
     else:
-        assert seen == [Output, Audit] * 2 + [Output] * 2
+        assert seen == [Output, CheckedAudit] * 2 + [Output] * 2
         await publish(3, first=narrow)
         expected.append(rows[3])
         await f._run(g, 7)

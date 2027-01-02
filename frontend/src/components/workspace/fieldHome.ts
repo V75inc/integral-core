@@ -8,4 +8,6 @@ export function hasSynergyField(app: App | null) {
     && app.lifecycle_state === 'active';
 }
 
-export const pairKey = (item: { request: string; offer: string }) => JSON.stringify([item.request, item.offer]);
+// A pair can inform two different goals. Do not collapse their selections.
+export const pairKey = (item: { request: string; offer: string; goalIndex?: number; outcomeId?:string }) =>
+  JSON.stringify(item.goalIndex === undefined ? [item.request, item.offer] : [item.request, item.offer, item.outcomeId??item.goalIndex]);

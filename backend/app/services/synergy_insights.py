@@ -15,7 +15,7 @@ def read_spec():
         "name": "Ask Synergy",
         "description": (
             "Read the current mission and suggestions in this workspace. Supply query "
-            "to search earlier insights by words in their explanations, titles and decisions. "
+            "to search by Outcome, explanation, insight title or decision. A historical item was retained from a previous review. "
             "Returns up to four search results with source links. No new scan or action."
         ),
         "agent_callable": True,
@@ -24,7 +24,7 @@ def read_spec():
         "parameters_schema": {
             "type": "object",
             "properties": {
-                "query": {"type": "string", "minLength": 1, "maxLength": 100}
+                "query": {"type": "string", "minLength": 1, "maxLength": 180}
             },
             "additionalProperties": False,
         },
@@ -49,7 +49,7 @@ async def read(payload, ctx):
                     not isinstance(payload["query"], str)
                     or not payload["query"].strip()
                     or not payload["query"].isprintable()
-                    or len(payload["query"]) > 100
+                    or len(payload["query"]) > 180
                 )
             )
             or ctx.scope != "tool:" + KEY
@@ -72,8 +72,29 @@ async def read(payload, ctx):
         ):
             raise denied
         # No raw source bodies, model packets, reviewer IDs or private Chat IDs.
+        # A merged Field is not owned by its first Outcome. Keep each
+        # measurement, review state and explanation attached to its own row.
+        ids = data["goal"].get("outcomeIds", [])
+        multiple = len(ids) > 1
         return {
-            "purpose": g.policy.intent,
+            "purpose": (
+                f"{len(ids)} active Outcomes"
+                if multiple
+                else data["goal"].get("intent", g.policy.intent)
+            ),
+            **(
+                {
+                    "goals": data["goal"]["outcomes"],
+                    "guidance": data["goal"].get("guidance", []),
+                }
+                if data["goal"].get("outcomes")
+                else {}
+            ),
+            **{
+                k: data["goal"].get(k, getattr(g.policy, k, ""))
+                for k in ("priorities", "measure")
+                if not multiple and data["goal"].get(k, getattr(g.policy, k, ""))
+            },
             **(
                 {
                     "goal": {
@@ -83,13 +104,48 @@ async def read(payload, ctx):
                 if g.focus_goal
                 else {}
             ),
-            "latest_review": data["discovery"],
+            "latest_review": (
+                "per_outcome"
+                if multiple
+                else (data["goal"]["outcomeStates"][0] if ids else data["discovery"])
+            ),
+            **(
+                {
+                    "outcome_reviews": [
+                        {"outcome": title, "state": state, "path": path}
+                        for title, state, path in zip(
+                            data["goal"]["outcomes"],
+                            data["goal"]["outcomeStates"],
+                            data["goal"]["goalPaths"],
+                            strict=True,
+                        )
+                    ]
+                }
+                if multiple
+                else {}
+            ),
             "suggestions": [
                 {
+                    **(
+                        {"outcome": data["goal"]["outcomes"][item["goalIndex"]]}
+                        if "goalIndex" in item
+                        else {}
+                    ),
+                    **(
+                        {"outcome_path": data["goal"]["goalPaths"][item["goalIndex"]]}
+                        if item.get("outcomeId")
+                        else {}
+                    ),
+                    "historical": item.get("historical", False),
                     "title": item["resource"],
                     "why": item["why"],
                     "uncertainty": item["uncertainty"],
                     "next_decision": item["nextDecision"],
+                    **(
+                        {"would_change": item["countercheck"]}
+                        if item.get("countercheck")
+                        else {}
+                    ),
                     "sources": [
                         {"title": item["requestTitle"], "path": item["request"]},
                         {"title": item["offerTitle"], "path": item["offer"]},

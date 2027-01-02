@@ -25,22 +25,31 @@
 .sf-feed-page [data-layout=hybrid] :is(.sf-feed-content,.sf-feed-top) {padding-inline:clamp(22px,3.4cqi,60px);}
 .sf-feed-page [data-layout=hybrid] :is(.sf-columns,.sf-feed-top > div) {max-width:1800px;}
 [data-layout=hybrid] .sf-columns {
-  display:grid; grid-template-columns:minmax(0, 1fr) minmax(428px, 1.06fr);
+  display:grid; grid-template-columns:minmax(428px, 1.06fr) minmax(0, 1fr);
   gap:clamp(24px,4cqi,68px); align-items:start;
 }
 .sf-companion { min-width:0; container-type:inline-size; }
 [data-layout=hybrid] .sf-companion {
   position:sticky; top:calc(var(--feed-offset) + 124px);
   max-height:calc(100dvh - var(--feed-offset) - 136px); overflow:auto;
-  scrollbar-width:thin;
-  scrollbar-color:color-mix(in srgb,var(--text-muted) 55%,transparent) transparent;
+  /* Reaching either edge of the Field must not scroll the feed and select a different insight. */
+  overscroll-behavior-y:contain;
   padding:0 0 16px;
 }
+/* The floating coworker button shares the bottom right with the Field.
+   Reserve space for the reading column only, leaving the map full width. */
+[data-layout=hybrid] .sf-companion :is(.sf-finding, .sf-selected, .sf-context, .sf-list, .sf-neutral, .sf-outside) {
+  padding-inline-end: calc(2.75rem + env(safe-area-inset-right, 0px));
+}
 .sf-companion .sf-shell { --field-inset: 14px; position:relative; }
-.sf-companion h2 {font-size:22px; font-weight:600; letter-spacing:-.025em; line-height:44px;}
-.sf-companion .sf-app-link { position:absolute; right:5px; top:0; }
-.sf-companion .sf-tools {margin-top:2px;}
-[data-layout=field] .sf-app-link {position:static; margin-left:-14px;}
+.sf-companion .sf-identity { justify-content: space-between; margin-bottom: 4px; }
+.sf-identity .sf-app-link { gap: 4px; padding-inline: 9px; margin-right: max(-9px, calc(4px - var(--field-inset))); }
+.sf-identity .sf-app-link:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+@container (max-width: 440px) {
+  [data-layout=field] .sf-identity { gap: 4px; }
+  [data-layout=field] .sf-home-word { display: none; }
+  [data-layout=field] .sf-modes button { padding-inline: 8px; }
+}
 [data-layout=hybrid] .sf-sources { flex-wrap:wrap; }
 /* The existing tag dot becomes the reading cue. Only its pseudo-element
    scales, so no grid track, article height or pointer target can move. */
@@ -48,7 +57,7 @@
   position:relative;
   transition:background-color 130ms ease-out;
 }
-[data-layout=hybrid] [data-reading] [data-entry-dot] {
+[data-layout=hybrid] [data-reading]:not([data-field-muted]) [data-entry-dot] {
   background-color:transparent !important;
 }
 [data-layout=hybrid] [data-feed-row] [data-entry-dot]::after {
@@ -58,7 +67,7 @@
   transform:scaleY(0); transform-origin:center top;
   transition:transform 155ms cubic-bezier(.3,0,.7,1);
 }
-[data-layout=hybrid] [data-reading] [data-entry-dot]::after {
+[data-layout=hybrid] [data-reading]:not([data-field-muted]) [data-entry-dot]::after {
   transform:scaleY(1);
   transition:transform 465ms cubic-bezier(.28,.64,.2,1);
 }
@@ -67,7 +76,7 @@
   [data-layout=hybrid] [data-feed-row] [data-entry-dot]::after {transition:none !important;}
 }
 @media (forced-colors: active) {
-  [data-layout=hybrid] [data-reading] [data-entry-dot]::after {
+  [data-layout=hybrid] [data-reading]:not([data-field-muted]) [data-entry-dot]::after {
     background:Highlight; forced-color-adjust:none;
   }
 }
@@ -83,19 +92,12 @@
 @media (prefers-reduced-motion: reduce) {
   .sf-modes button, .sf-app-link { transition:none; }
 }
-.sf-companion .sf-shell > h2 { margin:0; }
-.sf-companion .sf-copy h2 { font-size:18px; line-height:1.35; }
 .sf-feed-page [data-layout=hybrid] .sf-columns > section { container-type:inline-size; }
 @container (max-width: 530px) {
   [data-layout=hybrid] .entry-meta-grid {grid-template-columns: minmax(0, 1fr);}
   [data-layout=hybrid] .entry-meta-grid > * {grid-column:1;}
 }
 
-.sf-companion .sf-map {
-  background:
-    radial-gradient(ellipse 21% 44% at 20% 40%, color-mix(in srgb, var(--sky) 11%,transparent), transparent 96%),
-    radial-gradient(ellipse 21% 42% at 80% 49%, color-mix(in srgb, var(--warm) 9%,transparent), transparent 96%);
-}
 @container (max-width: 520px) {
   .sf-feed-page .sf-date { display:none; }
   .sf-feed-page .page-meta { margin-top:3px; }
@@ -103,3 +105,8 @@
 }
 .sf-reset,.sf-basis summary {display:inline-flex;align-items:center;min-height:44px;color:var(--link);cursor:pointer;}
 .sf-basis,.sf-reset {font-size:14px;line-height:1.55;}
+.sf-identity .sf-map-help { width:44px; display:grid; place-items:center; color:var(--text-muted); flex:none; background:transparent; border-radius:50%; }
+.sf-identity .sf-map-help:hover, .sf-identity .sf-map-help[aria-expanded=true] {background:var(--panel-2); color:var(--text)}
+.sf-identity:has(.sf-map-help) {gap:0; justify-content:flex-start}
+.sf-identity .sf-map-help + .sf-app-link {margin-left:auto}
+.sf-orient {font-size:14px; line-height:1.5; color:var(--text-muted); padding:4px 0 10px}

@@ -58,7 +58,7 @@ async def valid_actor(g):
 
 
 class Workspace:
-    """One bounded source pair and one explicit principal, provisioned by the operator."""
+    """One scoped installation. The signed input ceiling is independent of its records."""
 
     def __init__(
         self,
@@ -92,6 +92,30 @@ class Workspace:
         self.bound = None
         self.lock = asyncio.Lock()
 
+    @property
+    def managed_catalog(self):
+        if self.admission and isinstance(self.template.discovery, SourceDiscovery):
+            return self.template.app
+        return None
+
+    @property
+    def navigation_app_id(self):
+        return self.template.app
+
+    async def navigation_sources(self, user):
+        """Only the reviewed installation can classify its own inputs."""
+        g = self.template
+        if (
+            user != g.principal
+            or not self.admission
+            or not isinstance(g.discovery, SourceDiscovery)
+            or getattr(g, "inputs", ())
+            or not self.reviewed_inputs
+            or not await self.reviewed_inputs()
+        ):
+            return frozenset()
+        return await synergy_goals.source_tracks(g)
+
     def scope(self):
         """Bind the current installation, purpose, source types and operation ceiling."""
         g = self.template
@@ -112,6 +136,11 @@ class Workspace:
             g.notice.digest if g.notice else "",
             str(g.existence_allowed),
             *sorted(g.operations),
+            *(
+                ("context-v2", *(item.app for item in g.inputs))
+                if getattr(g, "inputs", ())
+                else ()
+            ),
             *(("linked-requests-v1", *g.anchors) if g.linked_requests else ()),
             *(
                 (
@@ -241,6 +270,13 @@ class Workspace:
             or receipt.actor != g.actor
             or receipt.revision != g.profile_version
             or receipt.expires <= time.time()
+            or (getattr(g, "workspace_purpose", False) and receipt.goal_ref is not None)
+            or (
+                getattr(g, "inputs", ())
+                and not getattr(g, "workspace_purpose", False)
+                and receipt.goal_ref
+                != {"id": g.objective, "version": g.objective_revision}
+            )
         ):
             return
         focus = (
@@ -303,6 +339,7 @@ class Workspace:
                     # intent cannot silently broaden an existing approval.
                     if (
                         g.discovery
+                        and not policy.goal_track
                         and not policy.intent
                         and "intent" in policy.model_fields_set
                     ):
@@ -332,6 +369,13 @@ class Workspace:
                     if update["version"] != app.updated_at:
                         raise ResourceConflictError(
                             message="Settings changed. Reopen this workspace."
+                        )
+                    prior_track = ((app.settings or {}).get("policy") or {}).get(
+                        "goal_track"
+                    )
+                    if prior_track and policy.goal_track != prior_track:
+                        raise BadRequestError(
+                            message="Use the Goals track to change outcomes"
                         )
                     if await can_access_workspace(user, g.workspace) not in (
                         "owner",
@@ -434,6 +478,7 @@ class Workspace:
             if (
                 self.admission
                 and isinstance(g.discovery, SourceDiscovery)
+                and not getattr(g, "workspace_purpose", False)
                 and user == g.principal
             ):
                 receipt = await synergy_decisions.fresh(
@@ -442,9 +487,20 @@ class Workspace:
                         Activation, g.workspace, g.app, app.updated_at
                     ),
                 )
-                record_options["records"] = await synergy_goals.options(
-                    g, receipt and receipt.goal_ref
+                pin = (
+                    {"id": g.objective, "version": g.objective_revision}
+                    if getattr(g, "inputs", ())
+                    else receipt and receipt.goal_ref
                 )
+                record_options["records"] = await synergy_goals.options(g, pin)
+                if getattr(g, "inputs", ()):
+                    selected = record_options["records"].get("selected")
+                    record_options["records"]["bound"] = True
+                    record_options["records"]["choices"] = [
+                        row
+                        for row in record_options["records"]["choices"]
+                        if row["id"] == selected
+                    ]
             return {
                 **record_options,
                 "policy": policy.model_dump(),

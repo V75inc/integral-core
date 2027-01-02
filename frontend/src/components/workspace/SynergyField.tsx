@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { expandedPairs, fieldStop, rememberField } from './fieldJourney';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowUpRight, Boxes, Check, ChevronRight, Users, List, MapPin, MessageCircle, Network, ScanBarcode, Search, Sparkles } from 'lucide-react';
 import { identity, orderedNeeds, PurposeField } from './PurposeField';
-import { Button } from '../ui';
+import { Button, Skeleton } from '../ui';
+import { AddEvidence } from './SynergyEvidence';
 import { ReviewActions, SynergySettings, useSynergySettingsAvailable, useSynergyField, type Suggestion, type Goal, type Gap } from './Synergy';
 import { pairKey } from './fieldHome';
 import './SynergyField.css';
 
 type Part = 'request' | 'offer' | 'match';
-export type Focus = { pair: string; part: Part };
+export type Focus = { pair: string; part: Part; preview?:boolean; lens?:number };
 
 
 function describe(item: Suggestion) {
@@ -21,8 +23,8 @@ function describe(item: Suggestion) {
   return { need, supply, offered, request: (item.labels?.left ?? 'Request') + ' · ' + need, offer: offered + ' · ' + supply };
 }
 
-// Keep only a position in the previous browser entry. Never cache source text,
-// source IDs, decisions or recipient-specific URLs across a permission check.
+// Restore scroll and keyboard focus only after the current, authorized
+// projection resolves the reference. Browser history contains no source data.
 type ReturnPosition = { scroll:number; dock:number; key: string; list: boolean; index: number; part: Part; target: string };
 let lastExit: ReturnPosition | undefined;
 
@@ -132,26 +134,45 @@ function MapView({ items, active, part, select, compact }: {
   );
 }
 
-export function Explorer({ id, items, list, setList, focusFromFeed, onSelect, compact = false, goal, gaps=[],filter,filtered }: {
+export function Explorer({ id, items, list, setList, focusFromFeed, onSelect, compact = false, goal, gaps=[],filter,filtered, sourceCount, unlinked, appId }: {
   goal?:Goal; gaps?:Gap[]; filter?:(point:Gap|Suggestion)=>void; filtered?:boolean;
-  compact?: boolean;
+  compact?: boolean; sourceCount?:(p:Gap|Suggestion)=>number; unlinked?:boolean; appId?:string;
   focusFromFeed?: Focus; onSelect?: (focus: Focus) => void;
   id: string; items: Suggestion[]; list: boolean; setList: (state: boolean) => void;
 }) {
-  const { key } = useLocation();
+  const { key, state } = useLocation();
   const [restore] = useState(() => lastExit?.key === key ? lastExit : undefined);
 
-  const restored = goal && restore && !restore.list ? orderedNeeds(items,gaps)[restore.index] : undefined;
-  const [localFocus, setFocus] = useState<Focus>({
-    pair: restored ? identity(restored) : items.length && !goal ? pairKey(items[restore?.index ?? 0] ?? items[0]) : '', part: restore?.part ?? 'match',
+  const [visit]=useState(()=>fieldStop(key,id,appId) ?? (appId ? fieldStop(state?.fieldFrom,id,appId) : undefined));
+  const restored = goal && visit?.focus && !visit.list
+    ? orderedNeeds(items,gaps,goal.discovery).find(p=>identity(p)===visit.focus?.pair) : undefined;
+  const initialLens = restored && items.some(row=>pairKey(row)===identity(restored) && row.goalIndex===visit?.lens) ? visit?.lens :
+    appId && !compact && Number.isInteger(state?.fieldGoal) && goal?.outcomes?.[state.fieldGoal] ? state.fieldGoal : undefined;
+  // Reading the Feed only lights the matching path. Open details on a deliberate
+  // selection or when returning to an inspected source.
+  const [localFocus, setFocus] = useState<Focus | undefined>(() => {
+    if (visit?.reader && visit.focus && !restored) return { ...visit.focus, preview:true };
+    if (restored) return { pair:identity(restored), part:visit?.focus?.part ?? 'match', preview:!visit?.inspecting };
+    if (!goal && items.length) return { pair:pairKey(items[restore?.index ?? 0] ?? items[0]), part:restore?.part ?? 'match' };
+    return undefined;
   });
-  const focus = focusFromFeed ?? localFocus;
+  // A later pass over a previously inspected row should only light the graph.
+  if (goal && focusFromFeed && localFocus?.pair && focusFromFeed.pair!==localFocus.pair) {
+    setFocus(undefined);
+  }
+  const focus: Focus = focusFromFeed ?? localFocus ?? {pair:'',part:'match'};
   const root = useRef<HTMLDivElement>(null);
   const index = items.findIndex(item => pairKey(item) === focus.pair);
   const active = Math.max(index, 0);
   const quiet=compact && focusFromFeed?.pair==='';
   const part = index < 0 ? 'match' : focus.part;
-  function remember(i:number,target:string) {
+  function remember(i:number,target:string,lens?:number,search?:string,reference?:string) {
+    const point=orderedNeeds(items,gaps,goal?.discovery)[i];
+    const source=reference ?? (point && (target==='request' ? point.request : target==='offer' && 'offer' in point ? point.offer : undefined));
+    rememberField(key,{workspace:id,app:appId??'',list,top:window.scrollY,aside:root.current?.closest('.sf-companion')?.scrollTop??0,
+      focus:point ? {pair:identity(point),part:focus.part} : undefined,source,lens,inspecting:!reference,search,
+      expandedPairs:list ? expandedPairs(root.current) : undefined,
+      cluster:filtered && point ? identity(point) : undefined});
     savePosition({key,scroll:window.scrollY,dock:root.current?.closest('.sf-companion')?.scrollTop??0,
       index:i,part:focus.part,target,list});
   }
@@ -160,18 +181,23 @@ export function Explorer({ id, items, list, setList, focusFromFeed, onSelect, co
     const frame=requestAnimationFrame(()=>{
       const node=root.current;
       if (!node || !consumePosition(restore)) return;
-      const row=restore.target==='goal'?node:node.querySelectorAll('.sf-detail')[list?restore.index:0];
-      const link=row?.querySelector<HTMLElement>(`[data-exit="${restore.target}"]`);
+      const row=restore.target==='goal' || restore.target.startsWith('review-') ?node:Array.from(node.querySelectorAll('.sf-detail')).find(el=>
+        (!visit?.focus || !el.hasAttribute('data-pair') || el.getAttribute('data-pair')===visit.focus.pair) &&
+        (!visit?.source || el.querySelector('[data-exit="'+restore.target+'"]')?.getAttribute('href')===visit.source));
+      const destination=row?.querySelector<HTMLElement>(`[data-exit="${restore.target}"]`);
+      const link=visit?.source && destination?.getAttribute('href')!==visit.source ? undefined : destination;
       const aside=node.closest('.sf-companion');
       if(aside)aside.scrollTop=restore.dock;
       window.scrollTo({top:restore.scroll,behavior:'instant'});
       link?.focus({preventScroll:true});
     });
     return ()=>cancelAnimationFrame(frame);
-  },[restore,list]);
+  },[restore,list,visit]);
   if(goal) return <div ref={root}><PurposeField id={id} compact={compact} goal={goal} gaps={gaps} items={items}
-    list={list} setList={setList} focus={focusFromFeed??(localFocus.pair?localFocus:undefined)}
-    select={next=>{setFocus(next);onSelect?.(next)}} onExit={remember} filter={filter} filtered={filtered}/></div>;
+    reviewOpen={!!restore?.target.startsWith('review-')} list={list} setList={setList} focus={focus.pair ? focus : undefined} initialLens={initialLens} initialSearch={visit?.search} openInsights={visit?.expandedPairs}
+    unlinked={unlinked || Boolean(!compact && !localFocus && !focusFromFeed && visit?.entry && !visit.focus) || Boolean(focus.pair && focus.pair!==goal.path && !orderedNeeds(items,gaps,goal.discovery).some(p=>identity(p)===focus.pair))}
+    inspecting={Boolean(!localFocus?.preview && localFocus?.pair && localFocus.pair === focus.pair)}
+    select={next=>{setFocus(next);onSelect?.(next)}} onExit={remember} sourceCount={sourceCount} filter={filter} filtered={filtered}/></div>;
   const select = (i: number, next: Part) => {
     const target = { pair: pairKey(items[i]), part: next };
     setFocus(target);
@@ -210,9 +236,34 @@ export function Explorer({ id, items, list, setList, focusFromFeed, onSelect, co
   );
 }
 
+/** The Field is the location. The purpose is the headline within it. */
+export function FieldLabel({ as: Heading = 'h1' }: { as?: 'h1' | 'h2' }) {
+  return <Heading className="sf-field-label" aria-label="Field"><Network size={17} aria-hidden />Field</Heading>;
+}
+
+/** Reserve the purpose and map area without inventing evidence or connections. */
+export function FieldLoading() {
+  return (
+    <div className="sf-loading">
+      <div aria-hidden="true" className="sf-loading-shapes">
+        <Skeleton className="h-6 w-4/5" />
+        <Skeleton className="h-5 w-2/5" />
+        <div className="sf-loading-map">
+          <Skeleton className="sf-loading-point" />
+          <Skeleton className="sf-loading-point" />
+          <Skeleton className="sf-loading-point" />
+        </div>
+      </div>
+      <p role="status" className="sf-copy text-center">Loading Field…</p>
+    </div>
+  );
+}
+
 export function SynergyField({ id, appId }: { id: string; appId: string }) {
-  const { key } = useLocation();
-  const [list, setList] = useState(() => lastExit?.key === key && lastExit.list);
+  const { key,state } = useLocation();
+  const navigate=useNavigate();
+  const origin=fieldStop(state?.fieldFrom,id,appId);
+  const [list, setList] = useState(() => lastExit?.key===key ? lastExit.list : !!origin?.list);
   const { data, issue, reload } = useSynergyField(id);
   const canConfigure = useSynergySettingsAvailable(id,true);
   const [settings,setSettings] = useState(false);
@@ -220,20 +271,25 @@ export function SynergyField({ id, appId }: { id: string; appId: string }) {
   return (
     <div className="sf-shell">
       <div className="sf-title">
-        <h1>Field</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          {canConfigure && <Button type="button" variant="ghost" size="sm" onClick={()=>setSettings(true)}>Goals &amp; purpose</Button>}
+        <div className="sf-identity">
+          <FieldLabel />
+          {origin && <Button type="button" variant="ghost" size="sm" onClick={()=>navigate(-1)}>{origin.reader ? 'Back to entry' : 'Back to Feed'}</Button>}
           <Link to={`/apps/${appId}?section=tracks`}>App details <ChevronRight size={16} aria-hidden /></Link>
         </div>
+        {canConfigure && <div className="sf-manage">
+          {data?.goal?.goalTrack && <Link className="text-sm font-medium text-[var(--link)] hover:underline" to={'/tracks/'+data.goal.goalTrack}>Outcomes</Link>}
+          <AddEvidence key={id} track={data?.enabled ? data.goal?.evidenceTrack : undefined} refresh={reload}/>
+          <Button type="button" variant="ghost" size="sm" onClick={()=>setSettings(true)}>Settings</Button>
+        </div>}
       </div>
-      {settings && canConfigure && <SynergySettings key={id} id={id} close={()=>setSettings(false)} />}
+      {settings && canConfigure && <SynergySettings key={id} id={id} example={data?.goal?.controlled ? data.goal : undefined} close={()=>setSettings(false)} />}
       {issue ? <div className="sf-empty" role="status">{issue}
         {!issue.includes('Retrying') && <button type="button" onClick={reload}>Try again</button>}
-      </div> : !data?.enabled ? (
-        <p className="sf-empty" role="status">{data ? 'The Field is inactive in this workspace.' : 'Opening Field…'}</p>
+      </div> : !data ? <FieldLoading /> : !data.enabled ? (
+        <p className="sf-empty" role="status">{canConfigure ? 'Start with an outcome or explore approved sources broadly. Set your purpose and access above.' : 'The Field is inactive in this workspace.'}</p>
       ) : (
         <section aria-label="Synergy Field">
-          {items.length || data.goal ? <Explorer goal={data.goal} gaps={data.gaps} id={id} items={items} list={list} setList={setList} /> : <p className="sf-empty" role="status">No suggested connections to show.</p>}
+          {items.length || data.goal ? <Explorer appId={appId} goal={data.goal} gaps={data.gaps} id={id} items={items} list={list} setList={setList} /> : <p className="sf-empty" role="status">No suggested connections to show.</p>}
         </section>
       )}
     </div>

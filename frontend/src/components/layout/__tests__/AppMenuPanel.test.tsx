@@ -19,6 +19,8 @@ vi.mock('../../../api', () => ({
   entriesApi: { get: vi.fn(async (id: string) => ({ id, track_id: 't-runs' })) },
 }));
 
+import { appsApi } from '../../../api';
+import type { App, Track } from '../../../types';
 import { AppMenuPanel, useCurrentAppId } from '../AppMenuPanel';
 
 function wrap(path: string) {
@@ -42,6 +44,23 @@ describe('App menu', () => {
     expect(screen.queryByText('Employee Pay')).toBeNull();
     expect(screen.getByRole('link', { name: 'Pay Runs' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/apps/app-1?settings=1');
+  });
+
+  it('keeps Field first and exposes the standard Track links even for non-feed records', async () => {
+    vi.mocked(appsApi.get).mockResolvedValueOnce({
+      id: 'syn', name: 'Synergy', installed_package_slug: 'synergy-observer',
+      source_operational_model_slug: 'synergy-observer', lifecycle_state: 'active',
+    } as App);
+    const titles = ['Goals', 'Strategies', 'Actions', 'Evidence'];
+    vi.mocked(appsApi.listTracks).mockResolvedValueOnce(titles.map((title, position) =>
+      ({ title, id: 'track-' + position, position, feed_visible: false } as Track)));
+    render(<AppMenuPanel appId="syn" activeTrackId="track-3" onClose={() => {}} />,
+      { wrapper: wrap('/tracks/track-3') });
+    await screen.findByText('Evidence');
+    expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual([
+      'Field', 'Dashboards', ...titles, 'Settings',
+    ]);
+    expect(screen.getByRole('link', { name: 'Evidence' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('knows the App of an App page, a Track page and an entry page', async () => {

@@ -47,6 +47,7 @@ from app.services.attachment_scanner import (
 )
 from app.services.attachment_scanner import reset_for_testing as reset_scanner
 from app.services.attachment_storage import get_attachment_storage_service
+from tests.fixtures.images import png_bytes
 
 
 @pytest.fixture(autouse=True)
@@ -98,10 +99,8 @@ async def test_attachment_node_has_phase1_fields():
 
 
 def test_sniffer_passes_through_when_claim_and_sniff_agree():
-    # If libmagic is present, header bytes of a PNG should sniff
-    # as image/png; if it isn't, the sniffer trusts the claim.
-    png_header = b"\x89PNG\r\n\x1a\n" + b"\x00" * 128
-    r = sniff_bytes(png_header, claimed_mime="image/png", filename="x.png")
+    # Exercise libmagic when present. Without it, the sniffer trusts the claim.
+    r = sniff_bytes(png_bytes(), claimed_mime="image/png", filename="x.png")
     assert r.mismatch is False
     assert r.effective_mime in ("image/png",)
 

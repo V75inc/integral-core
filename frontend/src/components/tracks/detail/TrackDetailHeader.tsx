@@ -24,6 +24,7 @@ export interface TrackDetailHeaderProps {
   track: Track;
   workspaceAccentColor?: string;
   entriesTotal?: number;
+  entrySummary?: string;
   /** Every entry in the Track, when the open tab or filter may show only some. */
   trackTotal?: number;
   /** Set when a filter applied in the browser hides some of the loaded entries. */
@@ -51,6 +52,7 @@ export function TrackDetailHeader({
   track,
   workspaceAccentColor,
   entriesTotal,
+  entrySummary,
   trackTotal,
   shownEntries,
   loadedEntries,
@@ -80,7 +82,7 @@ export function TrackDetailHeader({
           >
             {track.title}
           </PageHeading>
-          <div className="flex flex-wrap items-center gap-2 shrink-0 md:pb-2">
+          <div className="flex max-w-full flex-wrap items-center gap-2 md:pb-2">
             <PinButton
               kind="track"
               id={track.id}
@@ -156,7 +158,9 @@ export function TrackDetailHeader({
         </div>
         <PageMeta>
           <span>
-            {shownEntries !== undefined
+            {entrySummary !== undefined
+              ? entrySummary
+              : shownEntries !== undefined
               ? `${shownEntries} shown${(trackTotal ?? entriesTotal) !== undefined ? ` · ${trackTotal ?? entriesTotal} ${(trackTotal ?? entriesTotal) === 1 ? 'entry' : 'entries'}` : ''}`
               : entriesTotal !== undefined
               ? trackTotal !== undefined && trackTotal > entriesTotal

@@ -9,6 +9,7 @@ from app.config import settings
 from app.models.edges import HAS_ATTACHMENT
 from app.models.nodes import Attachment, Entry
 from app.services.attachment_storage import get_attachment_storage_service
+from tests.fixtures.images import png_bytes
 
 
 @pytest.mark.asyncio
@@ -105,7 +106,7 @@ class TestAttachmentsCRUD:
         monkeypatch.setattr(settings, "ATTACHMENT_MAX_IMAGE_BYTES", 16)
         track_id = await self._create_track(authenticated_client)
         entry_id = await self._create_entry(authenticated_client, track_id)
-        image = b"\x89PNG\r\n\x1a\n" + b"x" * 32
+        image = png_bytes()
         response = await authenticated_client.post(
             f"/api/entries/{entry_id}/attachments",
             files={"file": ("large.png", image, "image/png")},
@@ -131,13 +132,7 @@ class TestAttachmentsCRUD:
     async def test_entry_image_limit_at_both_sides_of_boundary(
         self, authenticated_client: AsyncClient, monkeypatch
     ):
-        import io
-
-        from PIL import Image
-
-        stream = io.BytesIO()
-        Image.new("RGB", (2, 2), color="white").save(stream, format="PNG")
-        image = stream.getvalue()
+        image = png_bytes()
         track_id = await self._create_track(authenticated_client)
         for limit, expected in [
             (len(image) + 1, 200),

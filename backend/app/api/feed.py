@@ -22,6 +22,7 @@ from app.services.entry_listing import (
     selected_entry_ids,
     tag_filter_clauses,
 )
+from app.services.feed_visibility import feed_criteria
 from app.services.request_scope import resolve_workspace_id_from_request
 
 
@@ -98,7 +99,9 @@ async def get_feed(
         cursor=cursor,
         limit=limit,
         include_total=include_total,
-        filters=tag_filter_clauses(tag_id, tag_ids),
+        filters=await feed_criteria(
+            user_id, workspace_id, app_id, tag_filter_clauses(tag_id, tag_ids)
+        ),
         entry_ids=selected_entry_ids(entry_ids),
     )
     page_entries, excluded_tracks = await keep_open_entries(

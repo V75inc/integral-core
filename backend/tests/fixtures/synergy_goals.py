@@ -4,7 +4,7 @@ import os
 from datetime import date, timedelta
 
 from app.agentive.tooling.dispatch import dispatch_tool
-from app.modules.synergy_discovery import Audit, Output
+from app.modules.synergy_discovery import CheckedAudit, Output
 from app.services import chat_threads, synergy_goals
 from app.services import synergy_vocabulary as provider
 from app.services.hooks.install_hook import rehydrate_all_installed_bundles
@@ -66,9 +66,6 @@ async def check_goals(c, other, g, thread, url, publish, monkeypatch, browser=No
 
     today = date.today().isoformat()
     fields = {
-        "beneficiaries": "Local students",
-        "steward": "Youth team",
-        "baseline": "PRIVATE BASELINE",
         "target": "Ten learners build a page by June",
         "focus": "Find weekend tutors",
         "review": (date.today() + timedelta(days=45)).isoformat(),
@@ -77,14 +74,11 @@ async def check_goals(c, other, g, thread, url, publish, monkeypatch, browser=No
     await add("goal", "Second option", **{**fields, "stage": "Draft"})
     goal = await add("goal", "Practical web skills", **fields)
     assert (await other.get("/api/entries/" + goal)).status_code in (403, 404)
-    strategy = await add(
-        "strategy", "Mentored projects", goal=goal, version="1", stage="Proposed"
-    )
+    strategy = await add("strategy", "Mentored projects", goal=goal, stage="Proposed")
     action = await add(
         "action",
         "Run a workshop",
         strategy=strategy,
-        responsible="Volunteer",
         stage="Proposed",
     )
     await add(
@@ -95,7 +89,7 @@ async def check_goals(c, other, g, thread, url, publish, monkeypatch, browser=No
         observed=today,
         source="Sign-in sheet",
         finding="Attendance only",
-        strength="Inconclusive",
+        bearing="Unclear",
     )
     state = await settings()
     (choice,) = state["records"]["choices"]
@@ -126,8 +120,8 @@ async def check_goals(c, other, g, thread, url, publish, monkeypatch, browser=No
         seen.append(schema)
         assert mission in data["purpose"] and fields["target"] in data["purpose"]
         assert fields["focus"] in data["purpose"] and "PRIVATE" not in str(data)
-        if schema is Audit:
-            return Audit(
+        if schema is CheckedAudit:
+            return CheckedAudit(
                 decisions=[
                     {
                         "index": 0,
@@ -135,6 +129,7 @@ async def check_goals(c, other, g, thread, url, publish, monkeypatch, browser=No
                         "purpose_fit": "direct",
                         "support": "usable",
                         "grounded": True,
+                        "countercheck": "If either date changes, check that the two records still overlap.",
                     }
                 ]
             )
@@ -186,7 +181,7 @@ async def check_goals(c, other, g, thread, url, publish, monkeypatch, browser=No
     assert not notice.get("metadata") and "Weekend mentors" not in str(notice)
     await rehydrate_all_installed_bundles()
     await f._run(g, 2)
-    assert seen == [Output, Audit] and (await settings())["running"]
+    assert seen == [Output, CheckedAudit] and (await settings())["running"]
     assert len(await f._inbox(c)) == 1 and not await chat_threads.list_messages(thread)
     await f.request(
         c, "PUT", "entries/" + goal, custom_fields={**fields, "stage": "Paused"}
@@ -202,4 +197,4 @@ async def check_goals(c, other, g, thread, url, publish, monkeypatch, browser=No
         await c.put(url, json={"version": after["version"], "policy": policy})
     ).status_code == 400
     await rehydrate_all_installed_bundles()
-    assert not (await settings())["running"] and seen == [Output, Audit]
+    assert not (await settings())["running"] and seen == [Output, CheckedAudit]

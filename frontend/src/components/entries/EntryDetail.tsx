@@ -7,7 +7,7 @@ import { tagFilterHref } from '../../utils/tagFilters';
 import { EntryInlineImageGallery } from './AttachmentGallery';
 import { mergeComments } from '../../utils/commentTree';
 import { PostToFeedDialog } from './PostToFeedDialog';
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { entryTypesForTrackQueryKey, invalidateFeedCaches, viewsForTrackQueryKey } from '../../queryKeys';
@@ -150,6 +150,8 @@ interface EntryDetailProps {
    */
   variant?: 'modal' | 'page';
 }
+
+const EntryInsights = lazy(() => import('../workspace/EntryInsights'));
 
 type PanelTabKey = 'comments' | 'attachments' | 'activity';
 
@@ -1899,6 +1901,12 @@ export function EntryDetail({
                   </div>
                 </a>
               ) : null}
+              {activeWorkspace?.id && user?.id && entry.track_id && entry.id && (
+                <Suspense fallback={null}>
+                  <EntryInsights key={JSON.stringify([activeWorkspace.id, user.id, entry.track_id, entry.id])}
+                    workspace={activeWorkspace.id} viewer={user.id} track={entry.track_id} entry={entry.id} />
+                </Suspense>
+              )}
               {primaryRelatedViewsNode}
               <EntrySocialActions
                 canReact={canComment}

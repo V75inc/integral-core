@@ -1,3 +1,4 @@
+import {OutcomeField, outcomeField} from '../workspace/OutcomeFields';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pencil } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -615,6 +616,8 @@ export function EntryMetaFields({
                 navContext={navContext}
               />
             </div>
+          ) : outcomeField(row.field) ? (
+              <OutcomeField name={row.field.key} value={row.raw} labelled/>
           ) : jsonTable ? (
             <div className="mt-0.5">
               <JsonTableEditor
