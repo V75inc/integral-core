@@ -10,6 +10,7 @@ from app.agentive.harness.contracts import (
     HarnessExecutionScope,
     ModelUsageObservation,
     PhysicalModelRequest,
+    PublicWebChatMeteringScope,
     ResolvedModelRoute,
 )
 
@@ -80,9 +81,11 @@ def test_execution_scope_has_json_schema_and_round_trips() -> None:
         "capability_version",
         "connection_scope_key",
         "connection_audience",
+        "public_web_chat_metering",
     }
     assert "connection_scope_key" not in encoded
     assert "connection_audience" not in encoded
+    assert "public_web_chat_metering" not in encoded
     connection_scope = _scope(
         connection_scope_key="a" * 64, connection_audience="staff"
     )
@@ -90,6 +93,29 @@ def test_execution_scope_has_json_schema_and_round_trips() -> None:
         HarnessExecutionScope.model_validate_json(connection_scope.model_dump_json())
         == connection_scope
     )
+
+
+def test_public_metering_scope_round_trips_only_on_public_connections() -> None:
+    """Only admitted public connections can carry metering keys."""
+    metering = PublicWebChatMeteringScope(
+        profile_key="public",
+        user_key="b" * 64,
+        interaction_key="c" * 64,
+    )
+    scope = _scope(
+        connection_scope_key="a" * 64,
+        connection_audience="public",
+        public_web_chat_metering=metering,
+    )
+    assert scope.model_dump()["public_web_chat_metering"] == metering.model_dump()
+    assert HarnessExecutionScope.model_validate_json(scope.model_dump_json()) == scope
+
+    for fields in (
+        {},
+        {"connection_scope_key": "a" * 64, "connection_audience": "staff"},
+    ):
+        with pytest.raises(ValidationError, match="admitted public connection"):
+            _scope(public_web_chat_metering=metering, **fields)
 
 
 def test_model_route_keeps_workspace_credential_out_of_serialized_contract() -> None:
