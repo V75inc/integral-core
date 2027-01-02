@@ -133,3 +133,26 @@ def test_mount_precheck_failure_mutates_neither_registry_nor_routes(failure):
         )
     assert registry.resolve(contribution.package.definition.slug) is before
     assert [app.router.routes for app in (staff, visitor, partner)] == route_snapshots
+
+
+@pytest.mark.asyncio
+async def test_nested_connector_snapshots_effective_prefix_at_admission():
+    """A packaged router installs its prefixed routes once during bootstrap."""
+    child = _router("/session")
+    nested = APIRouter()
+    nested.include_router(child, prefix="/chat")
+    staff, visitor, partner = (_app() for _ in range(3))
+    mount_trusted_channel_runtime(
+        ChannelPackageRegistry(),
+        replace(_contribution(), visitor_routes=(nested,)),
+        staff_app=staff,
+        staff_origin=STAFF,
+        visitor_apps={VISITOR: visitor, PARTNER: partner},
+    )
+    nested.include_router(_router("/later"))
+    async with AsyncClient(
+        transport=ASGITransport(app=visitor), base_url=VISITOR
+    ) as browser:
+        assert (await browser.get("/chat/session")).status_code == 200
+        assert (await browser.get("/session")).status_code == 404
+        assert (await browser.get("/later")).status_code == 404

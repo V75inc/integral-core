@@ -6,6 +6,8 @@ bump does not establish that a release is available on a package index.
 
 ## Unreleased
 
+- Align FastAPI in wheel installations with the tested release lock so nested Web Chat routes pass the same startup checks as source installs.
+
 ## 0.1.2 — proposed PyPI release
 
 ### Highlights
