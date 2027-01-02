@@ -614,6 +614,7 @@ async def staged_command_effect(
     workspace_id: str,
     kind: str,
     targets: dict[str, Any],
+    required_decision_source: str | None = None,
 ):
     """Join a canonical command and require its exact approved decision."""
     bound = _command_execution.get()
@@ -721,6 +722,13 @@ async def staged_command_effect(
                 )
         if (
             decision.get("state") != "blessed"
+            or (
+                required_decision_source is not None
+                and (
+                    bound.batch_step is not None
+                    or decision.get("decision_source") != required_decision_source
+                )
+            )
             or decision.get("user_id") != claim.principal_id
             or decision.get("kind") != approved_kind
             or digest != approved_hash

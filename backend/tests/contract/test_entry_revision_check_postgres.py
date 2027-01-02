@@ -14,6 +14,7 @@ from app.agentive.services import staging_apply, work_worker
 from app.agentive.services.work_visibility import get_visible_work_item
 from app.agentive.work_models import WorkItem
 from app.models.nodes import App, ApplicationDefinition, Entry, Workspace
+from app.schemas.agentive.entry_revision_check import AssessmentInput, EntryBaseline
 from app.schemas.agentive.work import WorkError
 from tests.contract.test_staging_command_apply_postgres import proposal
 
@@ -52,12 +53,10 @@ def _admission_args(
         "app_id": app.id,
         "request_id": f"reviewed-check:{app.id}",
         "expires_at": datetime.now(timezone.utc) + timedelta(minutes=10),
-        "spec": assessment.AssessmentInput(
+        "spec": AssessmentInput(
             artifact=app.installed_artifact_fingerprint,
             entries=[
-                assessment.EntryBaseline(
-                    entry_id=entry.id, record_revision=entry.record_revision
-                )
+                EntryBaseline(entry_id=entry.id, record_revision=entry.record_revision)
             ],
         ),
     }

@@ -658,3 +658,51 @@ async def discard_design_endpoint(request: Request) -> Dict[str, Any]:
     return await discard_design(
         user_id=user_id, workspace_id=workspace_id, **body.model_dump()
     )
+
+
+@endpoint(
+    "/agentive/staging/assessment-schedule",
+    methods=["POST"],
+    auth=True,
+    tags=["Agentive"],
+)
+async def propose_assessment_schedule_endpoint(request: Request) -> Dict[str, Any]:
+    """Present one typed assessment schedule for explicit human card review."""
+    from pydantic import ValidationError
+
+    from app.agentive.services.assessment_schedule_review import propose
+    from app.api.errors import BadRequestError
+    from app.schemas.agentive.assessment_schedule import AssessmentScheduleProposal
+    from app.schemas.agentive.work import WorkError
+    from app.services.request_scope import resolve_workspace_id_from_request
+
+    user_id = _resolve_user(request)
+    workspace_id = await resolve_workspace_id_from_request(request, user_id)
+    if not workspace_id:
+        raise BadRequestError(message="An assessment workspace is required")
+    try:
+        spec = AssessmentScheduleProposal.model_validate(await request.json())
+        return _ok(
+            (
+                await propose(user_id=user_id, workspace_id=workspace_id, spec=spec)
+            ).to_dict()
+        )
+    except (ValidationError, ValueError) as exc:
+        raise BadRequestError(message="Invalid assessment schedule") from exc
+    except WorkError as exc:
+        raise BadRequestError(message=exc.message) from exc
+
+
+@endpoint(
+    "/agentive/staging/assessment-schedule/{review_id}/cancel",
+    methods=["POST"],
+    auth=True,
+    tags=["Agentive"],
+)
+async def cancel_assessment_schedule_endpoint(
+    request: Request, review_id: str
+) -> Dict[str, Any]:
+    """Cancel an exact reviewed schedule as the original reviewer."""
+    from app.agentive.services.assessment_schedule_review import cancel
+
+    return await cancel(user_id=_resolve_user(request), record_id=review_id)

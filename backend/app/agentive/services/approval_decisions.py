@@ -167,6 +167,14 @@ async def decide_staged_write(
         permits_voice_review,
     )
 
+    if (
+        staged.kind == "core_assessment_schedule_review"
+        and decision == "approve"
+        and source != "card"
+    ):
+        raise StagingError(
+            "strong_confirmation_required", "Review this exact assessment on its card."
+        )
     if source == "resident_permission":
         from app.services.resident_permissions import holds_permission
 

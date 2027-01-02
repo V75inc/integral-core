@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import os
 from datetime import datetime, timedelta, timezone
-from typing import Annotated, Any
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from pydantic import ValidationError
 
 from app.agentive.services import work_execution, work_items
 from app.agentive.work_models import WorkItem
 from app.api.errors import InsufficientPermissionsError
 from app.models.nodes import App, ApplicationDefinition
+from app.schemas.agentive.entry_revision_check import AssessmentInput
 from app.schemas.agentive.work import WorkError
 from app.schemas.policy import Resource, Subject
 from app.services.app_operations.transaction_scope import postgres_graph_transaction
@@ -23,26 +24,6 @@ KIND = "entry_revision_check"
 ORIGIN = "core_entry_revision_check.v1"
 _FLAG = "INTEGRAL_INTERNAL_ENTRY_REVISION_CHECK"
 _DENIED = "Assessment binding or source unavailable"
-
-
-class EntryBaseline(BaseModel):
-    """Opaque Entry identity and its explicitly supplied revision."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
-
-    entry_id: Annotated[
-        str, StringConstraints(pattern=r"^n\.Entry\.[A-Za-z0-9_-]+$", max_length=128)
-    ]
-    record_revision: Annotated[int, Field(ge=1)]
-
-
-class AssessmentInput(BaseModel):
-    """Pinned package and Entry inputs; no executable fields."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
-
-    artifact: Annotated[str, StringConstraints(min_length=1, max_length=128)]
-    entries: Annotated[list[EntryBaseline], Field(min_length=1, max_length=25)]
 
 
 def _require_opt_in() -> None:
